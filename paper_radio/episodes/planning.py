@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from paper_radio.agents.jobs import promote_memory_job_id, review_job_id, source_dossier_job_id
 from paper_radio.core.config import (
     JOB_MANIFESTS_DIRNAME,
     MEMORY_UPDATE_SCHEMA_PATH,
@@ -50,7 +51,7 @@ def _review_job(root: Path, paper_id: str, paper_paths: dict[str, str]) -> dict[
     input_paths = [paper_paths[paper_id]] if paper_id in paper_paths else []
     input_paths.append(full_text_path)
     return {
-        "job_id": f"review-{paper_id}",
+        "job_id": review_job_id(paper_id),
         "kind": "review",
         "paper_id": paper_id,
         "input_paths": input_paths,
@@ -63,7 +64,7 @@ def _source_dossier_job(manifest: dict[str, Any], episode_path: str) -> dict[str
     paper_ids = _paper_ids(manifest)
     review_paths = [f"data/reviews/{paper_id}.json" for paper_id in paper_ids]
     episode_id = str(manifest["episode_id"])
-    source_job_id = str(manifest.get("script_job_id", f"{episode_id}-dossier"))
+    source_job_id = str(manifest.get("script_job_id", source_dossier_job_id(episode_id)))
     return {
         "job_id": source_job_id,
         "kind": "source_dossier",
@@ -92,7 +93,7 @@ def _candidate_card_paths(root: Path) -> list[str]:
 def _promote_memory_job(root: Path, manifest: dict[str, Any], episode_path: str) -> dict[str, Any]:
     episode_id = str(manifest["episode_id"])
     return {
-        "job_id": f"{episode_id}-promote-memory",
+        "job_id": promote_memory_job_id(episode_id),
         "kind": "promote_memory",
         "episode_id": episode_id,
         "title": str(manifest["title"]),

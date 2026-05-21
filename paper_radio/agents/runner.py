@@ -5,12 +5,14 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from paper_radio.agents.jobs import build_job_prompt, find_job
+from paper_radio.agents.jobs import find_job
 from paper_radio.core.config import PROJECT_ROOT
+from paper_radio.core.paths import resolve_project_path
 from paper_radio.discovery.source_fetch import validate_review_job_sources
 from paper_radio.episodes.notebooklm_handoff import handoff_path_for_bundle, render_notebooklm_handoff
 from paper_radio.memory.cards import apply_memory_update_file
 from paper_radio.memory.notes import write_memory_note
+from paper_radio.prompts import build_job_prompt
 from paper_radio.validation.outputs import (
     OutputValidationError,
     validate_job_output,
@@ -68,13 +70,6 @@ def build_claude_command(job: Mapping[str, object], prompt: str, root: Path = PR
     ]
 
 
-def _resolve_project_path(root: Path, path: object) -> Path:
-    candidate = Path(str(path))
-    if candidate.is_absolute():
-        return candidate
-    return root / candidate
-
-
 def _normalize_source_dossier_output(job: Mapping[str, object], output: Any) -> Any:
     if job.get("kind") != "source_dossier" or not isinstance(output, dict):
         return output
@@ -123,7 +118,7 @@ def _write_source_dossier_bundle(job: Mapping[str, object], output: Any, root: P
     bundle_output_path = job.get("bundle_output_path")
     if not isinstance(dossier, str) or not bundle_output_path:
         return
-    dossier_path = _resolve_project_path(root, bundle_output_path)
+    dossier_path = resolve_project_path(root, bundle_output_path)
     dossier_path.parent.mkdir(parents=True, exist_ok=True)
     dossier_path.write_text(dossier, encoding="utf-8")
     handoff_path = handoff_path_for_bundle(dossier_path)
@@ -132,7 +127,7 @@ def _write_source_dossier_bundle(job: Mapping[str, object], output: Any, root: P
 
 def _write_structured_output(job: Mapping[str, object], output: Any, root: Path) -> None:
     output = _normalize_source_dossier_output(job, output)
-    output_path = _resolve_project_path(root, job["output_path"])
+    output_path = resolve_project_path(root, job["output_path"])
     output_path.parent.mkdir(parents=True, exist_ok=True)
     if isinstance(output, str):
         output_path.write_text(output, encoding="utf-8")
@@ -142,7 +137,7 @@ def _write_structured_output(job: Mapping[str, object], output: Any, root: Path)
 
 
 def _write_codex_sidecar_outputs(job: Mapping[str, object], root: Path) -> None:
-    output_path = _resolve_project_path(root, job["output_path"])
+    output_path = resolve_project_path(root, job["output_path"])
     if not output_path.exists():
         return
     try:
@@ -160,11 +155,11 @@ def _remove_invalid_outputs(job: Mapping[str, object], root: Path) -> None:
         paths.append(job.get("bundle_output_path"))
         bundle_output_path = job.get("bundle_output_path")
         if bundle_output_path:
-            paths.append(handoff_path_for_bundle(_resolve_project_path(root, bundle_output_path)))
+            paths.append(handoff_path_for_bundle(resolve_project_path(root, bundle_output_path)))
     for path in paths:
         if not path:
             continue
-        output_path = _resolve_project_path(root, path)
+        output_path = resolve_project_path(root, path)
         if output_path.exists():
             output_path.unlink()
 
@@ -180,7 +175,7 @@ def _validate_written_job_output(job: Mapping[str, object], root: Path) -> None:
 def _apply_valid_job_side_effects(job: Mapping[str, object], root: Path) -> None:
     kind = str(job.get("kind", ""))
     if kind == "source_dossier":
-        output_path = _resolve_project_path(root, job["output_path"])
+        output_path = resolve_project_path(root, job["output_path"])
         output = json.loads(output_path.read_text(encoding="utf-8"))
         if isinstance(output, Mapping):
             write_memory_note(root, job, output)
@@ -210,7 +205,7 @@ def run_job(
     if dry_run:
         return command
 
-    _resolve_project_path(root, job["output_path"]).parent.mkdir(parents=True, exist_ok=True)
+    resolve_project_path(root, job["output_path"]).parent.mkdir(parents=True, exist_ok=True)
 
     if agent == "codex":
         subprocess.run(command, cwd=root, check=True)

@@ -4,12 +4,9 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from paper_radio.agents.jobs import (
-    build_job_prompt,
-    build_source_dossier_prompt,
-    write_agent_job_artifacts,
-)
+from paper_radio.agents.jobs import write_agent_job_artifacts
 from paper_radio.core.config import MEMORY_UPDATE_SCHEMA_PATH, PROJECT_ROOT, SOURCE_DOSSIER_SCHEMA_PATH
+from paper_radio.prompts import build_job_prompt, build_source_dossier_prompt
 
 
 class AgentJobsTest(unittest.TestCase):

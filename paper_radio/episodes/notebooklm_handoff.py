@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Any
 
 from paper_radio.core.paths import display_path, resolve_project_path
+from paper_radio.records.papers import paper_markdown_relpath, paper_pdf_relpath
 
 HANDOFF_FILENAME = "HANDOFF.md"
 NOTEBOOKLM_FORMAT = "Deep Dive"
@@ -41,7 +42,8 @@ def render_notebooklm_handoff(job: Mapping[str, object], output: Mapping[str, An
     provenance_lines = "\n".join(f"- `{source}`" for source in deduped_provenance_paths)
     paper_lines = "\n".join(f"- `{paper_id}`" for paper_id in paper_ids)
     focus_paper_lines = "\n".join(
-        f"- `{paper_id}`: `data/papers/pdfs/{paper_id}.pdf` or `data/papers/{paper_id}.md`" for paper_id in paper_ids
+        f"- `{paper_id}`: `{paper_pdf_relpath(paper_id)}` or `{paper_markdown_relpath(paper_id)}`"
+        for paper_id in paper_ids
     )
     if recommended_upload_sources:
         recommended_upload_lines = "\n".join(

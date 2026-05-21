@@ -2,6 +2,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from paper_radio.agents.jobs import source_dossier_job_id
 from paper_radio.core.io import write_json
 from paper_radio.core.paths import project_relative, resolve_project_path
 from paper_radio.episodes.history import find_episode_paper_usage
@@ -73,7 +74,7 @@ def create_episode_manifest(
             paper.paper_id: paper_markdown_path(root, paper.paper_id).relative_to(root).as_posix()
             for paper in paper_records
         },
-        "script_job_id": f"{resolved_episode_id}-dossier",
+        "script_job_id": source_dossier_job_id(resolved_episode_id),
     }
     if already_used:
         manifest["repeat_paper_policy"] = {

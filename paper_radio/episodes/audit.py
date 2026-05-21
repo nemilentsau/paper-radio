@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from paper_radio.agents.jobs import promote_memory_job_id, source_dossier_job_id
 from paper_radio.core.config import JOB_MANIFESTS_DIRNAME
 from paper_radio.core.io import load_jsonl, read_json
 from paper_radio.core.paths import display_path, resolve_project_path
@@ -137,10 +138,10 @@ def _audit_episode(
     except OutputValidationError as error:
         errors.append(str(error))
 
-    source_job_id = str(manifest.get("script_job_id") or f"{episode_id}-dossier")
+    source_job_id = str(manifest.get("script_job_id") or source_dossier_job_id(episode_id))
     errors.extend(_validate_referenced_job(root, source_jobs, source_job_id, "source dossier"))
 
-    memory_job_id = f"{episode_id}-promote-memory"
+    memory_job_id = promote_memory_job_id(episode_id)
     errors.extend(_validate_referenced_job(root, memory_jobs, memory_job_id, "memory update"))
 
     audio_review_errors = validate_audio_review_file(root, resolved_episode_path, episode_id)

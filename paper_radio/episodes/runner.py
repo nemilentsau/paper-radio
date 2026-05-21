@@ -1,7 +1,9 @@
 import argparse
+import json
 from pathlib import Path
 from typing import Any
 
+from paper_radio.agents.jobs import promote_memory_job_id, review_job_id, source_dossier_job_id
 from paper_radio.agents.runner import run_job
 from paper_radio.core.config import JOB_MANIFESTS_DIRNAME, PROJECT_ROOT
 from paper_radio.core.io import read_json
@@ -33,11 +35,11 @@ def _paper_ids(manifest: dict[str, Any]) -> list[str]:
 
 
 def _script_job_id(manifest: dict[str, Any]) -> str:
-    return str(manifest.get("script_job_id", f"{manifest['episode_id']}-dossier"))
+    return str(manifest.get("script_job_id", source_dossier_job_id(str(manifest["episode_id"]))))
 
 
 def _promote_memory_job_id(manifest: dict[str, Any]) -> str:
-    return f"{manifest['episode_id']}-promote-memory"
+    return promote_memory_job_id(str(manifest["episode_id"]))
 
 
 def validate_reviews_ready(root: Path, paper_ids: list[str]) -> None:
@@ -57,7 +59,7 @@ def plan_episode_jobs(episode_path: str, root: Path = PROJECT_ROOT) -> list[dict
     if not isinstance(manifest, dict):
         raise ValueError(f"Expected episode manifest object at {_manifest_path(root, episode_path)}")
     plan = [
-        {"kind": "review", "manifest": str(_review_manifest_path(root)), "job_id": f"review-{paper_id}"}
+        {"kind": "review", "manifest": str(_review_manifest_path(root)), "job_id": review_job_id(paper_id)}
         for paper_id in _paper_ids(manifest)
     ]
     plan.append(
@@ -98,7 +100,7 @@ def run_episode(
             continue
         except OutputValidationError:
             pass
-        commands.append(run_job(review_manifest, f"review-{paper_id}", agent, root=root))
+        commands.append(run_job(review_manifest, review_job_id(paper_id), agent, root=root))
 
     validate_reviews_ready(root, paper_ids)
     commands.append(run_job(_source_dossier_manifest_path(root), _script_job_id(manifest), agent, root=root))
@@ -118,8 +120,6 @@ def main() -> None:
     args = build_parser().parse_args()
     result = run_episode(args.episode_path, args.agent, dry_run=args.dry_run)
     if args.dry_run:
-        import json
-
         print(json.dumps(result, indent=2))
 
 

@@ -7,6 +7,7 @@ from typing import Any
 
 from paper_radio.core.config import JOB_MANIFESTS_DIRNAME
 from paper_radio.core.io import load_jsonl
+from paper_radio.core.paths import resolve_project_path
 from paper_radio.episodes.history import find_episode_paper_usage
 from paper_radio.records.papers import PaperRecord, write_paper_record
 
@@ -39,10 +40,6 @@ def normalize_triage_decision(decision: object) -> str:
         "not_relevant": "skip",
     }
     return aliases.get(normalized, normalized or "unknown")
-
-
-def _resolve(root: Path, path: Path) -> Path:
-    return path if path.is_absolute() else root / path
 
 
 def _load_candidates_by_paper_id(manifest_path: Path) -> dict[str, dict[str, Any]]:
@@ -84,8 +81,8 @@ def promote_triage_results(
     paper_ids: Iterable[str] | None = None,
     exclude_episode_path: Path | None = None,
 ) -> TriagePromotionResult:
-    resolved_triage_dir = _resolve(root, triage_dir)
-    resolved_manifest_path = _resolve(root, manifest_path)
+    resolved_triage_dir = resolve_project_path(root, triage_dir)
+    resolved_manifest_path = resolve_project_path(root, manifest_path)
     candidates_by_paper_id = _load_candidates_by_paper_id(resolved_manifest_path)
     allowed_paper_ids = set(paper_ids) if paper_ids is not None else None
     used_paper_ids = set(find_episode_paper_usage(root, exclude_episode_path=exclude_episode_path))

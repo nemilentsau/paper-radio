@@ -8,6 +8,7 @@ from paper_radio.core.io import read_json
 from paper_radio.core.paths import display_path, resolve_project_path
 from paper_radio.episodes.notebooklm_handoff import validate_notebooklm_handoff
 from paper_radio.memory.cards import MemoryValidationError, validate_memory_update_record
+from paper_radio.records.papers import paper_markdown_relpath, paper_pdf_relpath
 
 REVIEW_STRING_FIELDS = (
     "one_line_claim",
@@ -204,8 +205,8 @@ def validate_source_dossier_record(
             if paper_id in seen_upload_papers:
                 errors.append(f"source dossier output {label} duplicates paper_id {paper_id!r}")
             seen_upload_papers.add(paper_id)
-            expected_pdf_path = f"data/papers/pdfs/{paper_id}.pdf"
-            expected_markdown_path = f"data/papers/{paper_id}.md"
+            expected_pdf_path = paper_pdf_relpath(paper_id)
+            expected_markdown_path = paper_markdown_relpath(paper_id)
             if source_type == "paper_pdf":
                 expected_path = expected_pdf_path
             elif source_type == "paper_markdown":

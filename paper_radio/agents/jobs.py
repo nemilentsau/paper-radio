@@ -12,20 +12,19 @@ from paper_radio.core.config import (
     TRIAGE_SCHEMA_PATH,
 )
 from paper_radio.core.io import load_jsonl
-from paper_radio.prompts import (
-    build_job_prompt,
-    build_promote_memory_prompt,
-    build_source_dossier_prompt,
-)
 
-__all__ = [
-    "build_job_prompt",
-    "build_promote_memory_prompt",
-    "build_source_dossier_prompt",
-    "find_job",
-    "load_jsonl",
-    "write_agent_job_artifacts",
-]
+
+def review_job_id(paper_id: str) -> str:
+    return f"review-{paper_id}"
+
+
+def source_dossier_job_id(episode_id: str) -> str:
+    return f"{episode_id}-dossier"
+
+
+def promote_memory_job_id(episode_id: str) -> str:
+    return f"{episode_id}-promote-memory"
+
 
 SCHEMA_PATHS = (
     TRIAGE_SCHEMA_PATH,

@@ -103,12 +103,20 @@ def normalize_arxiv_paper_id(arxiv_id: str) -> str:
     return f"arxiv-{source_id.replace('/', '-')}"
 
 
+def paper_pdf_relpath(paper_id: str) -> str:
+    return f"data/papers/pdfs/{paper_id}.pdf"
+
+
+def paper_markdown_relpath(paper_id: str) -> str:
+    return f"data/papers/{paper_id}.md"
+
+
 def paper_json_path(root: Path, paper_id: str) -> Path:
     return root / "data" / "papers" / f"{paper_id}.json"
 
 
 def paper_markdown_path(root: Path, paper_id: str) -> Path:
-    return root / "data" / "papers" / f"{paper_id}.md"
+    return root / paper_markdown_relpath(paper_id)
 
 
 def render_paper_markdown(paper: PaperRecord) -> str:

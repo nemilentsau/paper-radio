@@ -7,6 +7,7 @@ from urllib.request import Request, urlopen
 
 from pypdf import PdfReader
 
+from paper_radio.core.paths import display_path
 from paper_radio.records.papers import PaperRecord, load_paper_record, write_paper_record
 
 MIN_FULL_TEXT_CHARS = 1000
@@ -20,10 +21,6 @@ class SourceFetchError(RuntimeError):
 class PaperSourcePaths:
     pdf_path: Path
     full_text_path: Path
-
-
-def _relative(root: Path, path: Path) -> str:
-    return path.relative_to(root).as_posix()
 
 
 def paper_pdf_path(root: Path, paper_id: str) -> Path:
@@ -98,8 +95,8 @@ def fetch_paper_source(
         root,
         replace(
             paper,
-            local_pdf_path=_relative(root, pdf_path),
-            full_text_path=_relative(root, full_text_path),
+            local_pdf_path=display_path(pdf_path, root),
+            full_text_path=display_path(full_text_path, root),
         ),
     )
     return PaperSourcePaths(pdf_path=pdf_path, full_text_path=full_text_path)
