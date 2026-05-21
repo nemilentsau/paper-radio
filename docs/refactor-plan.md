@@ -28,7 +28,7 @@ Keep these stable:
 - `paper-radio` console entry point
 - `scripts/run_episode`
 - documented CLI commands and flags
-- generated artifact schemas under `schemas/`
+- generated artifact schemas under `agent_jobs/schemas/`
 
 Everything else inside `paper_radio/` can move if tests and commands are updated.
 

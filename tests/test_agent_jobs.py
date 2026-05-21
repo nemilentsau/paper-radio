@@ -2,33 +2,39 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 from paper_radio.agents.jobs import (
-    MEMORY_UPDATE_SCHEMA,
-    REVIEW_RECORD_SCHEMA,
-    SOURCE_DOSSIER_SCHEMA,
-    TRIAGE_RECORD_SCHEMA,
     build_job_prompt,
     build_source_dossier_prompt,
     write_agent_job_artifacts,
 )
+from paper_radio.core.config import MEMORY_UPDATE_SCHEMA_PATH, PROJECT_ROOT, SOURCE_DOSSIER_SCHEMA_PATH
 
 
 class AgentJobsTest(unittest.TestCase):
+    def _schema(self, schema_path: str) -> dict[str, Any]:
+        return json.loads((PROJECT_ROOT / schema_path).read_text(encoding="utf-8"))
+
     def test_schemas_define_standalone_paper_radio_records(self):
-        self.assertIn("paper_id", TRIAGE_RECORD_SCHEMA["required"])
-        self.assertIn("triage_rationale", TRIAGE_RECORD_SCHEMA["required"])
+        triage_schema = self._schema("agent_jobs/schemas/triage-record.schema.json")
+        review_schema = self._schema("agent_jobs/schemas/review-record.schema.json")
+        source_schema = self._schema(SOURCE_DOSSIER_SCHEMA_PATH)
+        memory_schema = self._schema(MEMORY_UPDATE_SCHEMA_PATH)
+
+        self.assertIn("paper_id", triage_schema["required"])
+        self.assertIn("triage_rationale", triage_schema["required"])
         self.assertEqual(
-            TRIAGE_RECORD_SCHEMA["properties"]["decision"]["enum"],
+            triage_schema["properties"]["decision"]["enum"],
             ["advance_to_review", "queue_for_review", "skip"],
         )
-        self.assertIn("research_score", REVIEW_RECORD_SCHEMA["properties"])
-        self.assertIn("podcast_score", REVIEW_RECORD_SCHEMA["properties"])
-        self.assertIn("research_dossier_markdown", SOURCE_DOSSIER_SCHEMA["required"])
-        self.assertIn("recommended_upload_sources", SOURCE_DOSSIER_SCHEMA["required"])
-        self.assertEqual(SOURCE_DOSSIER_SCHEMA["properties"]["recommended_upload_sources"]["maxItems"], 2)
-        self.assertIn("updates", MEMORY_UPDATE_SCHEMA["required"])
-        self.assertEqual(MEMORY_UPDATE_SCHEMA["properties"]["updates"]["maxItems"], 3)
+        self.assertIn("research_score", review_schema["properties"])
+        self.assertIn("podcast_score", review_schema["properties"])
+        self.assertIn("research_dossier_markdown", source_schema["required"])
+        self.assertIn("recommended_upload_sources", source_schema["required"])
+        self.assertEqual(source_schema["properties"]["recommended_upload_sources"]["maxItems"], 2)
+        self.assertIn("updates", memory_schema["required"])
+        self.assertEqual(memory_schema["properties"]["updates"]["maxItems"], 3)
 
     def test_write_agent_job_artifacts_creates_schema_files(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -36,13 +42,13 @@ class AgentJobsTest(unittest.TestCase):
 
             write_agent_job_artifacts(root)
 
-            self.assertTrue((root / "schemas" / "triage-record.schema.json").exists())
-            self.assertTrue((root / "schemas" / "review-record.schema.json").exists())
-            self.assertTrue((root / "schemas" / "source-dossier.schema.json").exists())
-            self.assertTrue((root / "schemas" / "memory-update.schema.json").exists())
-            self.assertTrue((root / "jobs" / "README.md").exists())
+            self.assertTrue((root / "agent_jobs" / "schemas" / "triage-record.schema.json").exists())
+            self.assertTrue((root / "agent_jobs" / "schemas" / "review-record.schema.json").exists())
+            self.assertTrue((root / "agent_jobs" / "schemas" / "source-dossier.schema.json").exists())
+            self.assertTrue((root / "agent_jobs" / "schemas" / "memory-update.schema.json").exists())
+            self.assertTrue((root / "agent_jobs" / "README.md").exists())
 
-            source_schema = json.loads((root / "schemas" / "source-dossier.schema.json").read_text())
+            source_schema = json.loads((root / "agent_jobs" / "schemas" / "source-dossier.schema.json").read_text())
             self.assertIn("research_dossier_markdown", source_schema["required"])
             self.assertIn("recommended_upload_sources", source_schema["required"])
 
@@ -69,7 +75,7 @@ class AgentJobsTest(unittest.TestCase):
                 "paper_ids": ["arxiv-2604.01694"],
                 "review_paths": ["data/reviews/arxiv-2604.01694.json"],
                 "bundle_output_path": "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
-                "schema_path": "schemas/source-dossier.schema.json",
+                "schema_path": "agent_jobs/schemas/source-dossier.schema.json",
             }
 
             prompt = build_source_dossier_prompt(job, root=root)
@@ -77,7 +83,7 @@ class AgentJobsTest(unittest.TestCase):
         self.assertIn("data/reviews/arxiv-2604.01694.json", prompt)
         self.assertIn("A compact adapter updates factual knowledge.", prompt)
         self.assertNotIn("Noisy local citation", prompt)
-        self.assertIn("schemas/source-dossier.schema.json", prompt)
+        self.assertIn("agent_jobs/schemas/source-dossier.schema.json", prompt)
         self.assertIn("episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md", prompt)
 
     def test_triage_prompt_embeds_candidate_json_and_output_contract(self):
@@ -96,14 +102,14 @@ class AgentJobsTest(unittest.TestCase):
             "candidate": candidate,
             "input_paths": ["data/candidates/2026-05-12/arxiv.json"],
             "output_path": "data/triage/arxiv-2604.01694.json",
-            "schema_path": "schemas/triage-record.schema.json",
+            "schema_path": "agent_jobs/schemas/triage-record.schema.json",
         }
 
         prompt = build_job_prompt(job)
 
         self.assertIn(json.dumps(candidate, indent=2, ensure_ascii=False), prompt)
         self.assertIn("data/triage/arxiv-2604.01694.json", prompt)
-        self.assertIn("schemas/triage-record.schema.json", prompt)
+        self.assertIn("agent_jobs/schemas/triage-record.schema.json", prompt)
 
     def test_promote_memory_prompt_embeds_current_episode_inputs(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -124,7 +130,7 @@ class AgentJobsTest(unittest.TestCase):
                 "kind": "promote_memory",
                 "episode_id": "episode-2026-05-12-01",
                 "output_path": "episodes/2026-05-12/01_peft/memory_update.json",
-                "schema_path": "schemas/memory-update.schema.json",
+                "schema_path": "agent_jobs/schemas/memory-update.schema.json",
                 "memory_note_path": "episodes/2026-05-12/01_peft/memory_note.md",
                 "bundle_output_path": "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
                 "vocab_path": "data/memory/vocab.json",
@@ -137,7 +143,7 @@ class AgentJobsTest(unittest.TestCase):
         self.assertIn("Current source material.", prompt)
         self.assertIn('{"tags": {}}', prompt)
         self.assertIn("episodes/2026-05-12/01_peft/memory_update.json", prompt)
-        self.assertIn("schemas/memory-update.schema.json", prompt)
+        self.assertIn("agent_jobs/schemas/memory-update.schema.json", prompt)
 
 
 if __name__ == "__main__":

@@ -252,8 +252,9 @@ not in a separate debate-format audio mode.
 ```text
 paper_radio/      Python package
 scripts/          thin production command wrappers
-jobs/             JSONL manifests for headless agent jobs
-schemas/          JSON schemas for generated records
+agent_jobs/       headless agent manifests and output schemas
+  manifests/      JSONL manifests for headless agent jobs
+  schemas/        JSON schemas for generated records
 config/           source-signal configuration
 data/             generated candidates, papers, reviews, and triage records
 episodes/         dated episode manifests, dossiers, bundles, and artifacts

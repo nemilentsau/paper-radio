@@ -118,7 +118,7 @@ def write_valid_episode(root: Path) -> Path:
     bundle_path.write_text(DOSSIER, encoding="utf-8")
     handoff = render_notebooklm_handoff(source_job, source_output)
     (bundle_path.parent / "HANDOFF.md").write_text(handoff, encoding="utf-8")
-    write_jsonl(root / "jobs" / "source-dossiers.jsonl", [source_job])
+    write_jsonl(root / "agent_jobs" / "manifests" / "source-dossiers.jsonl", [source_job])
 
     memory_job = {
         "job_id": "episode-2026-05-12-01-peft-promote-memory",
@@ -141,7 +141,7 @@ def write_valid_episode(root: Path) -> Path:
             ],
         },
     )
-    write_jsonl(root / "jobs" / "memory-updates.jsonl", [memory_job])
+    write_jsonl(root / "agent_jobs" / "manifests" / "memory-updates.jsonl", [memory_job])
     return episode_path
 
 

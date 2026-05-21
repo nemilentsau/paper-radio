@@ -5,7 +5,7 @@ from pathlib import Path
 
 from paper_radio.agents.jobs import write_agent_job_artifacts
 from paper_radio.agents.runner import run_job
-from paper_radio.core.config import PROJECT_ROOT
+from paper_radio.core.config import JOB_MANIFESTS_DIRNAME, PROJECT_ROOT
 from paper_radio.discovery.applied_domains import fetch_applied_domain_candidates
 from paper_radio.discovery.arxiv import fetch_recent_candidates, ingest_arxiv_ids
 from paper_radio.discovery.source_fetch import fetch_paper_source
@@ -31,7 +31,7 @@ from paper_radio.triage.promotion import promote_triage_results
 
 def cmd_init(args: argparse.Namespace) -> None:
     write_agent_job_artifacts(PROJECT_ROOT)
-    print("Wrote Paper Radio schema and job scaffolding")
+    print("Wrote Paper Radio agent job contracts")
 
 
 def cmd_run_job(args: argparse.Namespace) -> None:
@@ -264,7 +264,9 @@ def build_parser() -> argparse.ArgumentParser:
 
     promote_triage_parser = subparsers.add_parser("promote-triage")
     promote_triage_parser.add_argument("--triage-dir", default="data/triage", help="Directory of triage JSON records")
-    promote_triage_parser.add_argument("--manifest", default="jobs/triage.jsonl", help="Triage job manifest path")
+    promote_triage_parser.add_argument(
+        "--manifest", default=f"{JOB_MANIFESTS_DIRNAME}/triage.jsonl", help="Triage job manifest path"
+    )
     promote_triage_parser.add_argument(
         "--paper-id",
         action="append",

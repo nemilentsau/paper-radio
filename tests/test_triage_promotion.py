@@ -58,7 +58,7 @@ class TriagePromotionTest(unittest.TestCase):
                 "Confidence-Guided Diffusion Augmentation",
             )
             write_jsonl(
-                root / "jobs" / "triage.jsonl",
+                root / "agent_jobs" / "manifests" / "triage.jsonl",
                 [
                     {
                         "job_id": "triage-arxiv-2605.10912",
@@ -119,7 +119,7 @@ class TriagePromotionTest(unittest.TestCase):
     def test_promote_triage_results_requires_candidate_for_selected_paper(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            write_jsonl(root / "jobs" / "triage.jsonl", [])
+            write_jsonl(root / "agent_jobs" / "manifests" / "triage.jsonl", [])
             write_json(
                 root / "data" / "triage" / "arxiv-2605.10912.json",
                 {
@@ -138,7 +138,7 @@ class TriagePromotionTest(unittest.TestCase):
             selected = candidate_record("arxiv-2605.10912", "2605.10912", "Selected")
             stale = candidate_record("arxiv-2605.10933", "2605.10933", "Stale")
             write_jsonl(
-                root / "jobs" / "triage.jsonl",
+                root / "agent_jobs" / "manifests" / "triage.jsonl",
                 [
                     {
                         "job_id": "triage-arxiv-2605.10912",
@@ -196,7 +196,7 @@ class TriagePromotionTest(unittest.TestCase):
                 },
             )
             write_jsonl(
-                root / "jobs" / "triage.jsonl",
+                root / "agent_jobs" / "manifests" / "triage.jsonl",
                 [
                     {
                         "job_id": "triage-arxiv-2605.20176",
@@ -238,7 +238,7 @@ class TriagePromotionTest(unittest.TestCase):
                 },
             )
             write_jsonl(
-                root / "jobs" / "triage.jsonl",
+                root / "agent_jobs" / "manifests" / "triage.jsonl",
                 [
                     {
                         "job_id": "triage-arxiv-2605.20176",

@@ -2,6 +2,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from paper_radio.core.config import (
+    JOB_MANIFESTS_DIRNAME,
+    MEMORY_UPDATE_SCHEMA_PATH,
+    REVIEW_SCHEMA_PATH,
+    SOURCE_DOSSIER_SCHEMA_PATH,
+)
 from paper_radio.core.io import read_json, upsert_jsonl_by_key
 from paper_radio.core.paths import project_relative
 from paper_radio.discovery.source_fetch import validate_full_text_source
@@ -49,7 +55,7 @@ def _review_job(root: Path, paper_id: str, paper_paths: dict[str, str]) -> dict[
         "paper_id": paper_id,
         "input_paths": input_paths,
         "output_path": f"data/reviews/{paper_id}.json",
-        "schema_path": "schemas/review-record.schema.json",
+        "schema_path": REVIEW_SCHEMA_PATH,
     }
 
 
@@ -69,7 +75,7 @@ def _source_dossier_job(manifest: dict[str, Any], episode_path: str) -> dict[str
         "input_paths": [f"{episode_path}/manifest.json", *review_paths],
         "episode_manifest_path": f"{episode_path}/manifest.json",
         "output_path": f"{episode_path}/script.json",
-        "schema_path": "schemas/source-dossier.schema.json",
+        "schema_path": SOURCE_DOSSIER_SCHEMA_PATH,
         "notebooklm_bundle_dir": f"{episode_path}/notebooklm_bundle",
         "bundle_output_path": f"{episode_path}/notebooklm_bundle/research_dossier.md",
         "memory_note_path": f"{episode_path}/memory_note.md",
@@ -106,7 +112,7 @@ def _promote_memory_job(root: Path, manifest: dict[str, Any], episode_path: str)
             "data/memory/vocab.json",
         ],
         "output_path": f"{episode_path}/memory_update.json",
-        "schema_path": "schemas/memory-update.schema.json",
+        "schema_path": MEMORY_UPDATE_SCHEMA_PATH,
     }
 
 
@@ -121,9 +127,10 @@ def write_episode_job_manifests(root: Path, episode_path: str) -> EpisodeJobPlan
     source_dossier_job = _source_dossier_job(manifest, relative_episode_path)
     promote_memory_job = _promote_memory_job(root, manifest, relative_episode_path)
 
-    upsert_jsonl_by_key(root / "jobs" / "reviews.jsonl", review_jobs)
-    upsert_jsonl_by_key(root / "jobs" / "source-dossiers.jsonl", [source_dossier_job])
-    upsert_jsonl_by_key(root / "jobs" / "memory-updates.jsonl", [promote_memory_job])
+    manifests_dir = root / JOB_MANIFESTS_DIRNAME
+    upsert_jsonl_by_key(manifests_dir / "reviews.jsonl", review_jobs)
+    upsert_jsonl_by_key(manifests_dir / "source-dossiers.jsonl", [source_dossier_job])
+    upsert_jsonl_by_key(manifests_dir / "memory-updates.jsonl", [promote_memory_job])
 
     return EpisodeJobPlan(
         review_job_ids=[str(job["job_id"]) for job in review_jobs],

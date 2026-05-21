@@ -63,9 +63,9 @@ class EpisodePlanningTest(unittest.TestCase):
 
             result = write_episode_job_manifests(root, "episodes/2026-05-12/01_peft")
 
-            review_jobs = read_jsonl(root / "jobs" / "reviews.jsonl")
-            source_jobs = read_jsonl(root / "jobs" / "source-dossiers.jsonl")
-            memory_jobs = read_jsonl(root / "jobs" / "memory-updates.jsonl")
+            review_jobs = read_jsonl(root / "agent_jobs" / "manifests" / "reviews.jsonl")
+            source_jobs = read_jsonl(root / "agent_jobs" / "manifests" / "source-dossiers.jsonl")
+            memory_jobs = read_jsonl(root / "agent_jobs" / "manifests" / "memory-updates.jsonl")
 
             self.assertEqual(result.review_job_ids, ["review-arxiv-2604.01694", "review-arxiv-2604.09999"])
             self.assertEqual(result.source_dossier_job_id, "episode-2026-05-12-01-dossier")
@@ -78,7 +78,7 @@ class EpisodePlanningTest(unittest.TestCase):
                 ["data/papers/arxiv-2604.01694.md", "data/papers/fulltext/arxiv-2604.01694.txt"],
             )
             self.assertEqual(review_jobs[0]["output_path"], "data/reviews/arxiv-2604.01694.json")
-            self.assertEqual(review_jobs[0]["schema_path"], "schemas/review-record.schema.json")
+            self.assertEqual(review_jobs[0]["schema_path"], "agent_jobs/schemas/review-record.schema.json")
 
             self.assertEqual(len(source_jobs), 1)
             self.assertEqual(source_jobs[0]["kind"], "source_dossier")
@@ -135,9 +135,9 @@ class EpisodePlanningTest(unittest.TestCase):
 
             write_episode_job_manifests(root, "episodes/2026-05-12/01_peft")
 
-            review_jobs = read_jsonl(root / "jobs" / "reviews.jsonl")
-            source_jobs = read_jsonl(root / "jobs" / "source-dossiers.jsonl")
-            memory_jobs = read_jsonl(root / "jobs" / "memory-updates.jsonl")
+            review_jobs = read_jsonl(root / "agent_jobs" / "manifests" / "reviews.jsonl")
+            source_jobs = read_jsonl(root / "agent_jobs" / "manifests" / "source-dossiers.jsonl")
+            memory_jobs = read_jsonl(root / "agent_jobs" / "manifests" / "memory-updates.jsonl")
 
             self.assertEqual(len(review_jobs), 1)
             self.assertEqual(len(source_jobs), 1)

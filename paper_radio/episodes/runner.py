@@ -3,7 +3,7 @@ from pathlib import Path
 from typing import Any
 
 from paper_radio.agents.runner import run_job
-from paper_radio.core.config import PROJECT_ROOT
+from paper_radio.core.config import JOB_MANIFESTS_DIRNAME, PROJECT_ROOT
 from paper_radio.core.io import read_json
 from paper_radio.validation.outputs import OutputValidationError, validate_review_file
 
@@ -17,15 +17,15 @@ def _manifest_path(root: Path, episode_path: str) -> Path:
 
 
 def _review_manifest_path(root: Path) -> Path:
-    return root / "jobs" / "reviews.jsonl"
+    return root / JOB_MANIFESTS_DIRNAME / "reviews.jsonl"
 
 
 def _source_dossier_manifest_path(root: Path) -> Path:
-    return root / "jobs" / "source-dossiers.jsonl"
+    return root / JOB_MANIFESTS_DIRNAME / "source-dossiers.jsonl"
 
 
 def _memory_update_manifest_path(root: Path) -> Path:
-    return root / "jobs" / "memory-updates.jsonl"
+    return root / JOB_MANIFESTS_DIRNAME / "memory-updates.jsonl"
 
 
 def _paper_ids(manifest: dict[str, Any]) -> list[str]:

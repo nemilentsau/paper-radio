@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from paper_radio.core.config import JOB_MANIFESTS_DIRNAME
 from paper_radio.core.io import load_jsonl, read_json
 from paper_radio.core.paths import display_path, resolve_project_path
 from paper_radio.episodes.audio_review import validate_audio_review_file
@@ -32,7 +33,7 @@ class EpisodeAuditReport:
 
 
 def _job_by_id(root: Path, manifest_name: str) -> dict[str, dict[str, Any]]:
-    return {str(job.get("job_id")): job for job in load_jsonl(root / "jobs" / manifest_name)}
+    return {str(job.get("job_id")): job for job in load_jsonl(root / JOB_MANIFESTS_DIRNAME / manifest_name)}
 
 
 def _validate_repeat_policy(

@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from paper_radio.agents.runner import run_job
-from paper_radio.core.config import PROJECT_ROOT
+from paper_radio.core.config import JOB_MANIFESTS_DIRNAME, PROJECT_ROOT
 from paper_radio.core.io import load_jsonl, read_json
 from paper_radio.core.paths import resolve_project_path
 from paper_radio.discovery.applied_domains import fetch_applied_domain_candidates
@@ -105,7 +105,7 @@ def _remove_candidate_artifacts(root: Path, paper_ids: list[str]) -> None:
 def _triage_output_paths(root: Path) -> dict[str, Path]:
     return {
         str(job["job_id"]): resolve_project_path(root, job["output_path"])
-        for job in load_jsonl(root / "jobs" / "triage.jsonl")
+        for job in load_jsonl(root / JOB_MANIFESTS_DIRNAME / "triage.jsonl")
     }
 
 
@@ -234,7 +234,7 @@ def run_daily(
         output_path = triage_outputs.get(job_id)
         if output_path is not None and output_path.exists():
             continue
-        run_job(root / "jobs" / "triage.jsonl", job_id, agent, root=root)
+        run_job(root / JOB_MANIFESTS_DIRNAME / "triage.jsonl", job_id, agent, root=root)
         triage_job_ids_run.append(job_id)
 
     promotion = promote_triage_results(root, paper_ids=paper_ids, exclude_episode_path=episode_path)

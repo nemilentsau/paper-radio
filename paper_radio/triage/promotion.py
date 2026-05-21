@@ -5,6 +5,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from paper_radio.core.config import JOB_MANIFESTS_DIRNAME
 from paper_radio.core.io import load_jsonl
 from paper_radio.episodes.history import find_episode_paper_usage
 from paper_radio.records.papers import PaperRecord, write_paper_record
@@ -79,7 +80,7 @@ def _candidate_to_triaged_paper(candidate: dict[str, Any], triage_record: dict[s
 def promote_triage_results(
     root: Path,
     triage_dir: Path = Path("data/triage"),
-    manifest_path: Path = Path("jobs/triage.jsonl"),
+    manifest_path: Path = Path(JOB_MANIFESTS_DIRNAME) / "triage.jsonl",
     paper_ids: Iterable[str] | None = None,
     exclude_episode_path: Path | None = None,
 ) -> TriagePromotionResult:
