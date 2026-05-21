@@ -3,10 +3,13 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
+from urllib.parse import parse_qs, urlparse
 
 from paper_radio.discovery.applied_domains import (
     APPLIED_DOMAIN_PRESETS,
+    DEFAULT_APPLIED_DOMAIN_PRESETS,
     fetch_applied_domain_candidates,
+    fetch_applied_domain_portfolio_candidates,
     rank_applied_domain_candidates,
     score_applied_domain_candidate,
 )
@@ -117,6 +120,62 @@ class AppliedDomainsTest(unittest.TestCase):
         self.assertIn("arxiv_applied_domain", candidates[0]["source_types"])
         self.assertIn("Clinical RAG Agents", markdown)
         self.assertIn("Applied-domain score", markdown)
+
+    def test_fetch_applied_domain_candidates_can_page_arxiv_requests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fetched_urls: list[str] = []
+            delays: list[float] = []
+
+            def fake_fetch_text(url: str) -> str:
+                fetched_urls.append(url)
+                return SAMPLE_APPLIED_ATOM
+
+            with patch("paper_radio.discovery.applied_domains.fetch_text", side_effect=fake_fetch_text):
+                paths = fetch_applied_domain_candidates(
+                    root,
+                    preset_name="bio_medicine",
+                    max_results=40,
+                    keep_results=10,
+                    min_score=2,
+                    run_date="2026-05-20",
+                    page_size=20,
+                    page_delay_seconds=5.0,
+                    sleep=delays.append,
+                )
+
+            queries = [parse_qs(urlparse(url).query) for url in fetched_urls]
+            candidates = json.loads(paths.json_path.read_text(encoding="utf-8"))
+
+        self.assertEqual([query["start"] for query in queries], [["0"], ["20"]])
+        self.assertEqual([query["max_results"] for query in queries], [["20"], ["20"]])
+        self.assertEqual(delays, [5.0])
+        self.assertEqual([candidate["paper_id"] for candidate in candidates], ["arxiv-2605.11111"])
+
+    def test_fetch_applied_domain_portfolio_defaults_to_all_presets(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fetched_urls: list[str] = []
+
+            def fake_fetch_text(url: str) -> str:
+                fetched_urls.append(url)
+                return SAMPLE_APPLIED_ATOM
+
+            with patch("paper_radio.discovery.applied_domains.fetch_text", side_effect=fake_fetch_text):
+                paths = fetch_applied_domain_portfolio_candidates(
+                    root,
+                    preset_names=None,
+                    max_results=1,
+                    keep_results=10,
+                    min_score=2,
+                    run_date="2026-05-20",
+                )
+
+            candidates = json.loads(paths.json_path.read_text(encoding="utf-8"))
+
+        self.assertEqual(paths.json_path.name, "arxiv_applied_domain.json")
+        self.assertEqual(len(fetched_urls), len(DEFAULT_APPLIED_DOMAIN_PRESETS))
+        self.assertEqual([candidate["paper_id"] for candidate in candidates], ["arxiv-2605.11111"])
 
 
 if __name__ == "__main__":

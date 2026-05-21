@@ -95,7 +95,6 @@ For applied-domain episodes, use the applied source directly:
 uv run python -m paper_radio.cli daily-run \
   --run-date 2026-05-21 \
   --source applied-domain \
-  --applied-preset bio_medicine \
   --max-results 25 \
   --keep-results 10 \
   --episode-slug 01_applied_domain_llm_roundup \
@@ -109,12 +108,29 @@ API with strict shared limits; Paper Radio serializes those requests and spaces
 them by at least three seconds. If a candidate fetch returns HTTP 429 or times
 out, stop the run and retry later or reuse a cached candidate batch.
 
+By default, applied-domain discovery uses a four-preset portfolio:
+`bio_medicine`, `chemistry_materials`, `finance_modeling`, and
+`scientific_discovery`. Repeat `--applied-preset` only when intentionally
+narrowing the portfolio. In applied-domain mode, `--max-results` is per preset.
+
+For broader applied-domain discovery, fetch candidates in smaller pages first,
+then run the episode from the cached candidate file:
+
+```bash
+uv run python -m paper_radio.cli candidate-applied-domain \
+  --max-results 100 \
+  --page-size 20 \
+  --page-delay 5 \
+  --keep-results 10 \
+  --run-date 2026-05-21
+```
+
 You can also reuse an existing candidate batch:
 
 ```bash
 uv run python -m paper_radio.cli daily-run \
   --run-date 2026-05-21 \
-  --candidate-path data/candidates/2026-05-21/arxiv_applied_bio_medicine.json \
+  --candidate-path data/candidates/2026-05-21/arxiv_applied_domain.json \
   --episode-slug 01_applied_domain_llm_roundup \
   --title "Applied-domain LLM roundup" \
   --episode-type applied_domain_llm_roundup \
@@ -173,7 +189,6 @@ Discover applied-domain LLM/foundation-model candidates:
 
 ```bash
 uv run python -m paper_radio.cli candidate-applied-domain \
-  --preset bio_medicine \
   --max-results 100 \
   --keep-results 10 \
   --run-date 2026-05-20

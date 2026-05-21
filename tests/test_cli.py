@@ -40,24 +40,28 @@ class CliTest(unittest.TestCase):
         args = parser.parse_args(
             [
                 "candidate-applied-domain",
-                "--preset",
-                "bio_medicine",
                 "--max-results",
                 "100",
                 "--keep-results",
                 "10",
                 "--min-score",
                 "3",
+                "--page-size",
+                "20",
+                "--page-delay",
+                "5",
                 "--run-date",
                 "2026-05-20",
             ]
         )
 
         self.assertEqual(args.command, "candidate-applied-domain")
-        self.assertEqual(args.preset, "bio_medicine")
+        self.assertIsNone(args.preset)
         self.assertEqual(args.max_results, 100)
         self.assertEqual(args.keep_results, 10)
         self.assertEqual(args.min_score, 3)
+        self.assertEqual(args.page_size, 20)
+        self.assertEqual(args.page_delay, 5.0)
         self.assertEqual(args.run_date, "2026-05-20")
 
     def test_parser_accepts_ingest_arxiv_command(self):
@@ -140,7 +144,7 @@ class CliTest(unittest.TestCase):
                 "--source",
                 "applied-domain",
                 "--candidate-path",
-                "data/candidates/2026-05-13/arxiv_applied_bio_medicine.json",
+                "data/candidates/2026-05-13/arxiv_applied_domain.json",
                 "--category",
                 "cs.LG",
                 "--category",
@@ -156,19 +160,21 @@ class CliTest(unittest.TestCase):
                 "--agent",
                 "codex",
                 "--fresh",
-                "--applied-preset",
-                "bio_medicine",
                 "--keep-results",
                 "8",
                 "--min-score",
                 "3",
+                "--page-size",
+                "20",
+                "--page-delay",
+                "5",
             ]
         )
 
         self.assertEqual(args.command, "daily-run")
         self.assertEqual(args.run_date, "2026-05-13")
         self.assertEqual(args.source, "applied-domain")
-        self.assertEqual(args.candidate_path, "data/candidates/2026-05-13/arxiv_applied_bio_medicine.json")
+        self.assertEqual(args.candidate_path, "data/candidates/2026-05-13/arxiv_applied_domain.json")
         self.assertEqual(args.category, ["cs.LG", "cs.CL"])
         self.assertEqual(args.max_results, 10)
         self.assertEqual(args.episode_slug, "01_frontier_ml_roundup")
@@ -176,9 +182,11 @@ class CliTest(unittest.TestCase):
         self.assertEqual(args.episode_type, "frontier_ml_roundup")
         self.assertEqual(args.agent, "codex")
         self.assertTrue(args.fresh)
-        self.assertEqual(args.applied_preset, "bio_medicine")
+        self.assertIsNone(args.applied_preset)
         self.assertEqual(args.keep_results, 8)
         self.assertEqual(args.min_score, 3)
+        self.assertEqual(args.page_size, 20)
+        self.assertEqual(args.page_delay, 5.0)
 
     def test_parser_accepts_audit_and_audio_review_commands(self):
         parser = build_parser()

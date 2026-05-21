@@ -7,7 +7,10 @@ from paper_radio.agents.runner import run_job
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.core.io import load_jsonl, read_json
 from paper_radio.core.paths import resolve_project_path
-from paper_radio.discovery.applied_domains import fetch_applied_domain_candidates
+from paper_radio.discovery.applied_domains import (
+    DEFAULT_APPLIED_DOMAIN_PRESETS,
+    fetch_applied_domain_portfolio_candidates,
+)
 from paper_radio.discovery.arxiv import fetch_recent_candidates
 from paper_radio.discovery.source_fetch import SourceFetchError, fetch_paper_source, validate_full_text_source
 from paper_radio.episodes.manifest import create_episode_manifest
@@ -22,9 +25,10 @@ DEFAULT_DAILY_MAX_RESULTS = 10
 DEFAULT_EPISODE_SLUG = "01_frontier_ml_roundup"
 DEFAULT_EPISODE_TYPE = "frontier_ml_roundup"
 DEFAULT_CANDIDATE_SOURCE = "arxiv"
-DEFAULT_APPLIED_DOMAIN_PRESET = "bio_medicine"
 DEFAULT_APPLIED_KEEP_RESULTS = 10
 DEFAULT_APPLIED_MIN_SCORE = 2
+DEFAULT_APPLIED_PAGE_SIZE = 0
+DEFAULT_APPLIED_PAGE_DELAY_SECONDS = 0.0
 
 
 @dataclass(frozen=True)
@@ -82,8 +86,9 @@ def _candidate_json_path(root: Path, run_date: str) -> Path:
     return root / "data" / "candidates" / run_date / "arxiv.json"
 
 
-def _applied_candidate_json_path(root: Path, run_date: str, preset_name: str) -> Path:
-    return root / "data" / "candidates" / run_date / f"arxiv_applied_{preset_name}.json"
+def _applied_candidate_json_path(root: Path, run_date: str, preset_names: list[str]) -> Path:
+    filename = f"arxiv_applied_{preset_names[0]}.json" if len(preset_names) == 1 else "arxiv_applied_domain.json"
+    return root / "data" / "candidates" / run_date / filename
 
 
 def _candidate_paper_ids(candidate_path: Path) -> list[str]:
@@ -126,22 +131,26 @@ def _ensure_arxiv_candidate_batch(
 def _ensure_applied_candidate_batch(
     root: Path,
     run_date: str,
-    preset_name: str,
+    preset_names: list[str],
     max_results: int,
     keep_results: int,
     min_score: int,
+    page_size: int,
+    page_delay_seconds: float,
     fresh: bool,
 ) -> Path:
-    candidate_path = _applied_candidate_json_path(root, run_date, preset_name)
+    candidate_path = _applied_candidate_json_path(root, run_date, preset_names)
     if candidate_path.exists() and not fresh:
         return candidate_path
-    return fetch_applied_domain_candidates(
+    return fetch_applied_domain_portfolio_candidates(
         root,
-        preset_name=preset_name,
+        preset_names=preset_names,
         max_results=max_results,
         keep_results=keep_results,
         min_score=min_score,
         run_date=run_date,
+        page_size=page_size,
+        page_delay_seconds=page_delay_seconds,
     ).json_path
 
 
@@ -152,9 +161,11 @@ def _ensure_candidate_batch(
     max_results: int,
     fresh: bool,
     candidate_source: str,
-    applied_preset: str,
+    applied_presets: list[str],
     applied_keep_results: int,
     applied_min_score: int,
+    applied_page_size: int,
+    applied_page_delay_seconds: float,
     candidate_path: Path | None,
 ) -> Path:
     if candidate_path is not None:
@@ -165,10 +176,12 @@ def _ensure_candidate_batch(
         return _ensure_applied_candidate_batch(
             root,
             run_date,
-            preset_name=applied_preset,
+            preset_names=applied_presets,
             max_results=max_results,
             keep_results=applied_keep_results,
             min_score=applied_min_score,
+            page_size=applied_page_size,
+            page_delay_seconds=applied_page_delay_seconds,
             fresh=fresh,
         )
     raise ValueError("candidate_source must be 'arxiv' or 'applied-domain'")
@@ -198,13 +211,16 @@ def run_daily(
     fresh: bool = False,
     candidate_source: str = DEFAULT_CANDIDATE_SOURCE,
     candidate_path: Path | None = None,
-    applied_preset: str = DEFAULT_APPLIED_DOMAIN_PRESET,
+    applied_presets: list[str] | None = None,
     applied_keep_results: int = DEFAULT_APPLIED_KEEP_RESULTS,
     applied_min_score: int = DEFAULT_APPLIED_MIN_SCORE,
+    applied_page_size: int = DEFAULT_APPLIED_PAGE_SIZE,
+    applied_page_delay_seconds: float = DEFAULT_APPLIED_PAGE_DELAY_SECONDS,
 ) -> DailyRunReport:
     if not run_date:
         raise ValueError("run_date is required")
     selected_categories = list(categories or DEFAULT_DAILY_CATEGORIES)
+    selected_applied_presets = list(applied_presets or DEFAULT_APPLIED_DOMAIN_PRESETS)
     episode_path = Path("episodes") / run_date / episode_slug
 
     if fresh and candidate_path is None:
@@ -219,9 +235,11 @@ def run_daily(
         max_results=max_results,
         fresh=fresh,
         candidate_source=candidate_source,
-        applied_preset=applied_preset,
+        applied_presets=selected_applied_presets,
         applied_keep_results=applied_keep_results,
         applied_min_score=applied_min_score,
+        applied_page_size=applied_page_size,
+        applied_page_delay_seconds=applied_page_delay_seconds,
         candidate_path=candidate_path,
     )
     paper_ids = _candidate_paper_ids(resolved_candidate_path)

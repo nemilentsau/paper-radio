@@ -1,4 +1,6 @@
 import re
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -142,6 +144,13 @@ APPLIED_DOMAIN_PRESETS: dict[str, AppliedDomainPreset] = {
     ),
 }
 
+DEFAULT_APPLIED_DOMAIN_PRESETS = (
+    "bio_medicine",
+    "chemistry_materials",
+    "finance_modeling",
+    "scientific_discovery",
+)
+
 
 def get_applied_domain_preset(name: str) -> AppliedDomainPreset:
     try:
@@ -210,6 +219,79 @@ def rank_applied_domain_candidates(
     )
 
 
+def _fetch_paged_arxiv_records(
+    preset: AppliedDomainPreset,
+    max_results: int,
+    page_size: int | None,
+    page_delay_seconds: float,
+    sleep: Callable[[float], None],
+) -> list[PaperRecord]:
+    if max_results <= 0:
+        return []
+    resolved_page_size = max_results if page_size is None or page_size <= 0 else page_size
+    starts = list(range(0, max_results, resolved_page_size))
+    papers_by_id: dict[str, PaperRecord] = {}
+    for index, start in enumerate(starts):
+        current_page_size = min(resolved_page_size, max_results - start)
+        xml_text = fetch_text(
+            build_arxiv_query_url(
+                categories=list(preset.categories),
+                max_results=current_page_size,
+                start=start,
+            )
+        )
+        for paper in parse_arxiv_atom(xml_text, source_type="arxiv_applied_domain"):
+            papers_by_id.setdefault(paper.paper_id, paper)
+        if page_delay_seconds > 0 and index < len(starts) - 1:
+            sleep(page_delay_seconds)
+    return list(papers_by_id.values())
+
+
+def _rank_for_preset(
+    root: Path,
+    preset: AppliedDomainPreset,
+    max_results: int,
+    min_score: int,
+    page_size: int | None,
+    page_delay_seconds: float,
+    sleep: Callable[[float], None],
+) -> list[tuple[PaperRecord, dict[str, Any]]]:
+    trusted_orgs = load_trusted_orgs(root)
+    papers = [
+        annotate_trusted_orgs(
+            replace(paper, source_types=("arxiv_applied_domain", f"applied_domain:{preset.name}")),
+            trusted_orgs,
+        )
+        for paper in _fetch_paged_arxiv_records(
+            preset,
+            max_results=max_results,
+            page_size=page_size,
+            page_delay_seconds=page_delay_seconds,
+            sleep=sleep,
+        )
+    ]
+    return rank_applied_domain_candidates(papers, preset, min_score=min_score)
+
+
+def _dedupe_ranked_candidates(
+    ranked_candidates: list[tuple[PaperRecord, dict[str, Any]]],
+) -> list[tuple[PaperRecord, dict[str, Any]]]:
+    best_by_paper_id: dict[str, tuple[PaperRecord, dict[str, Any]]] = {}
+    for paper, metadata in ranked_candidates:
+        current = best_by_paper_id.get(paper.paper_id)
+        if current is None or int(metadata["applied_domain_score"]) > int(current[1]["applied_domain_score"]):
+            best_by_paper_id[paper.paper_id] = (paper, metadata)
+    return sorted(
+        best_by_paper_id.values(),
+        key=lambda item: (
+            int(item[1]["applied_domain_score"]),
+            item[0].updated_at,
+            item[0].published_at,
+        ),
+        reverse=True,
+    )
+
+
 def fetch_applied_domain_candidates(
     root: Path,
     preset_name: str,
@@ -217,24 +299,68 @@ def fetch_applied_domain_candidates(
     run_date: str,
     keep_results: int = 10,
     min_score: int = 2,
+    page_size: int | None = None,
+    page_delay_seconds: float = 0.0,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> CandidatePaths:
     preset = get_applied_domain_preset(preset_name)
-    xml_text = fetch_text(build_arxiv_query_url(categories=list(preset.categories), max_results=max_results))
-    trusted_orgs = load_trusted_orgs(root)
-    papers = [
-        annotate_trusted_orgs(
-            replace(paper, source_types=("arxiv_applied_domain", f"applied_domain:{preset.name}")),
-            trusted_orgs,
-        )
-        for paper in parse_arxiv_atom(xml_text, source_type="arxiv_applied_domain")
-    ]
-    ranked = rank_applied_domain_candidates(papers, preset, min_score=min_score)[:keep_results]
+    ranked = _rank_for_preset(
+        root,
+        preset,
+        max_results=max_results,
+        min_score=min_score,
+        page_size=page_size,
+        page_delay_seconds=page_delay_seconds,
+        sleep=sleep,
+    )[:keep_results]
     selected_papers = [paper for paper, _metadata in ranked]
     metadata_by_paper_id = {paper.paper_id: metadata for paper, metadata in ranked}
     return write_candidate_batch(
         root,
         run_date=run_date,
         source=f"arxiv_applied_{preset.name}",
+        papers=selected_papers,
+        metadata_by_paper_id=metadata_by_paper_id,
+    )
+
+
+def fetch_applied_domain_portfolio_candidates(
+    root: Path,
+    preset_names: list[str] | tuple[str, ...] | None,
+    max_results: int,
+    run_date: str,
+    keep_results: int = 10,
+    min_score: int = 2,
+    page_size: int | None = None,
+    page_delay_seconds: float = 0.0,
+    sleep: Callable[[float], None] = time.sleep,
+) -> CandidatePaths:
+    resolved_preset_names = tuple(preset_names or DEFAULT_APPLIED_DOMAIN_PRESETS)
+    ranked_candidates: list[tuple[PaperRecord, dict[str, Any]]] = []
+    for preset_name in resolved_preset_names:
+        ranked_candidates.extend(
+            _rank_for_preset(
+                root,
+                get_applied_domain_preset(preset_name),
+                max_results=max_results,
+                min_score=min_score,
+                page_size=page_size,
+                page_delay_seconds=page_delay_seconds,
+                sleep=sleep,
+            )
+        )
+    ranked = _dedupe_ranked_candidates(ranked_candidates)[:keep_results]
+    selected_papers = [paper for paper, _metadata in ranked]
+    metadata_by_paper_id = {paper.paper_id: metadata for paper, metadata in ranked}
+    source = (
+        f"arxiv_applied_{resolved_preset_names[0]}"
+        if len(resolved_preset_names) == 1
+        else "arxiv_applied_domain"
+    )
+    return write_candidate_batch(
+        root,
+        run_date=run_date,
+        source=source,
         papers=selected_papers,
         metadata_by_paper_id=metadata_by_paper_id,
     )

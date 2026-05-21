@@ -150,19 +150,26 @@ class DailyRunTest(unittest.TestCase):
 
             def fake_fetch_applied(
                 root: Path,
-                preset_name: str,
+                preset_names: list[str],
                 max_results: int,
                 keep_results: int,
                 min_score: int,
                 run_date: str,
+                page_size: int | None,
+                page_delay_seconds: float,
             ):
-                self.assertEqual(preset_name, "bio_medicine")
+                self.assertEqual(
+                    preset_names,
+                    ["bio_medicine", "chemistry_materials", "finance_modeling", "scientific_discovery"],
+                )
                 self.assertEqual(max_results, 20)
                 self.assertEqual(keep_results, 5)
                 self.assertEqual(min_score, 3)
+                self.assertEqual(page_size, 0)
+                self.assertEqual(page_delay_seconds, 0.0)
                 candidate_dir = root / "data" / "candidates" / run_date
                 candidate_dir.mkdir(parents=True)
-                candidate_path = candidate_dir / "arxiv_applied_bio_medicine.json"
+                candidate_path = candidate_dir / "arxiv_applied_domain.json"
                 candidate_path.write_text(
                     json.dumps([make_paper("arxiv-2605.00003").to_dict()]),
                     encoding="utf-8",
@@ -181,7 +188,10 @@ class DailyRunTest(unittest.TestCase):
                 raise AssertionError("arXiv recent fetch should not run for applied-domain source")
 
             with (
-                patch("paper_radio.episodes.daily.fetch_applied_domain_candidates", side_effect=fake_fetch_applied),
+                patch(
+                    "paper_radio.episodes.daily.fetch_applied_domain_portfolio_candidates",
+                    side_effect=fake_fetch_applied,
+                ),
                 patch("paper_radio.episodes.daily.fetch_recent_candidates", side_effect=fail_fetch_recent),
                 patch("paper_radio.episodes.daily.write_triage_job_manifest") as plan_triage,
                 patch("paper_radio.episodes.daily.run_job"),
@@ -209,13 +219,12 @@ class DailyRunTest(unittest.TestCase):
                     episode_type="applied_domain_llm_roundup",
                     agent="codex",
                     candidate_source="applied-domain",
-                    applied_preset="bio_medicine",
                     applied_keep_results=5,
                     applied_min_score=3,
                 )
 
             self.assertEqual(report.candidate_source, "applied-domain")
-            self.assertEqual(report.candidate_path.name, "arxiv_applied_bio_medicine.json")
+            self.assertEqual(report.candidate_path.name, "arxiv_applied_domain.json")
 
     def test_run_daily_fresh_removes_run_date_candidates_episode_and_candidate_artifacts(self):
         with tempfile.TemporaryDirectory() as tmp:
