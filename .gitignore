@@ -6,4 +6,12 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 data/raw/pdfs/
-episodes/*/notebooklm_audio/
+
+# Generated Paper Radio caches and raw provenance.
+agent_jobs/manifests/
+data/candidates/
+data/papers/
+data/reviews/
+data/triage/
+episodes/**/script.json
+episodes/**/notebooklm_audio/
