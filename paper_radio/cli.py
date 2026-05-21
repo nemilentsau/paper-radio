@@ -94,6 +94,7 @@ def cmd_promote_triage(args: argparse.Namespace) -> None:
         triage_dir=Path(args.triage_dir),
         manifest_path=Path(args.manifest),
         paper_ids=args.paper_id,
+        exclude_episode_path=Path(args.exclude_episode_path) if args.exclude_episode_path else None,
     )
     print(
         json.dumps(
@@ -101,6 +102,7 @@ def cmd_promote_triage(args: argparse.Namespace) -> None:
                 "promoted_paper_ids": result.promoted_paper_ids,
                 "skipped_paper_ids": result.skipped_paper_ids,
                 "unrecognized_paper_ids": result.unrecognized_paper_ids,
+                "duplicate_paper_ids": result.duplicate_paper_ids,
             },
             indent=2,
         )
@@ -230,6 +232,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--paper-id",
         action="append",
         help="Limit promotion to one paper ID. Repeat for multiple papers.",
+    )
+    promote_triage_parser.add_argument(
+        "--exclude-episode-path",
+        help="Episode path to ignore when checking prior paper usage, useful when regenerating that episode.",
     )
     promote_triage_parser.set_defaults(func=cmd_promote_triage)
 

@@ -3,6 +3,7 @@ import re
 from pathlib import Path
 from typing import Any
 
+from paper_radio.episode_history import find_episode_paper_usage
 from paper_radio.papers import load_paper_record, paper_markdown_path
 
 
@@ -32,6 +33,16 @@ def _default_episode_id(episode_path: str) -> str:
     return f"episode-{date_part}-{normalized_slug}"
 
 
+def _find_repeated_paper_ids(paper_ids: list[str]) -> list[str]:
+    seen: set[str] = set()
+    repeated: list[str] = []
+    for paper_id in paper_ids:
+        if paper_id in seen and paper_id not in repeated:
+            repeated.append(paper_id)
+        seen.add(paper_id)
+    return repeated
+
+
 def create_episode_manifest(
     root: Path,
     episode_path: str,
@@ -40,8 +51,23 @@ def create_episode_manifest(
     paper_ids: list[str],
     episode_id: str | None = None,
 ) -> Path:
-    manifest_path = _resolve_episode_path(root, episode_path) / "manifest.json"
+    resolved_episode_path = _resolve_episode_path(root, episode_path)
+    manifest_path = resolved_episode_path / "manifest.json"
     relative_episode_path = _relative_episode_path(root, episode_path)
+
+    repeated_paper_ids = _find_repeated_paper_ids(paper_ids)
+    if repeated_paper_ids:
+        raise ValueError(f"Duplicate paper IDs in episode manifest request: {', '.join(repeated_paper_ids)}")
+
+    prior_usage = find_episode_paper_usage(root, exclude_episode_path=resolved_episode_path)
+    already_used = {paper_id: prior_usage[paper_id] for paper_id in paper_ids if paper_id in prior_usage}
+    if already_used:
+        details = "; ".join(
+            f"{paper_id} already used in {', '.join(episode_paths)}"
+            for paper_id, episode_paths in sorted(already_used.items())
+        )
+        raise ValueError(f"Paper(s) already used in previous episode: {details}")
+
     paper_records = [load_paper_record(root, paper_id) for paper_id in paper_ids]
     manifest: dict[str, Any] = {
         "episode_id": episode_id or _default_episode_id(relative_episode_path),

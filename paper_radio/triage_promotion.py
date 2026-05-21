@@ -1,10 +1,11 @@
 import json
 import re
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
+from paper_radio.episode_history import find_episode_paper_usage
 from paper_radio.io import load_jsonl
 from paper_radio.papers import PaperRecord, write_paper_record
 
@@ -16,6 +17,7 @@ class TriagePromotionResult:
     promoted_paper_ids: list[str]
     skipped_paper_ids: list[str]
     unrecognized_paper_ids: list[str]
+    duplicate_paper_ids: list[str] = field(default_factory=list)
 
 
 def normalize_triage_decision(decision: object) -> str:
@@ -79,14 +81,17 @@ def promote_triage_results(
     triage_dir: Path = Path("data/triage"),
     manifest_path: Path = Path("jobs/triage.jsonl"),
     paper_ids: Iterable[str] | None = None,
+    exclude_episode_path: Path | None = None,
 ) -> TriagePromotionResult:
     resolved_triage_dir = _resolve(root, triage_dir)
     resolved_manifest_path = _resolve(root, manifest_path)
     candidates_by_paper_id = _load_candidates_by_paper_id(resolved_manifest_path)
     allowed_paper_ids = set(paper_ids) if paper_ids is not None else None
+    used_paper_ids = set(find_episode_paper_usage(root, exclude_episode_path=exclude_episode_path))
     promoted_paper_ids: list[str] = []
     skipped_paper_ids: list[str] = []
     unrecognized_paper_ids: list[str] = []
+    duplicate_paper_ids: list[str] = []
 
     for triage_path in sorted(resolved_triage_dir.glob("*.json")):
         triage_record = json.loads(triage_path.read_text(encoding="utf-8"))
@@ -96,6 +101,9 @@ def promote_triage_results(
         decision = normalize_triage_decision(triage_record.get("decision", ""))
 
         if decision in SELECTED_TRIAGE_DECISIONS:
+            if paper_id in used_paper_ids:
+                duplicate_paper_ids.append(paper_id)
+                continue
             candidate = candidates_by_paper_id.get(paper_id)
             if candidate is None:
                 raise RuntimeError(f"No triage job candidate found for selected paper {paper_id}")
@@ -110,4 +118,5 @@ def promote_triage_results(
         promoted_paper_ids=promoted_paper_ids,
         skipped_paper_ids=skipped_paper_ids,
         unrecognized_paper_ids=unrecognized_paper_ids,
+        duplicate_paper_ids=duplicate_paper_ids,
     )
