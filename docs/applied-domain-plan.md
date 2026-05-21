@@ -256,7 +256,7 @@ Do not promote one-off domain facts unless they change how future papers should 
 
 ## V1 Implementation Tasks
 
-Status: first slice implemented.
+Status: first slice implemented and wired into `daily-run`.
 
 1. Add a documented applied-domain preset. Done: four presets are available.
 2. Add or reuse CLI flags for domain categories and keyword filters. Done via `candidate-applied-domain`.
@@ -266,12 +266,9 @@ Status: first slice implemented.
 
 Next implementation step:
 
-- wire this candidate lane into a higher-level applied-domain daily run, or
-  teach `daily-run` to accept a source mode without complicating the core
-  frontier-ML path.
-6. Run one explicit applied-domain episode.
-7. Inspect whether the selected papers are actually domain-useful.
-8. Adjust categories, keywords, and prompts before adding new sources.
+6. Run more explicit applied-domain episodes through `daily-run --source applied-domain`.
+7. Inspect whether selected papers are actually domain-useful, not just domain-word matches.
+8. Adjust categories, keywords, presets, triage guidance, and review prompts before adding new sources.
 
 ## Deferred
 

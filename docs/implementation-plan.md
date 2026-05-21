@@ -6,7 +6,7 @@ Turn Paper Radio from a daily arXiv-to-NotebookLM pipeline into a memory-aware r
 
 For the package layout cleanup specifically, see [Paper Radio Refactor Plan](refactor-plan.md).
 
-The plan is intentionally staged. The first compounding layer now exists: daily runs can write episode memory notes, retrieve durable cards, and update those cards after the dossier is produced. The next step is not to build every source connector or a complex database. The next step is to widen the *kind* of arXiv papers we ask for, starting with applied-domain LLM/foundation-model use cases.
+The plan is intentionally staged. The first compounding layer now exists: daily runs can write episode memory notes, retrieve durable cards, update those cards after the dossier is produced, and run an applied-domain arXiv lane. The next step is not to build every source connector or a complex database. The next step is to inspect more applied-domain runs and tune the selection criteria before widening sources again.
 
 ## Current Status
 
@@ -26,6 +26,7 @@ Implemented and exercised:
 12. Episode-level audit commands for completed artifacts.
 13. Explicit repeat-paper policy when an episode intentionally reuses a paper.
 14. Post-audio review templates so published episodes can feed quality lessons back into future runs.
+15. Contract registry for headless jobs: schema source objects live in code, generated schemas are emitted from the registry, and generated job rows no longer carry `schema_path`.
 
 The 2026-05-19 and 2026-05-20 runs proved the memory loop:
 
@@ -185,7 +186,7 @@ First version: arXiv-only, category plus keyword search.
 Status: first slice implemented. `candidate-applied-domain` can fetch a larger
 arXiv metadata pool, score title/abstract matches against a preset, keep a small
 filtered candidate batch, and write ordinary candidate JSON/Markdown. `daily-run`
-can now use this lane directly with `--source applied-domain --applied-preset <preset>`,
+can use this lane directly with `--source applied-domain --applied-preset <preset>`,
 or consume an existing batch with `--candidate-path`.
 
 Target episode type:
@@ -211,7 +212,7 @@ Keyword families:
 - `foundation model`, `multimodal model`
 - `GPT`, `Claude`, `Gemini`, `Llama`, `Qwen`
 
-The first implementation should not try every bucket daily. Start with one mode that can be run explicitly:
+The current implementation should not try every bucket daily. Keep using explicit source-mode runs while presets are still being tuned:
 
 ```bash
 uv run python -m paper_radio.cli daily-run \
@@ -376,11 +377,12 @@ Build in this order:
 3. Done: `promote-memory` headless job wired into the episode runner after dossier generation.
 4. Done: memory retrieval helper with tag/alias lookup and recent working memory.
 5. Done: retrieved cards + working memory injected into the source-dossier prompt, with memory as framing rather than evidence.
-6. Next: applied-domain LLM arXiv lane.
-7. Then: HF ingest, lab blogs, broader domain indexes, portfolio selection, weekly digest.
+6. Done: applied-domain LLM arXiv lane and `daily-run --source applied-domain`.
+7. Next: run and inspect more applied-domain episodes, then tune presets and review prompts from observed selection misses.
+8. Then: HF ingest, lab blogs, broader domain indexes, portfolio selection, weekly digest.
 
 The next real milestone:
 
-**A new applied-domain LLM episode runs through the existing production pipeline, still reviewing only about 10 papers, but sourcing candidates from domain categories plus LLM/foundation-model keyword filters.**
+**A small set of applied-domain LLM episodes runs through the existing production pipeline, still reviewing only about 10 papers each, with selection errors and domain-validation failures fed back into presets, triage guidance, and review prompts.**
 
 That is the smallest step that changes the system from "frontier ML recent papers" to "frontier ML plus practical domain use cases" without prematurely building a multi-source discovery platform.
