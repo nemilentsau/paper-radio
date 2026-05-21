@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Any
 
-from paper_radio.agents.contracts import schema_path_for_job
+from paper_radio.agents.contracts import schema_path_for_kind
 from paper_radio.memory.context import build_memory_context
 from paper_radio.prompts.common import embedded_review_inputs, prompt_text
 
@@ -17,7 +17,7 @@ Job ID: {job["job_id"]}
 Episode ID: {job["episode_id"]}
 Title: {job["title"]}
 Episode type: {job.get("episode_type", "unknown")}
-Required schema: {schema_path_for_job(job)}
+Required schema: {schema_path_for_kind(job["kind"])}
 NotebookLM dossier markdown output: {job["bundle_output_path"]}
 
 Papers:

@@ -1,5 +1,3 @@
-import json
-from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -11,6 +9,7 @@ from paper_radio.contracts.schemas import (
     TRIAGE_SCHEMA,
 )
 from paper_radio.core.config import JOB_MANIFESTS_DIRNAME, JOB_SCHEMAS_DIRNAME
+from paper_radio.core.io import write_json
 
 AGENT_CHOICES = ("codex", "claude")
 
@@ -30,6 +29,10 @@ class JobContract:
     @property
     def schema_path(self) -> str:
         return f"{JOB_SCHEMAS_DIRNAME}/{self.schema_name}"
+
+    @property
+    def manifest_relpath(self) -> str:
+        return f"{JOB_MANIFESTS_DIRNAME}/{self.manifest_name}"
 
     def manifest_path(self, root: Path) -> Path:
         return root / JOB_MANIFESTS_DIRNAME / self.manifest_name
@@ -88,24 +91,10 @@ def schema_for_kind(kind: object) -> dict[str, Any]:
     return job_contract(kind).schema
 
 
-def schema_for_job(job: Mapping[str, object]) -> dict[str, Any]:
-    return schema_for_kind(job["kind"])
-
-
 def schema_path_for_kind(kind: object) -> str:
     return job_contract(kind).schema_path
 
 
-def schema_path_for_job(job: Mapping[str, object]) -> str:
-    return schema_path_for_kind(job["kind"])
-
-
 def write_job_schemas(schemas_dir: Path) -> None:
-    schemas_dir.mkdir(parents=True, exist_ok=True)
     for contract in JOB_CONTRACTS:
-        path = schemas_dir / contract.schema_name
-        path.write_text(
-            json.dumps(contract.schema, indent=2, ensure_ascii=False, sort_keys=True) + "\n",
-            encoding="utf-8",
-        )
-
+        write_json(schemas_dir / contract.schema_name, contract.schema, sort_keys=True)

@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from paper_radio.agents.contracts import schema_for_kind, schema_path_for_job, schema_path_for_kind
+from paper_radio.agents.contracts import schema_for_kind, schema_path_for_kind
 from paper_radio.agents.jobs import write_agent_job_artifacts
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.prompts import build_job_prompt, build_source_dossier_prompt
@@ -16,7 +16,7 @@ class AgentJobsTest(unittest.TestCase):
 
     def test_contract_registry_maps_kinds_to_schema_paths_and_objects(self):
         self.assertEqual(schema_path_for_kind("triage"), "agent_jobs/schemas/triage-record.schema.json")
-        self.assertEqual(schema_path_for_job({"kind": "review"}), "agent_jobs/schemas/review-record.schema.json")
+        self.assertEqual(schema_path_for_kind("review"), "agent_jobs/schemas/review-record.schema.json")
         self.assertIn("research_dossier_markdown", schema_for_kind("source_dossier")["required"])
         self.assertEqual(schema_for_kind("source_dossier"), self._schema(schema_path_for_kind("source_dossier")))
 

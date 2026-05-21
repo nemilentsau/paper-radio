@@ -1,7 +1,7 @@
 import json
 from typing import Any
 
-from paper_radio.agents.contracts import schema_path_for_job
+from paper_radio.agents.contracts import schema_path_for_kind
 
 
 def build_triage_prompt(job: dict[str, Any]) -> str:
@@ -11,7 +11,7 @@ def build_triage_prompt(job: dict[str, Any]) -> str:
 Job ID: {job["job_id"]}
 Paper ID: {job["paper_id"]}
 Output path: {job["output_path"]}
-Required schema: {schema_path_for_job(job)}
+Required schema: {schema_path_for_kind(job["kind"])}
 
 Use only the embedded candidate JSON below. Do not browse the web. Do not inspect repository files.
 This is fast triage, not a full review. Infer from title, abstract, authors, categories, and source signals only.

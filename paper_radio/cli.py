@@ -6,7 +6,7 @@ from pathlib import Path
 from paper_radio.agents.contracts import AGENT_CHOICES, job_contract
 from paper_radio.agents.jobs import write_agent_job_artifacts
 from paper_radio.agents.runner import run_job
-from paper_radio.core.config import JOB_MANIFESTS_DIRNAME, PROJECT_ROOT
+from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.discovery.applied_domains import fetch_applied_domain_candidates
 from paper_radio.discovery.arxiv import fetch_recent_candidates, ingest_arxiv_ids
 from paper_radio.discovery.source_fetch import fetch_paper_source
@@ -267,7 +267,7 @@ def build_parser() -> argparse.ArgumentParser:
     promote_triage_parser.add_argument("--triage-dir", default="data/triage", help="Directory of triage JSON records")
     promote_triage_parser.add_argument(
         "--manifest",
-        default=f"{JOB_MANIFESTS_DIRNAME}/{job_contract('triage').manifest_name}",
+        default=job_contract("triage").manifest_relpath,
         help="Triage job manifest path",
     )
     promote_triage_parser.add_argument(

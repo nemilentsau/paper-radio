@@ -4,14 +4,10 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from paper_radio.agents.contracts import (
-    AGENT_CHOICES,
-    job_contract,
-    schema_for_job,
-    schema_path_for_job,
-)
+from paper_radio.agents.contracts import job_contract
 from paper_radio.agents.jobs import find_job
 from paper_radio.core.config import PROJECT_ROOT
+from paper_radio.core.io import write_json
 from paper_radio.core.paths import resolve_project_path
 from paper_radio.discovery.source_fetch import validate_review_job_sources
 from paper_radio.episodes.notebooklm_handoff import handoff_path_for_bundle, render_notebooklm_handoff
@@ -26,9 +22,9 @@ from paper_radio.validation.outputs import (
 
 
 def check_agent_available(agent: str) -> None:
-    if agent == AGENT_CHOICES[0]:
+    if agent == "codex":
         command = ["codex", "--version"]
-    elif agent == AGENT_CHOICES[1]:
+    elif agent == "claude":
         command = ["claude", "--version"]
     else:
         raise ValueError("agent must be 'codex' or 'claude'")
@@ -56,7 +52,7 @@ def build_codex_command(job: Mapping[str, object], prompt: str) -> list[str]:
             "--sandbox",
             "workspace-write",
             "--output-schema",
-            schema_path_for_job(job),
+            contract.schema_path,
             "-o",
             str(job["output_path"]),
             prompt,
@@ -66,7 +62,8 @@ def build_codex_command(job: Mapping[str, object], prompt: str) -> list[str]:
 
 
 def build_claude_command(job: Mapping[str, object], prompt: str, root: Path = PROJECT_ROOT) -> list[str]:
-    schema = json.dumps(schema_for_job(job), ensure_ascii=False)
+    contract = job_contract(job["kind"])
+    schema = json.dumps(contract.schema, ensure_ascii=False)
     return [
         "claude",
         "-p",
@@ -78,13 +75,16 @@ def build_claude_command(job: Mapping[str, object], prompt: str, root: Path = PR
     ]
 
 
+_WRITTEN_SCHEMAS: set[Path] = set()
+
+
 def _write_schema_for_job(job: Mapping[str, object], root: Path) -> None:
-    schema_path = resolve_project_path(root, schema_path_for_job(job))
-    schema_path.parent.mkdir(parents=True, exist_ok=True)
-    schema_path.write_text(
-        json.dumps(schema_for_job(job), indent=2, ensure_ascii=False, sort_keys=True) + "\n",
-        encoding="utf-8",
-    )
+    contract = job_contract(job["kind"])
+    schema_path = resolve_project_path(root, contract.schema_path)
+    if schema_path in _WRITTEN_SCHEMAS:
+        return
+    write_json(schema_path, contract.schema, sort_keys=True)
+    _WRITTEN_SCHEMAS.add(schema_path)
 
 
 def _normalize_source_dossier_output(job: Mapping[str, object], output: Any) -> Any:
@@ -213,9 +213,9 @@ def run_job(
         _write_schema_for_job(job, root)
         check_agent_available(agent)
     prompt = build_job_prompt(job, root=root)
-    if agent == AGENT_CHOICES[0]:
+    if agent == "codex":
         command = build_codex_command(job, prompt)
-    elif agent == AGENT_CHOICES[1]:
+    elif agent == "claude":
         command = build_claude_command(job, prompt, root)
     else:
         raise ValueError("agent must be 'codex' or 'claude'")
@@ -240,9 +240,3 @@ def run_job(
         _validate_written_job_output(job, root)
         _apply_valid_job_side_effects(job, root)
     return command
-
-
-if __name__ == "__main__":
-    from paper_radio.cli import main
-
-    main()

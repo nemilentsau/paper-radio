@@ -102,9 +102,3 @@ def run_episode(
     commands.append(run_job(_source_dossier_manifest_path(root), _source_dossier_job_id(manifest), agent, root=root))
     commands.append(run_job(_memory_update_manifest_path(root), promote_memory_job_id(episode_id), agent, root=root))
     return commands
-
-
-if __name__ == "__main__":
-    from paper_radio.cli import main
-
-    main()
