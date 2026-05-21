@@ -6,6 +6,7 @@ from paper_radio.core.io import load_jsonl, read_json
 from paper_radio.core.paths import display_path, resolve_project_path
 from paper_radio.episodes.audio_review import validate_audio_review_file
 from paper_radio.episodes.history import find_episode_paper_usage
+from paper_radio.episodes.manifest import MIN_REPEAT_REASON_CHARS
 from paper_radio.episodes.runner import validate_reviews_ready
 from paper_radio.validation.outputs import OutputValidationError, validate_job_output
 
@@ -34,10 +35,10 @@ def _job_by_id(root: Path, manifest_name: str) -> dict[str, dict[str, Any]]:
     return {str(job.get("job_id")): job for job in load_jsonl(root / "jobs" / manifest_name)}
 
 
-def _validate_repeat_policy(root: Path, episode_path: Path, manifest: dict[str, Any]) -> list[str]:
+def _validate_repeat_policy(
+    relative_episode_path: str, manifest: dict[str, Any], prior_usage: dict[str, list[str]]
+) -> list[str]:
     paper_ids = [str(paper_id) for paper_id in manifest.get("paper_ids", [])]
-    relative_episode_path = display_path(episode_path, root)
-    prior_usage = find_episode_paper_usage(root, exclude_episode_path=episode_path)
     repeated = {
         paper_id: [
             prior_episode_path
@@ -57,7 +58,7 @@ def _validate_repeat_policy(root: Path, episode_path: Path, manifest: dict[str, 
         )
         return [f"episode has repeated papers without repeat_paper_policy: {details}"]
     reason = str(policy.get("repeat_reason", "")).strip()
-    if len(reason) < 24:
+    if len(reason) < MIN_REPEAT_REASON_CHARS:
         return ["repeat_paper_policy.repeat_reason is too short"]
     policy_ids = {str(paper_id) for paper_id in policy.get("repeated_paper_ids", [])}
     missing_ids = sorted(set(repeated) - policy_ids)
@@ -66,15 +67,34 @@ def _validate_repeat_policy(root: Path, episode_path: Path, manifest: dict[str, 
     return []
 
 
-def validate_episode_artifacts(
+def _validate_referenced_job(
+    root: Path, jobs: dict[str, dict[str, Any]], job_id: str, label: str
+) -> list[str]:
+    job = jobs.get(job_id)
+    if job is None:
+        return [f"{label} job {job_id!r} is missing"]
+    try:
+        validate_job_output(root, job)
+    except OutputValidationError as error:
+        return [str(error)]
+    return []
+
+
+def _build_audit_caches(root: Path) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    return _job_by_id(root, "source-dossiers.jsonl"), _job_by_id(root, "memory-updates.jsonl")
+
+
+def _audit_episode(
     root: Path,
     episode_path: Path | str,
-    require_audio_review: bool = False,
+    *,
+    source_jobs: dict[str, dict[str, Any]],
+    memory_jobs: dict[str, dict[str, Any]],
+    prior_usage_by_path: dict[str, dict[str, list[str]]],
+    require_audio_review: bool,
 ) -> EpisodeAuditReport:
     resolved_episode_path = resolve_project_path(root, episode_path)
     relative_episode_path = display_path(resolved_episode_path, root)
-    errors: list[str] = []
-    warnings: list[str] = []
     manifest_path = resolved_episode_path / "manifest.json"
     try:
         manifest = read_json(manifest_path)
@@ -99,11 +119,17 @@ def validate_episode_artifacts(
 
     episode_id = str(manifest.get("episode_id", ""))
     paper_ids = [str(paper_id) for paper_id in manifest.get("paper_ids", [])]
+    errors: list[str] = []
+    warnings: list[str] = []
     if not episode_id:
         errors.append("manifest is missing episode_id")
     if not paper_ids:
         errors.append("manifest is missing paper_ids")
-    errors.extend(_validate_repeat_policy(root, resolved_episode_path, manifest))
+
+    prior_usage = prior_usage_by_path.get(relative_episode_path)
+    if prior_usage is None:
+        prior_usage = find_episode_paper_usage(root, exclude_episode_path=resolved_episode_path)
+    errors.extend(_validate_repeat_policy(relative_episode_path, manifest, prior_usage))
 
     try:
         validate_reviews_ready(root, paper_ids)
@@ -111,32 +137,14 @@ def validate_episode_artifacts(
         errors.append(str(error))
 
     source_job_id = str(manifest.get("script_job_id") or f"{episode_id}-dossier")
-    source_jobs = _job_by_id(root, "source-dossiers.jsonl")
-    source_job = source_jobs.get(source_job_id)
-    if source_job is None:
-        errors.append(f"source dossier job {source_job_id!r} is missing")
-    else:
-        try:
-            validate_job_output(root, source_job)
-        except OutputValidationError as error:
-            errors.append(str(error))
+    errors.extend(_validate_referenced_job(root, source_jobs, source_job_id, "source dossier"))
 
     memory_job_id = f"{episode_id}-promote-memory"
-    memory_jobs = _job_by_id(root, "memory-updates.jsonl")
-    memory_job = memory_jobs.get(memory_job_id)
-    if memory_job is None:
-        errors.append(f"memory update job {memory_job_id!r} is missing")
-    else:
-        try:
-            validate_job_output(root, memory_job)
-        except OutputValidationError as error:
-            errors.append(str(error))
+    errors.extend(_validate_referenced_job(root, memory_jobs, memory_job_id, "memory update"))
 
     audio_review_errors = validate_audio_review_file(root, resolved_episode_path, episode_id)
-    if audio_review_errors and require_audio_review:
-        errors.extend(audio_review_errors)
-    else:
-        warnings.extend(audio_review_errors)
+    if audio_review_errors:
+        (errors if require_audio_review else warnings).extend(audio_review_errors)
 
     return EpisodeAuditReport(
         episode_path=relative_episode_path,
@@ -148,11 +156,46 @@ def validate_episode_artifacts(
     )
 
 
+def validate_episode_artifacts(
+    root: Path,
+    episode_path: Path | str,
+    require_audio_review: bool = False,
+) -> EpisodeAuditReport:
+    source_jobs, memory_jobs = _build_audit_caches(root)
+    return _audit_episode(
+        root,
+        episode_path,
+        source_jobs=source_jobs,
+        memory_jobs=memory_jobs,
+        prior_usage_by_path={},
+        require_audio_review=require_audio_review,
+    )
+
+
 def audit_episodes(root: Path, require_audio_review: bool = False) -> list[EpisodeAuditReport]:
     episodes_dir = root / "episodes"
     if not episodes_dir.exists():
         return []
+    source_jobs, memory_jobs = _build_audit_caches(root)
+    global_usage = find_episode_paper_usage(root)
+    manifest_paths = sorted(episodes_dir.glob("*/*/manifest.json"))
+    prior_usage_by_path: dict[str, dict[str, list[str]]] = {}
+    for manifest_path in manifest_paths:
+        episode_relpath = display_path(manifest_path.parent, root)
+        usage: dict[str, list[str]] = {}
+        for paper_id, episode_refs in global_usage.items():
+            filtered = [ref for ref in episode_refs if ref != episode_relpath]
+            if filtered:
+                usage[paper_id] = filtered
+        prior_usage_by_path[episode_relpath] = usage
     return [
-        validate_episode_artifacts(root, manifest_path.parent, require_audio_review=require_audio_review)
-        for manifest_path in sorted(episodes_dir.glob("*/*/manifest.json"))
+        _audit_episode(
+            root,
+            manifest_path.parent,
+            source_jobs=source_jobs,
+            memory_jobs=memory_jobs,
+            prior_usage_by_path=prior_usage_by_path,
+            require_audio_review=require_audio_review,
+        )
+        for manifest_path in manifest_paths
     ]

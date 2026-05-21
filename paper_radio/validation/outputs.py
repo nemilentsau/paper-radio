@@ -4,6 +4,8 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from paper_radio.core.io import read_json
+from paper_radio.core.paths import display_path, resolve_project_path
 from paper_radio.episodes.notebooklm_handoff import validate_notebooklm_handoff
 from paper_radio.memory.cards import MemoryValidationError, validate_memory_update_record
 
@@ -80,27 +82,9 @@ class OutputValidationError(RuntimeError):
     pass
 
 
-def _relative(path: Path, root: Path) -> str:
-    try:
-        return str(path.relative_to(root))
-    except ValueError:
-        return str(path)
-
-
 def _is_placeholder(value: str) -> bool:
     folded = re.sub(r"\s+", " ", value.strip().casefold())
     return folded in PLACEHOLDER_EXACT_VALUES or any(marker in folded for marker in PLACEHOLDER_PHRASES)
-
-
-def _read_json(path: Path) -> dict[str, Any]:
-    return json.loads(path.read_text(encoding="utf-8"))
-
-
-def _resolve_project_path(root: Path, path: object) -> Path:
-    candidate = Path(str(path))
-    if candidate.is_absolute():
-        return candidate
-    return root / candidate
 
 
 def _job_items(job: Mapping[str, object], field: str) -> list[object]:
@@ -161,11 +145,11 @@ def validate_review_record(record: Mapping[str, Any], expected_paper_id: str, la
 
 def validate_review_file(root: Path, paper_id: str) -> None:
     path = root / "data" / "reviews" / f"{paper_id}.json"
-    label = _relative(path, root)
+    label = display_path(path, root)
     if not path.exists():
         raise OutputValidationError(f"Review output is not production-ready:\n- {label} is missing")
     try:
-        record = _read_json(path)
+        record = read_json(path)
     except json.JSONDecodeError as error:
         raise OutputValidationError(
             f"Review output is not production-ready:\n- {label} is not valid JSON: {error}"
@@ -231,7 +215,7 @@ def validate_source_dossier_record(
                 errors.append(f"source dossier output {label} has invalid source_type {source_type!r}")
             if expected_path and source_path != expected_path:
                 errors.append(f"source dossier output {label} source_path must be {expected_path!r}")
-            if expected_path and not _resolve_project_path(project_root, expected_path).exists():
+            if expected_path and not resolve_project_path(project_root, expected_path).exists():
                 errors.append(f"source dossier output {label} source_path does not exist: {expected_path}")
             if not isinstance(rationale, str) or len(rationale.strip()) < MIN_UPLOAD_RATIONALE_CHARS:
                 errors.append(f"source dossier output {label} rationale is too short")
@@ -264,22 +248,22 @@ def validate_source_dossier_record(
 
 
 def validate_source_dossier_files(root: Path, job: Mapping[str, object]) -> None:
-    output_path = _resolve_project_path(root, job["output_path"])
-    bundle_output_path = _resolve_project_path(root, job["bundle_output_path"])
+    output_path = resolve_project_path(root, job["output_path"])
+    bundle_output_path = resolve_project_path(root, job["bundle_output_path"])
     if not output_path.exists():
         raise OutputValidationError(
-            f"Source dossier output is not production-ready:\n- {_relative(output_path, root)} is missing"
+            f"Source dossier output is not production-ready:\n- {display_path(output_path, root)} is missing"
         )
     if not bundle_output_path.exists():
         raise OutputValidationError(
-            f"Source dossier output is not production-ready:\n- {_relative(bundle_output_path, root)} is missing"
+            f"Source dossier output is not production-ready:\n- {display_path(bundle_output_path, root)} is missing"
         )
     try:
-        output = _read_json(output_path)
+        output = read_json(output_path)
     except json.JSONDecodeError as error:
         raise OutputValidationError(
             "Source dossier output is not production-ready:\n"
-            f"- {_relative(output_path, root)} is not valid JSON: {error}"
+            f"- {display_path(output_path, root)} is not valid JSON: {error}"
         ) from error
     validate_source_dossier_record(job, output, root=root)
     dossier = output["research_dossier_markdown"]
@@ -301,17 +285,17 @@ def validate_job_output(root: Path, job: Mapping[str, object]) -> None:
     elif kind == "source_dossier":
         validate_source_dossier_files(root, job)
     elif kind == "promote_memory":
-        output_path = _resolve_project_path(root, job["output_path"])
+        output_path = resolve_project_path(root, job["output_path"])
         if not output_path.exists():
             raise OutputValidationError(
-                f"Memory update output is not production-ready:\n- {_relative(output_path, root)} is missing"
+                f"Memory update output is not production-ready:\n- {display_path(output_path, root)} is missing"
             )
         try:
-            output = _read_json(output_path)
+            output = read_json(output_path)
         except json.JSONDecodeError as error:
             raise OutputValidationError(
                 "Memory update output is not production-ready:\n"
-                f"- {_relative(output_path, root)} is not valid JSON: {error}"
+                f"- {display_path(output_path, root)} is not valid JSON: {error}"
             ) from error
         try:
             validate_memory_update_record(job, output, root=root)

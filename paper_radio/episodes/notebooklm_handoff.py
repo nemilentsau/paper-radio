@@ -2,6 +2,8 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from paper_radio.core.paths import display_path, resolve_project_path
+
 HANDOFF_FILENAME = "HANDOFF.md"
 NOTEBOOKLM_FORMAT = "Deep Dive"
 NOTEBOOKLM_LENGTH = "Long"
@@ -9,20 +11,6 @@ NOTEBOOKLM_LENGTH = "Long"
 
 def handoff_path_for_bundle(bundle_output_path: Path) -> Path:
     return bundle_output_path.parent / HANDOFF_FILENAME
-
-
-def _resolve_project_path(root: Path, path: object) -> Path:
-    candidate = Path(str(path))
-    if candidate.is_absolute():
-        return candidate
-    return root / candidate
-
-
-def _relative(path: Path, root: Path) -> str:
-    try:
-        return path.relative_to(root).as_posix()
-    except ValueError:
-        return path.as_posix()
 
 
 def _string_items(value: object) -> list[str]:
@@ -140,10 +128,10 @@ Do not add stage directions, host banter, or scripted dialogue from outside the 
 
 
 def validate_notebooklm_handoff(root: Path, job: Mapping[str, object]) -> None:
-    bundle_output_path = _resolve_project_path(root, job["bundle_output_path"])
+    bundle_output_path = resolve_project_path(root, job["bundle_output_path"])
     handoff_path = handoff_path_for_bundle(bundle_output_path)
     if not handoff_path.exists():
-        raise RuntimeError(f"{_relative(handoff_path, root)} is missing")
+        raise RuntimeError(f"{display_path(handoff_path, root)} is missing")
     handoff = handoff_path.read_text(encoding="utf-8")
     required_snippets = (
         NOTEBOOKLM_FORMAT,
@@ -165,4 +153,4 @@ def validate_notebooklm_handoff(root: Path, job: Mapping[str, object]) -> None:
         if review_path not in handoff:
             missing.append(review_path)
     if missing:
-        raise RuntimeError(f"{_relative(handoff_path, root)} is incomplete: {', '.join(missing)}")
+        raise RuntimeError(f"{display_path(handoff_path, root)} is incomplete: {', '.join(missing)}")

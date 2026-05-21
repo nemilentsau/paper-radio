@@ -1,26 +1,13 @@
-import json
 import re
 from pathlib import Path
 from typing import Any
 
+from paper_radio.core.io import write_json
+from paper_radio.core.paths import project_relative, resolve_project_path
 from paper_radio.episodes.history import find_episode_paper_usage
 from paper_radio.records.papers import load_paper_record, paper_markdown_path
 
 MIN_REPEAT_REASON_CHARS = 24
-
-
-def _resolve_episode_path(root: Path, episode_path: str) -> Path:
-    path = Path(episode_path)
-    if path.is_absolute():
-        return path
-    return root / path
-
-
-def _relative_episode_path(root: Path, episode_path: str) -> str:
-    path = Path(episode_path)
-    if path.is_absolute():
-        return path.relative_to(root).as_posix()
-    return path.as_posix()
 
 
 def _default_episode_id(episode_path: str) -> str:
@@ -55,9 +42,9 @@ def create_episode_manifest(
     allow_repeat_papers: bool = False,
     repeat_reason: str | None = None,
 ) -> Path:
-    resolved_episode_path = _resolve_episode_path(root, episode_path)
+    resolved_episode_path = resolve_project_path(root, episode_path)
     manifest_path = resolved_episode_path / "manifest.json"
-    relative_episode_path = _relative_episode_path(root, episode_path)
+    relative_episode_path = project_relative(root, Path(episode_path))
 
     repeated_paper_ids = _find_repeated_paper_ids(paper_ids)
     if repeated_paper_ids:
@@ -95,6 +82,5 @@ def create_episode_manifest(
             "repeated_paper_ids": sorted(already_used),
             "prior_episode_paths": already_used,
         }
-    manifest_path.parent.mkdir(parents=True, exist_ok=True)
-    manifest_path.write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    write_json(manifest_path, manifest)
     return manifest_path

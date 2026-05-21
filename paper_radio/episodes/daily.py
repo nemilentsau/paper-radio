@@ -1,11 +1,10 @@
-import json
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
-from paper_radio.agents.jobs import find_job
 from paper_radio.agents.runner import run_job
 from paper_radio.core.config import PROJECT_ROOT
+from paper_radio.core.io import load_jsonl, read_json
 from paper_radio.core.paths import resolve_project_path
 from paper_radio.discovery.applied_domains import fetch_applied_domain_candidates
 from paper_radio.discovery.arxiv import fetch_recent_candidates
@@ -71,10 +70,6 @@ def default_daily_title(run_date: str) -> str:
     return f"Frontier ML roundup for {run_date}"
 
 
-def _resolve(root: Path, path: Path) -> Path:
-    return path if path.is_absolute() else root / path
-
-
 def _remove_path(path: Path) -> None:
     if path.is_dir():
         shutil.rmtree(path)
@@ -91,8 +86,7 @@ def _applied_candidate_json_path(root: Path, run_date: str, preset_name: str) ->
 
 
 def _candidate_paper_ids(candidate_path: Path) -> list[str]:
-    candidates = json.loads(candidate_path.read_text(encoding="utf-8"))
-    return [str(candidate["paper_id"]) for candidate in candidates]
+    return [str(candidate["paper_id"]) for candidate in read_json(candidate_path)]
 
 
 def _remove_candidate_artifacts(root: Path, paper_ids: list[str]) -> None:
@@ -108,9 +102,11 @@ def _remove_candidate_artifacts(root: Path, paper_ids: list[str]) -> None:
             _remove_path(path)
 
 
-def _triage_output_exists(root: Path, job_id: str) -> bool:
-    job = find_job(root / "jobs" / "triage.jsonl", job_id)
-    return _resolve(root, Path(str(job["output_path"]))).exists()
+def _triage_output_paths(root: Path) -> dict[str, Path]:
+    return {
+        str(job["job_id"]): resolve_project_path(root, job["output_path"])
+        for job in load_jsonl(root / "jobs" / "triage.jsonl")
+    }
 
 
 def _ensure_arxiv_candidate_batch(
@@ -232,9 +228,11 @@ def run_daily(
         _remove_candidate_artifacts(root, paper_ids)
 
     triage_plan = write_triage_job_manifest(root, resolved_candidate_path)
+    triage_outputs = _triage_output_paths(root)
     triage_job_ids_run: list[str] = []
     for job_id in triage_plan.job_ids:
-        if _triage_output_exists(root, job_id):
+        output_path = triage_outputs.get(job_id)
+        if output_path is not None and output_path.exists():
             continue
         run_job(root / "jobs" / "triage.jsonl", job_id, agent, root=root)
         triage_job_ids_run.append(job_id)
