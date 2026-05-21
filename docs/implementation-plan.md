@@ -235,7 +235,7 @@ uv run python -m paper_radio.cli candidate-applied-domain \
   --run-date 2026-05-21
 ```
 
-Operational note: the first `--max-results 100` applied-domain fetch observed on 2026-05-21 timed out and an immediate retry triggered arXiv HTTP 429. Do not hammer the API after a timeout. If this becomes persistent, reduce the routine candidate fetch size, add backoff, and make cached candidate batches the normal retry path.
+Operational note: the first `--max-results 100` applied-domain fetch observed on 2026-05-21 timed out and an immediate retry triggered arXiv HTTP 429. A later CS smoke query with `--max-results 1` succeeded, but an applied-domain `--max-results 50` query timed out. Treat this as persistent enough to be policy: do not hammer the API after a timeout or 429, keep Export API requests serialized and at least three seconds apart, reduce routine applied fetch sizes, and make cached candidate batches or known arXiv IDs the normal retry path.
 
 Current presets:
 

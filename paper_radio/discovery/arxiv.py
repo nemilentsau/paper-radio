@@ -1,5 +1,13 @@
+import fcntl
+import os
+import tempfile
+import time
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
+from typing import Any, Protocol
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
@@ -14,7 +22,33 @@ from paper_radio.records.papers import (
 )
 
 ARXIV_API_URL = "https://export.arxiv.org/api/query"
+ARXIV_USER_AGENT = "paper-radio/0.1 (mailto:local@example.invalid)"
+ARXIV_REQUEST_TIMEOUT_SECONDS = 30.0
+ARXIV_MIN_REQUEST_INTERVAL_SECONDS = 3.0
+ARXIV_THROTTLE_STATUS = 429
+DEFAULT_ARXIV_RATE_STATE_PATH = Path(
+    os.environ.get(
+        "PAPER_RADIO_ARXIV_RATE_STATE",
+        str(Path(tempfile.gettempdir()) / "paper-radio-arxiv-api.state"),
+    )
+)
 ATOM_NS = {"atom": "http://www.w3.org/2005/Atom", "arxiv": "http://arxiv.org/schemas/atom"}
+
+
+class ArxivApiError(RuntimeError):
+    pass
+
+
+class ArxivThrottleError(ArxivApiError):
+    pass
+
+
+class UrlOpen(Protocol):
+    def __call__(self, request: Request, timeout: float) -> Any: ...
+
+
+def _open_url(request: Request, timeout: float) -> Any:
+    return urlopen(request, timeout=timeout)
 
 
 def build_arxiv_query_url(categories: list[str], max_results: int, start: int = 0) -> str:
@@ -36,10 +70,84 @@ def build_arxiv_id_url(arxiv_ids: list[str]) -> str:
     return f"{ARXIV_API_URL}?{query}"
 
 
-def fetch_text(url: str) -> str:
-    request = Request(url, headers={"User-Agent": "paper-radio/0.1 (mailto:local@example.invalid)"})
-    with urlopen(request, timeout=30) as response:
-        return response.read().decode("utf-8")
+@contextmanager
+def _arxiv_rate_lock(state_path: Path) -> Iterator[None]:
+    lock_path = state_path.with_suffix(state_path.suffix + ".lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with lock_path.open("a+", encoding="utf-8") as lock_file:
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            fcntl.flock(lock_file.fileno(), fcntl.LOCK_UN)
+
+
+def _read_last_request_at(state_path: Path) -> float | None:
+    try:
+        raw_value = state_path.read_text(encoding="utf-8").strip()
+    except FileNotFoundError:
+        return None
+    try:
+        return float(raw_value)
+    except ValueError:
+        return None
+
+
+def _write_last_request_at(state_path: Path, timestamp: float) -> None:
+    state_path.parent.mkdir(parents=True, exist_ok=True)
+    state_path.write_text(f"{timestamp:.6f}\n", encoding="utf-8")
+
+
+def _wait_until_arxiv_request_allowed(
+    state_path: Path,
+    now: Callable[[], float],
+    sleep: Callable[[float], None],
+    minimum_interval_seconds: float,
+) -> None:
+    last_request_at = _read_last_request_at(state_path)
+    if last_request_at is None:
+        return
+    remaining_seconds = minimum_interval_seconds - (now() - last_request_at)
+    if remaining_seconds > 0:
+        sleep(remaining_seconds)
+
+
+def _http_error_body(error: HTTPError) -> str:
+    try:
+        body = error.read().decode("utf-8", errors="replace")
+    except Exception:
+        return ""
+    return body.strip()
+
+
+def fetch_text(
+    url: str,
+    *,
+    open_url: UrlOpen = _open_url,
+    rate_state_path: Path = DEFAULT_ARXIV_RATE_STATE_PATH,
+    now: Callable[[], float] = time.time,
+    sleep: Callable[[float], None] = time.sleep,
+    minimum_interval_seconds: float = ARXIV_MIN_REQUEST_INTERVAL_SECONDS,
+) -> str:
+    request = Request(url, headers={"User-Agent": ARXIV_USER_AGENT})
+    with _arxiv_rate_lock(rate_state_path):
+        _wait_until_arxiv_request_allowed(rate_state_path, now, sleep, minimum_interval_seconds)
+        try:
+            with open_url(request, timeout=ARXIV_REQUEST_TIMEOUT_SECONDS) as response:
+                return response.read().decode("utf-8")
+        except HTTPError as error:
+            body = _http_error_body(error)
+            detail = f" Response body: {body}" if body else ""
+            if error.code == ARXIV_THROTTLE_STATUS:
+                raise ArxivThrottleError(
+                    "arXiv Export API returned HTTP 429 while fetching "
+                    f"{url}.{detail} Stop this run and retry later or use cached candidates."
+                ) from error
+            raise ArxivApiError(f"arXiv Export API returned HTTP {error.code} while fetching {url}.{detail}") from error
+        except OSError as error:
+            raise ArxivApiError(f"Failed to fetch arXiv Export API URL {url}: {error}") from error
+        finally:
+            _write_last_request_at(rate_state_path, now())
 
 
 def _text(entry: ElementTree.Element, tag: str) -> str:

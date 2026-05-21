@@ -8,7 +8,7 @@ from paper_radio.agents.jobs import write_agent_job_artifacts
 from paper_radio.agents.runner import run_job
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.discovery.applied_domains import fetch_applied_domain_candidates
-from paper_radio.discovery.arxiv import fetch_recent_candidates, ingest_arxiv_ids
+from paper_radio.discovery.arxiv import ArxivApiError, ArxivThrottleError, fetch_recent_candidates, ingest_arxiv_ids
 from paper_radio.discovery.source_fetch import fetch_paper_source
 from paper_radio.episodes.audio_review import write_audio_review_template
 from paper_radio.episodes.audit import audit_episodes, validate_episode_artifacts
@@ -400,6 +400,10 @@ def main() -> None:
     args = parser.parse_args()
     try:
         args.func(args)
+    except ArxivThrottleError as error:
+        raise SystemExit(str(error)) from error
+    except ArxivApiError as error:
+        raise SystemExit(str(error)) from error
     except RuntimeError as error:
         raise SystemExit(str(error)) from error
 

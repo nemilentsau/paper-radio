@@ -96,13 +96,18 @@ uv run python -m paper_radio.cli daily-run \
   --run-date 2026-05-21 \
   --source applied-domain \
   --applied-preset bio_medicine \
-  --max-results 100 \
+  --max-results 25 \
   --keep-results 10 \
   --episode-slug 01_applied_domain_llm_roundup \
   --title "Applied-domain LLM roundup" \
   --episode-type applied_domain_llm_roundup \
   --agent codex
 ```
+
+Use conservative applied-domain fetch sizes. The arXiv Export API is a legacy
+API with strict shared limits; Paper Radio serializes those requests and spaces
+them by at least three seconds. If a candidate fetch returns HTTP 429 or times
+out, stop the run and retry later or reuse a cached candidate batch.
 
 You can also reuse an existing candidate batch:
 
