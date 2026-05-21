@@ -37,6 +37,8 @@ The 2026-05-19 and 2026-05-20 runs proved the memory loop:
 
 Small production lesson from the 2026-05-20 run: validation should reject real scratch outputs without banning legitimate technical terms. The review placeholder guard was tightened after a false positive on a substantive review phrase. A later consolidation pass added `validate-episode`, `audit-episodes`, applied-domain `daily-run` source selection, repeat-paper policy metadata, and `audio_review.json` scaffolds.
 
+Production watch item from 2026-05-21: an attempted applied-domain candidate pull with `--max-results 100` timed out against arXiv, and an immediate smaller retry hit HTTP 429 rate limiting. Treat this as an observed operational limit, not yet a design mandate. If it repeats across later runs, add polite backoff/retry behavior, lower documented applied-domain fetch sizes, and prefer reusing cached candidate batches or known paper IDs instead of retrying the arXiv API immediately.
+
 ## Phase 1: Stabilize The Current Daily Run
 
 Keep the existing production path as the backbone:
@@ -232,6 +234,8 @@ uv run python -m paper_radio.cli candidate-applied-domain \
   --keep-results 10 \
   --run-date 2026-05-21
 ```
+
+Operational note: the first `--max-results 100` applied-domain fetch observed on 2026-05-21 timed out and an immediate retry triggered arXiv HTTP 429. Do not hammer the API after a timeout. If this becomes persistent, reduce the routine candidate fetch size, add backoff, and make cached candidate batches the normal retry path.
 
 Current presets:
 

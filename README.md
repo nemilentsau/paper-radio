@@ -252,18 +252,26 @@ not in a separate debate-format audio mode.
 ```text
 paper_radio/      Python package
 scripts/          thin production command wrappers
-agent_jobs/       headless agent manifests and output schemas
-  manifests/      generated JSONL manifests for headless agent jobs
+agent_jobs/       headless agent contracts and generated output schemas
+  manifests/      local generated JSONL manifests for headless agent jobs
   schemas/        generated JSON schemas for generated records
 config/           source-signal configuration
-data/             generated candidates, papers, reviews, and triage records
-episodes/         dated episode manifests, dossiers, bundles, and artifacts
+data/             local caches plus curated memory cards
+episodes/         dated episode manifests, dossiers, and NotebookLM bundles
 docs/             product notes and implementation planning
 tests/            unit tests
 ```
 
-Generated `data/` and `episodes/` artifacts are provenance. They should stay
-schema-shaped so runs can be validated, resumed, and handed off cleanly.
+## Artifact Policy
+
+Keep shareable episode outputs in Git, especially episode manifests, memory notes,
+and `notebooklm_bundle/*.md`. Keep durable curated memory under `data/memory/`.
+
+Do not commit raw or easily reproduced pipeline caches: arXiv PDFs, extracted
+paper fulltext, candidate batches, triage records, review JSON, generated job
+manifests, `script.json`, or NotebookLM audio exports. These remain local and
+can be regenerated from the production runner.
+
 Generated job manifests should not carry schema paths; the runner derives them
 from `paper_radio.agents.contracts`.
 
