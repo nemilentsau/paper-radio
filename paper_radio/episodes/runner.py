@@ -34,12 +34,8 @@ def _paper_ids(manifest: dict[str, Any]) -> list[str]:
     return [str(paper_id) for paper_id in manifest["paper_ids"]]
 
 
-def _script_job_id(manifest: dict[str, Any]) -> str:
+def _source_dossier_job_id(manifest: dict[str, Any]) -> str:
     return str(manifest.get("script_job_id", source_dossier_job_id(str(manifest["episode_id"]))))
-
-
-def _promote_memory_job_id(manifest: dict[str, Any]) -> str:
-    return promote_memory_job_id(str(manifest["episode_id"]))
 
 
 def validate_reviews_ready(root: Path, paper_ids: list[str]) -> None:
@@ -66,14 +62,14 @@ def plan_episode_jobs(episode_path: str, root: Path = PROJECT_ROOT) -> list[dict
         {
             "kind": "source_dossier",
             "manifest": str(_source_dossier_manifest_path(root)),
-            "job_id": _script_job_id(manifest),
+            "job_id": _source_dossier_job_id(manifest),
         }
     )
     plan.append(
         {
             "kind": "promote_memory",
             "manifest": str(_memory_update_manifest_path(root)),
-            "job_id": _promote_memory_job_id(manifest),
+            "job_id": promote_memory_job_id(str(manifest["episode_id"])),
         }
     )
     return plan
@@ -103,8 +99,9 @@ def run_episode(
         commands.append(run_job(review_manifest, review_job_id(paper_id), agent, root=root))
 
     validate_reviews_ready(root, paper_ids)
-    commands.append(run_job(_source_dossier_manifest_path(root), _script_job_id(manifest), agent, root=root))
-    commands.append(run_job(_memory_update_manifest_path(root), _promote_memory_job_id(manifest), agent, root=root))
+    episode_id = str(manifest["episode_id"])
+    commands.append(run_job(_source_dossier_manifest_path(root), _source_dossier_job_id(manifest), agent, root=root))
+    commands.append(run_job(_memory_update_manifest_path(root), promote_memory_job_id(episode_id), agent, root=root))
     return commands
 
 

@@ -8,7 +8,7 @@ from urllib.request import Request, urlopen
 from pypdf import PdfReader
 
 from paper_radio.core.paths import display_path
-from paper_radio.records.papers import PaperRecord, load_paper_record, write_paper_record
+from paper_radio.records.papers import PaperRecord, load_paper_record, paper_pdf_relpath, write_paper_record
 
 MIN_FULL_TEXT_CHARS = 1000
 
@@ -24,7 +24,7 @@ class PaperSourcePaths:
 
 
 def paper_pdf_path(root: Path, paper_id: str) -> Path:
-    return root / "data" / "papers" / "pdfs" / f"{paper_id}.pdf"
+    return root / paper_pdf_relpath(paper_id)
 
 
 def paper_full_text_path(root: Path, paper_id: str) -> Path:

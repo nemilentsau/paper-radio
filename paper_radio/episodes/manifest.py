@@ -6,7 +6,7 @@ from paper_radio.agents.jobs import source_dossier_job_id
 from paper_radio.core.io import write_json
 from paper_radio.core.paths import project_relative, resolve_project_path
 from paper_radio.episodes.history import find_episode_paper_usage
-from paper_radio.records.papers import load_paper_record, paper_markdown_path
+from paper_radio.records.papers import load_paper_record, paper_markdown_relpath
 
 MIN_REPEAT_REASON_CHARS = 24
 
@@ -70,10 +70,7 @@ def create_episode_manifest(
         "episode_type": episode_type,
         "paper_ids": paper_ids,
         "paper_titles": {paper.paper_id: paper.title for paper in paper_records},
-        "paper_paths": {
-            paper.paper_id: paper_markdown_path(root, paper.paper_id).relative_to(root).as_posix()
-            for paper in paper_records
-        },
+        "paper_paths": {paper.paper_id: paper_markdown_relpath(paper.paper_id) for paper in paper_records},
         "script_job_id": source_dossier_job_id(resolved_episode_id),
     }
     if already_used:
