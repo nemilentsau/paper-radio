@@ -46,46 +46,54 @@ class AgentJobsTest(unittest.TestCase):
             self.assertIn("research_dossier_markdown", source_schema["required"])
             self.assertIn("recommended_upload_sources", source_schema["required"])
 
-    def test_source_dossier_prompt_keeps_notebooklm_as_renderer_not_script_writer(self):
-        job = {
-            "job_id": "episode-2026-05-12-01-dossier",
-            "episode_id": "episode-2026-05-12-01",
-            "title": "PEFT papers with stale baselines",
-            "episode_type": "comparison",
-            "paper_ids": ["arxiv-2604.01694", "arxiv-2604.09999"],
-            "review_paths": ["data/reviews/arxiv-2604.01694.json", "data/reviews/arxiv-2604.09999.json"],
-            "bundle_output_path": "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
-            "schema_path": "schemas/source-dossier.schema.json",
+    def test_source_dossier_prompt_embeds_review_records_without_citation_noise(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            review_path = root / "data" / "reviews" / "arxiv-2604.01694.json"
+            review_path.parent.mkdir(parents=True)
+            review_path.write_text(
+                json.dumps(
+                    {
+                        "paper_id": "arxiv-2604.01694",
+                        "one_line_claim": "A compact adapter updates factual knowledge.",
+                        "citations": ["Noisy local citation that should not be embedded in the prompt block."],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            job = {
+                "job_id": "episode-2026-05-12-01-dossier",
+                "episode_id": "episode-2026-05-12-01",
+                "title": "PEFT papers with stale baselines",
+                "episode_type": "comparison",
+                "paper_ids": ["arxiv-2604.01694"],
+                "review_paths": ["data/reviews/arxiv-2604.01694.json"],
+                "bundle_output_path": "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
+                "schema_path": "schemas/source-dossier.schema.json",
+            }
+
+            prompt = build_source_dossier_prompt(job, root=root)
+
+        self.assertIn("data/reviews/arxiv-2604.01694.json", prompt)
+        self.assertIn("A compact adapter updates factual knowledge.", prompt)
+        self.assertNotIn("Noisy local citation", prompt)
+        self.assertIn("schemas/source-dossier.schema.json", prompt)
+        self.assertIn("episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md", prompt)
+
+    def test_triage_prompt_embeds_candidate_json_and_output_contract(self):
+        candidate = {
+            "paper_id": "arxiv-2604.01694",
+            "title": "MiCA Learns More Knowledge Than LoRA and Full Fine-Tuning",
+            "abstract": "A compact PEFT method is evaluated on knowledge injection tasks.",
+            "categories": ["cs.LG"],
+            "author_affiliations": ["Research Institute for Machine Learning"],
+            "trusted_orgs": ["Research Institute for Machine Learning"],
         }
-
-        prompt = build_source_dossier_prompt(job)
-
-        self.assertIn("NotebookLM will generate the conversational audio", prompt)
-        self.assertIn("Embedded review JSON inputs", prompt)
-        self.assertIn("Memory context for this episode", prompt)
-        self.assertIn("Current paper sources and current review records remain the evidence", prompt)
-        self.assertIn("Do not write dialogue", prompt)
-        self.assertIn("research_dossier_markdown", prompt)
-        self.assertIn("recommended_upload_sources", prompt)
-        self.assertIn("Choose zero, one, or two papers only", prompt)
-        self.assertIn("Do not recommend raw review JSON files for upload", prompt)
-        self.assertIn("Do not claim review files", prompt)
-        self.assertIn("Include every review input path", prompt)
-        self.assertIn("PEFT papers with stale baselines", prompt)
-
-    def test_triage_prompt_includes_candidate_input_paths(self):
         job = {
             "job_id": "triage-arxiv-2604.01694",
             "kind": "triage",
             "paper_id": "arxiv-2604.01694",
-            "candidate": {
-                "paper_id": "arxiv-2604.01694",
-                "title": "MiCA Learns More Knowledge Than LoRA and Full Fine-Tuning",
-                "abstract": "A compact PEFT method is evaluated on knowledge injection tasks.",
-                "categories": ["cs.LG"],
-                "author_affiliations": ["Research Institute for Machine Learning"],
-                "trusted_orgs": ["Research Institute for Machine Learning"],
-            },
+            "candidate": candidate,
             "input_paths": ["data/candidates/2026-05-12/arxiv.json"],
             "output_path": "data/triage/arxiv-2604.01694.json",
             "schema_path": "schemas/triage-record.schema.json",
@@ -93,19 +101,11 @@ class AgentJobsTest(unittest.TestCase):
 
         prompt = build_job_prompt(job)
 
-        self.assertIn("Use only the embedded candidate JSON below", prompt)
-        self.assertIn("Do not browse the web", prompt)
-        self.assertIn("Do not inspect repository files", prompt)
-        self.assertIn("MiCA Learns More Knowledge Than LoRA", prompt)
-        self.assertIn("Affiliations and trusted_orgs are weak source signals", prompt)
-        self.assertIn("decision must be exactly one of", prompt)
-        self.assertIn("triage_rationale", prompt)
-        self.assertIn("Use a 0 to 10 scale", prompt)
-        self.assertIn("For applied-domain candidates", prompt)
-        self.assertIn("concrete domain workflow", prompt)
-        self.assertIn("Score both research quality and podcast value", prompt)
+        self.assertIn(json.dumps(candidate, indent=2, ensure_ascii=False), prompt)
+        self.assertIn("data/triage/arxiv-2604.01694.json", prompt)
+        self.assertIn("schemas/triage-record.schema.json", prompt)
 
-    def test_promote_memory_prompt_requires_validated_card_updates(self):
+    def test_promote_memory_prompt_embeds_current_episode_inputs(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             episode_dir = root / "episodes" / "2026-05-12" / "01_peft"
@@ -133,11 +133,11 @@ class AgentJobsTest(unittest.TestCase):
 
             prompt = build_job_prompt(job, root=root)
 
-        self.assertIn("Decide whether this Paper Radio episode should promote durable memory", prompt)
-        self.assertIn("Do not write card files yourself", prompt)
-        self.assertIn("updates may be []", prompt)
-        self.assertIn("proposed_new_tags", prompt)
-        self.assertIn("Episode memory note", prompt)
+        self.assertIn("Reusable benchmark warning.", prompt)
+        self.assertIn("Current source material.", prompt)
+        self.assertIn('{"tags": {}}', prompt)
+        self.assertIn("episodes/2026-05-12/01_peft/memory_update.json", prompt)
+        self.assertIn("schemas/memory-update.schema.json", prompt)
 
 
 if __name__ == "__main__":

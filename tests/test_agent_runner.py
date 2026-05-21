@@ -148,6 +148,10 @@ class AgentRunnerTest(unittest.TestCase):
 
             run_job(manifest_path, "triage-arxiv-2604.01694", "codex", root=root)
 
+            self.assertTrue(output_path.exists())
+            output = json.loads(output_path.read_text(encoding="utf-8"))
+            self.assertEqual(output["decision"], "queue_for_review")
+
     def test_build_claude_command_uses_print_mode_and_json_schema(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -340,6 +344,7 @@ class AgentRunnerTest(unittest.TestCase):
 
     @patch("paper_radio.agent_runner.subprocess.run")
     def test_run_review_job_rejects_manifest_without_full_text_source(self, run):
+        run.side_effect = AssertionError("subprocess should not run when review sources are invalid")
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             manifest_path = root / "jobs" / "reviews.jsonl"
@@ -362,7 +367,7 @@ class AgentRunnerTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "full-text source"):
                 run_job(manifest_path, "review-arxiv-2605.10933", "codex", root=root)
 
-            run.assert_not_called()
+            self.assertFalse((root / "data" / "reviews" / "arxiv-2605.10933.json").exists())
 
 
 if __name__ == "__main__":

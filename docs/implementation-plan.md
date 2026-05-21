@@ -4,6 +4,8 @@
 
 Turn Paper Radio from a daily arXiv-to-NotebookLM pipeline into a memory-aware research audio system.
 
+For the package layout cleanup specifically, see [Paper Radio Refactor Plan](refactor-plan.md).
+
 The plan is intentionally staged. The first compounding layer now exists: daily runs can write episode memory notes, retrieve durable cards, and update those cards after the dossier is produced. The next step is not to build every source connector or a complex database. The next step is to widen the *kind* of arXiv papers we ask for, starting with applied-domain LLM/foundation-model use cases.
 
 ## Current Status

@@ -98,14 +98,22 @@ class DailyRunTest(unittest.TestCase):
                     ),
                 )
 
+            def fail_fetch_candidates(*args, **kwargs):
+                raise AssertionError("existing candidate batch should be reused")
+
+            def fake_run_episode(episode_path: str, agent: str, *, root: Path):
+                marker = root / episode_path / "episode_was_run.txt"
+                marker.write_text(agent, encoding="utf-8")
+                return [["episode"]]
+
             with (
-                patch("paper_radio.daily_run.fetch_recent_candidates") as fetch_candidates,
+                patch("paper_radio.daily_run.fetch_recent_candidates", side_effect=fail_fetch_candidates),
                 patch("paper_radio.daily_run.write_triage_job_manifest") as plan_triage,
-                patch("paper_radio.daily_run.run_job") as run_job,
+                patch("paper_radio.daily_run.run_job"),
                 patch("paper_radio.daily_run.promote_triage_results", side_effect=fake_promote),
-                patch("paper_radio.daily_run.fetch_paper_source", side_effect=fake_fetch) as fetch_source,
+                patch("paper_radio.daily_run.fetch_paper_source", side_effect=fake_fetch),
                 patch("paper_radio.daily_run.write_episode_job_manifests") as plan_episode,
-                patch("paper_radio.daily_run.run_episode", return_value=[["episode"]]) as run_episode,
+                patch("paper_radio.daily_run.run_episode", side_effect=fake_run_episode),
             ):
                 plan_triage.return_value = TriageJobPlan(
                     job_ids=["triage-arxiv-2605.00001", "triage-arxiv-2605.00002"]
@@ -126,15 +134,16 @@ class DailyRunTest(unittest.TestCase):
                     agent="codex",
                 )
 
-            fetch_candidates.assert_not_called()
-            self.assertEqual([call.args[1] for call in run_job.call_args_list], ["triage-arxiv-2605.00002"])
-            self.assertEqual(fetch_source.call_count, 2)
-            run_episode.assert_called_once_with("episodes/2026-05-13/01_frontier_ml_roundup", "codex", root=root)
             self.assertEqual(report.candidate_path, candidate_path)
             self.assertEqual(report.candidate_source, "arxiv")
             self.assertEqual(report.promoted_paper_ids, ["arxiv-2605.00001", "arxiv-2605.00002"])
             self.assertEqual(report.triage_job_ids_run, ["triage-arxiv-2605.00002"])
+            self.assertEqual(report.fetched_source_paper_ids, ["arxiv-2605.00001", "arxiv-2605.00002"])
+            self.assertEqual(report.episode_commands_run, 1)
             self.assertEqual(report.episode_path, Path("episodes/2026-05-13/01_frontier_ml_roundup"))
+            self.assertEqual((root / report.episode_path / "episode_was_run.txt").read_text(), "codex")
+            self.assertTrue((root / "data" / "papers" / "fulltext" / "arxiv-2605.00001.txt").exists())
+            self.assertTrue((root / "data" / "papers" / "fulltext" / "arxiv-2605.00002.txt").exists())
 
     def test_run_daily_can_fetch_applied_domain_candidates(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -169,9 +178,12 @@ class DailyRunTest(unittest.TestCase):
                     unrecognized_paper_ids=[],
                 )
 
+            def fail_fetch_recent(*args, **kwargs):
+                raise AssertionError("arXiv recent fetch should not run for applied-domain source")
+
             with (
                 patch("paper_radio.daily_run.fetch_applied_domain_candidates", side_effect=fake_fetch_applied),
-                patch("paper_radio.daily_run.fetch_recent_candidates") as fetch_recent,
+                patch("paper_radio.daily_run.fetch_recent_candidates", side_effect=fail_fetch_recent),
                 patch("paper_radio.daily_run.write_triage_job_manifest") as plan_triage,
                 patch("paper_radio.daily_run.run_job"),
                 patch("paper_radio.daily_run.promote_triage_results", side_effect=fake_promote),
@@ -203,7 +215,6 @@ class DailyRunTest(unittest.TestCase):
                     applied_min_score=3,
                 )
 
-            fetch_recent.assert_not_called()
             self.assertEqual(report.candidate_source, "applied-domain")
             self.assertEqual(report.candidate_path.name, "arxiv_applied_bio_medicine.json")
 

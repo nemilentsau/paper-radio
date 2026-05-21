@@ -47,6 +47,7 @@ See:
 - [Product and architecture note](docs/idea.md)
 - [Implementation plan](docs/implementation-plan.md)
 - [Applied domain LLM plan](docs/applied-domain-plan.md)
+- [Python package refactor plan](docs/refactor-plan.md)
 
 ## Setup
 
