@@ -563,7 +563,7 @@ Work:
 - add candidate source type field beyond arXiv
 - implement HF trending ingest
 - implement lab blog ingest
-- merge/dedupe candidate batches
+- merge/dedupe candidate batches, including prior-episode paper exclusion
 - add source-signal-aware triage prompt
 
 ### Milestone 4: Portfolio Selection

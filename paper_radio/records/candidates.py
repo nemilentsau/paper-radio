@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from paper_radio.records.deduplication import filter_previously_processed_papers
 from paper_radio.records.papers import PaperRecord
 
 
@@ -78,9 +79,10 @@ def write_candidate_batch(
     output_dir = root / "data" / "candidates" / run_date
     json_path = output_dir / f"{source}.json"
     markdown_path = output_dir / f"{source}.md"
+    filtered_papers = filter_previously_processed_papers(root, papers)
     candidates = [
         _candidate_record(paper, (metadata_by_paper_id or {}).get(paper.paper_id))
-        for paper in papers
+        for paper in filtered_papers
     ]
     output_dir.mkdir(parents=True, exist_ok=True)
     json_path.write_text(json.dumps(candidates, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")

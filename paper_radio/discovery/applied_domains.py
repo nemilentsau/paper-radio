@@ -7,6 +7,7 @@ from typing import Any
 from paper_radio.discovery.arxiv import build_arxiv_search_query_url, fetch_text, parse_arxiv_atom
 from paper_radio.discovery.org_signals import annotate_trusted_orgs, load_trusted_orgs
 from paper_radio.records.candidates import CandidatePaths, write_candidate_batch
+from paper_radio.records.deduplication import filter_previously_processed_papers
 from paper_radio.records.papers import PaperRecord
 
 
@@ -147,6 +148,7 @@ def _candidates_for_preset(
             if _paper_matches_preset_category_gate(paper, preset)
         )
     ]
+    papers = filter_previously_processed_papers(root, papers)
     return [(paper, _metadata_for_preset(preset)) for paper in papers]
 
 

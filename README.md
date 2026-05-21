@@ -119,6 +119,11 @@ group and an AI/ML category group. The candidate pull does not hard-filter
 abstracts with keyword rules; Codex or Claude triage decides which
 category-pulled papers are actually applied ML.
 
+All candidate lanes exclude papers that already appear in prior episode
+manifests before writing `data/candidates/...`. This applies to core CS pulls
+and applied-domain pulls alike; intentional repeats must be handled later with
+the episode repeat-paper policy.
+
 For broader applied-domain discovery, fetch candidates in smaller pages first,
 then run the episode from the cached candidate file:
 

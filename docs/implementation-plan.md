@@ -240,6 +240,11 @@ By default, this command uses all four applied presets: `bio_medicine`,
 preset in the portfolio, and `--keep-results` is applied per preset before
 cross-preset dedupe.
 
+Candidate batches are source-agnostically filtered against prior episode
+manifests before being written. A paper already used in any previous episode
+should not appear in a fresh CS or applied candidate batch; intentional repeats
+belong in explicit episode manifest repeat policy, not discovery output.
+
 Operational note: the first `--max-results 100` applied-domain fetch observed on 2026-05-21 timed out and an immediate retry triggered arXiv HTTP 429. A later CS smoke query with `--max-results 1` succeeded, but an applied-domain `--max-results 50` query timed out. Treat this as persistent enough to be policy: do not hammer the API after a timeout or 429, keep Export API requests serialized and at least three seconds apart, page broader applied fetches with `--page-size` and `--page-delay`, preserve the four-preset applied portfolio unless deliberately narrowing, and make cached candidate batches or known arXiv IDs the normal retry path.
 
 Current presets:

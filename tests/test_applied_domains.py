@@ -124,6 +124,53 @@ class AppliedDomainsTest(unittest.TestCase):
         self.assertEqual(delays, [5.0])
         self.assertEqual([candidate["paper_id"] for candidate in candidates], ["arxiv-2605.11111"])
 
+    def test_fetch_applied_domain_candidates_excludes_prior_episode_papers_before_keep_limit(self):
+        duplicate_first_atom = """<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry>
+    <id>http://arxiv.org/abs/2605.11111v1</id>
+    <updated>2026-05-21T00:00:00Z</updated>
+    <published>2026-05-21T00:00:00Z</published>
+    <title>Already Used Clinical Workflow Candidate</title>
+    <summary>Representative category candidate for applied-domain agent triage.</summary>
+    <author><name>Example Author</name></author>
+    <category term="q-bio.QM" />
+    <category term="cs.CL" />
+  </entry>
+  <entry>
+    <id>http://arxiv.org/abs/2605.33333v1</id>
+    <updated>2026-05-20T00:00:00Z</updated>
+    <published>2026-05-20T00:00:00Z</published>
+    <title>Fresh Clinical Workflow Candidate</title>
+    <summary>Representative category candidate for applied-domain agent triage.</summary>
+    <author><name>Example Author</name></author>
+    <category term="q-bio.QM" />
+    <category term="cs.CL" />
+  </entry>
+</feed>
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            episode_dir = root / "episodes" / "2026-05-20" / "02_applied"
+            episode_dir.mkdir(parents=True)
+            (episode_dir / "manifest.json").write_text(
+                json.dumps({"paper_ids": ["arxiv-2605.11111"]}),
+                encoding="utf-8",
+            )
+
+            with patch("paper_radio.discovery.applied_domains.fetch_text", return_value=duplicate_first_atom):
+                paths = fetch_applied_domain_candidates(
+                    root,
+                    preset_name="bio_medicine",
+                    max_results=2,
+                    keep_results=1,
+                    run_date="2026-05-21",
+                )
+
+            candidates = json.loads(paths.json_path.read_text(encoding="utf-8"))
+
+        self.assertEqual([candidate["paper_id"] for candidate in candidates], ["arxiv-2605.33333"])
+
     def test_fetch_applied_domain_portfolio_defaults_to_all_presets(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

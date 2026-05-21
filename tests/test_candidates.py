@@ -47,6 +47,33 @@ class CandidateTest(unittest.TestCase):
             self.assertIn("MiCA Learns More Knowledge", markdown)
             self.assertIn("Research Institute for Machine Learning", markdown)
 
+    def test_write_candidate_batch_excludes_papers_already_used_in_episode_manifests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            episode_dir = root / "episodes" / "2026-05-11" / "01_previous"
+            episode_dir.mkdir(parents=True)
+            (episode_dir / "manifest.json").write_text(
+                json.dumps({"paper_ids": ["arxiv-2604.01694"]}),
+                encoding="utf-8",
+            )
+
+            paths = write_candidate_batch(
+                root,
+                run_date="2026-05-12",
+                source="arxiv",
+                papers=[
+                    make_paper("arxiv-2604.01694"),
+                    make_paper("arxiv-2604.09999"),
+                ],
+            )
+
+            candidates = json.loads(paths.json_path.read_text(encoding="utf-8"))
+            markdown = paths.markdown_path.read_text(encoding="utf-8")
+
+        self.assertEqual([candidate["paper_id"] for candidate in candidates], ["arxiv-2604.09999"])
+        self.assertNotIn("arxiv-2604.01694", markdown)
+        self.assertIn("arxiv-2604.09999", markdown)
+
 
 if __name__ == "__main__":
     unittest.main()
