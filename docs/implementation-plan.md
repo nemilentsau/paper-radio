@@ -21,6 +21,9 @@ Implemented and exercised:
 9. Promoted durable memory cards under `data/memory/cards/`.
 10. Prompt-time memory retrieval from durable cards plus recent dossiers.
 11. Validation for reviews, source dossiers, NotebookLM handoffs, and memory updates.
+12. Episode-level audit commands for completed artifacts.
+13. Explicit repeat-paper policy when an episode intentionally reuses a paper.
+14. Post-audio review templates so published episodes can feed quality lessons back into future runs.
 
 The 2026-05-19 and 2026-05-20 runs proved the memory loop:
 
@@ -29,7 +32,7 @@ The 2026-05-19 and 2026-05-20 runs proved the memory loop:
 - ClinSeekAgent extended the same memory frame from embodied/visual evidence acquisition into clinical evidence-seeking agents.
 - The promote-memory job updated the card in place with the new evidence and preserved provenance.
 
-Small production lesson from the 2026-05-20 run: validation should reject real scratch outputs without banning legitimate technical terms. The review placeholder guard was tightened after a false positive on a substantive review phrase.
+Small production lesson from the 2026-05-20 run: validation should reject real scratch outputs without banning legitimate technical terms. The review placeholder guard was tightened after a false positive on a substantive review phrase. A later consolidation pass added `validate-episode`, `audit-episodes`, applied-domain `daily-run` source selection, repeat-paper policy metadata, and `audio_review.json` scaffolds.
 
 ## Phase 1: Stabilize The Current Daily Run
 
@@ -50,7 +53,7 @@ Near-term improvements:
 - keep NotebookLM as the renderer, not the research brain
 - keep validator checks strict enough to catch scratch outputs, but narrow enough to avoid rejecting substantive critique
 
-Status: mostly done. Continue hardening only when real runs expose failure modes.
+Status: mostly done. Continue hardening only when real runs expose failure modes. The main remaining stabilization work is operational, not architectural: listen to generated audio, fill `audio_review.json`, and let that feedback change prompts or source-selection policy only when patterns repeat.
 
 ## Phase 2: Add Promoted Memory
 
@@ -179,8 +182,9 @@ First version: arXiv-only, category plus keyword search.
 
 Status: first slice implemented. `candidate-applied-domain` can fetch a larger
 arXiv metadata pool, score title/abstract matches against a preset, keep a small
-filtered candidate batch, and write ordinary candidate JSON/Markdown that can be
-fed into `plan-triage`.
+filtered candidate batch, and write ordinary candidate JSON/Markdown. `daily-run`
+can now use this lane directly with `--source applied-domain --applied-preset <preset>`,
+or consume an existing batch with `--candidate-path`.
 
 Target episode type:
 

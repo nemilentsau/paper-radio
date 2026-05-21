@@ -98,6 +98,70 @@ class EpisodeManifestTest(unittest.TestCase):
                     paper_ids=["arxiv-2605.20176"],
                 )
 
+    def test_create_episode_manifest_records_explicit_repeat_policy(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write_paper(root, "arxiv-2605.20176")
+            prior_manifest = root / "episodes" / "2026-05-20" / "01_frontier_ml_roundup" / "manifest.json"
+            prior_manifest.parent.mkdir(parents=True)
+            prior_manifest.write_text(
+                json.dumps(
+                    {
+                        "episode_id": "episode-2026-05-20-01-frontier-ml-roundup",
+                        "paper_ids": ["arxiv-2605.20176"],
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            manifest_path = create_episode_manifest(
+                root=root,
+                episode_path="episodes/2026-05-20/02_applied_domain_llm_roundup",
+                title="Applied-domain LLM roundup",
+                episode_type="applied_domain_llm_roundup",
+                paper_ids=["arxiv-2605.20176"],
+                allow_repeat_papers=True,
+                repeat_reason="This second episode reuses the paper as a clinical evidence-seeking anchor.",
+            )
+
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            self.assertEqual(
+                manifest["repeat_paper_policy"]["repeat_reason"],
+                "This second episode reuses the paper as a clinical evidence-seeking anchor.",
+            )
+            self.assertEqual(manifest["repeat_paper_policy"]["repeated_paper_ids"], ["arxiv-2605.20176"])
+            self.assertEqual(
+                manifest["repeat_paper_policy"]["prior_episode_paths"],
+                {"arxiv-2605.20176": ["episodes/2026-05-20/01_frontier_ml_roundup"]},
+            )
+
+    def test_create_episode_manifest_requires_repeat_reason_for_explicit_repeat(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write_paper(root, "arxiv-2605.20176")
+            prior_manifest = root / "episodes" / "2026-05-20" / "01_frontier_ml_roundup" / "manifest.json"
+            prior_manifest.parent.mkdir(parents=True)
+            prior_manifest.write_text(
+                json.dumps(
+                    {
+                        "episode_id": "episode-2026-05-20-01-frontier-ml-roundup",
+                        "paper_ids": ["arxiv-2605.20176"],
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            with self.assertRaisesRegex(ValueError, "repeat_reason"):
+                create_episode_manifest(
+                    root=root,
+                    episode_path="episodes/2026-05-20/02_applied_domain_llm_roundup",
+                    title="Applied-domain LLM roundup",
+                    episode_type="applied_domain_llm_roundup",
+                    paper_ids=["arxiv-2605.20176"],
+                    allow_repeat_papers=True,
+                    repeat_reason="too short",
+                )
+
     def test_create_episode_manifest_allows_regenerating_the_same_episode_path(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

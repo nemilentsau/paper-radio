@@ -29,15 +29,15 @@ Working today:
 - ordered single-episode production runner
 - NotebookLM handoff bundle with recommended sources and prompt
 - quality gates for review and dossier outputs
+- episode artifact auditing via `validate-episode` and `audit-episodes`
 - basic promoted memory: episode notes, durable cards, vocab validation, and
   prompt-time retrieval
 - arXiv applied-domain candidate lane with presets for bio/medicine,
   chemistry/materials, finance modeling, and scientific discovery
+- lightweight post-audio review templates for listener feedback
 
 Planned next:
 
-- applied-domain daily-run mode that wires the new candidate lane into the
-  one-command production runner
 - broader discovery lanes after that: Hugging Face papers, research blogs, and non-arXiv domain indexes
 - richer portfolio selection across source lanes
 - weekly and monthly memory products
@@ -74,6 +74,7 @@ The simplest production path is `daily-run`.
 ```bash
 uv run python -m paper_radio.cli daily-run \
   --run-date 2026-05-19 \
+  --source arxiv \
   --category cs.LG \
   --category cs.CL \
   --category cs.AI \
@@ -86,6 +87,33 @@ uv run python -m paper_radio.cli daily-run \
 
 Add `--fresh` when you want to delete the run-date candidate batch, episode
 folder, and candidate-derived artifacts before rerunning.
+
+For applied-domain episodes, use the applied source directly:
+
+```bash
+uv run python -m paper_radio.cli daily-run \
+  --run-date 2026-05-21 \
+  --source applied-domain \
+  --applied-preset bio_medicine \
+  --max-results 100 \
+  --keep-results 10 \
+  --episode-slug 01_applied_domain_llm_roundup \
+  --title "Applied-domain LLM roundup" \
+  --episode-type applied_domain_llm_roundup \
+  --agent codex
+```
+
+You can also reuse an existing candidate batch:
+
+```bash
+uv run python -m paper_radio.cli daily-run \
+  --run-date 2026-05-21 \
+  --candidate-path data/candidates/2026-05-21/arxiv_applied_bio_medicine.json \
+  --episode-slug 01_applied_domain_llm_roundup \
+  --title "Applied-domain LLM roundup" \
+  --episode-type applied_domain_llm_roundup \
+  --agent codex
+```
 
 ## Production Episode Runner
 
@@ -104,6 +132,22 @@ The runner deliberately executes exactly one episode:
 
 Use `run-job` only for low-level debugging or comparison. Do not use it as the
 normal production path for a whole episode.
+
+Audit finished episode artifacts:
+
+```bash
+uv run python -m paper_radio.cli validate-episode \
+  --episode-path episodes/2026-05-19/01_frontier_ml_roundup
+
+uv run python -m paper_radio.cli audit-episodes
+```
+
+When the NotebookLM audio has been listened to, create a feedback scaffold:
+
+```bash
+uv run python -m paper_radio.cli init-audio-review \
+  --episode-path episodes/2026-05-19/01_frontier_ml_roundup
+```
 
 ## Manual Workflow
 

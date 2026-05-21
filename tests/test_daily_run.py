@@ -131,9 +131,81 @@ class DailyRunTest(unittest.TestCase):
             self.assertEqual(fetch_source.call_count, 2)
             run_episode.assert_called_once_with("episodes/2026-05-13/01_frontier_ml_roundup", "codex", root=root)
             self.assertEqual(report.candidate_path, candidate_path)
+            self.assertEqual(report.candidate_source, "arxiv")
             self.assertEqual(report.promoted_paper_ids, ["arxiv-2605.00001", "arxiv-2605.00002"])
             self.assertEqual(report.triage_job_ids_run, ["triage-arxiv-2605.00002"])
             self.assertEqual(report.episode_path, Path("episodes/2026-05-13/01_frontier_ml_roundup"))
+
+    def test_run_daily_can_fetch_applied_domain_candidates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def fake_fetch_applied(
+                root: Path,
+                preset_name: str,
+                max_results: int,
+                keep_results: int,
+                min_score: int,
+                run_date: str,
+            ):
+                self.assertEqual(preset_name, "bio_medicine")
+                self.assertEqual(max_results, 20)
+                self.assertEqual(keep_results, 5)
+                self.assertEqual(min_score, 3)
+                candidate_dir = root / "data" / "candidates" / run_date
+                candidate_dir.mkdir(parents=True)
+                candidate_path = candidate_dir / "arxiv_applied_bio_medicine.json"
+                candidate_path.write_text(
+                    json.dumps([make_paper("arxiv-2605.00003").to_dict()]),
+                    encoding="utf-8",
+                )
+                return CandidatePaths(json_path=candidate_path, markdown_path=candidate_path.with_suffix(".md"))
+
+            def fake_promote(*args, **kwargs):
+                write_paper_record(root, make_paper("arxiv-2605.00003"))
+                return TriagePromotionResult(
+                    promoted_paper_ids=["arxiv-2605.00003"],
+                    skipped_paper_ids=[],
+                    unrecognized_paper_ids=[],
+                )
+
+            with (
+                patch("paper_radio.daily_run.fetch_applied_domain_candidates", side_effect=fake_fetch_applied),
+                patch("paper_radio.daily_run.fetch_recent_candidates") as fetch_recent,
+                patch("paper_radio.daily_run.write_triage_job_manifest") as plan_triage,
+                patch("paper_radio.daily_run.run_job"),
+                patch("paper_radio.daily_run.promote_triage_results", side_effect=fake_promote),
+                patch("paper_radio.daily_run.fetch_paper_source"),
+                patch("paper_radio.daily_run.write_episode_job_manifests") as plan_episode,
+                patch("paper_radio.daily_run.run_episode", return_value=[]),
+            ):
+                def fake_plan_triage(root: Path, candidate_path: Path):
+                    self.write_triage_manifest(root, ["arxiv-2605.00003"])
+                    return TriageJobPlan(job_ids=["triage-arxiv-2605.00003"])
+
+                plan_triage.side_effect = fake_plan_triage
+                plan_episode.return_value = EpisodeJobPlan(
+                    review_job_ids=["review-arxiv-2605.00003"],
+                    source_dossier_job_id="episode-2026-05-13-01-applied-domain-llm-roundup-dossier",
+                )
+
+                report = run_daily(
+                    root=root,
+                    run_date="2026-05-13",
+                    max_results=20,
+                    episode_slug="01_applied_domain_llm_roundup",
+                    title="Applied-domain LLM roundup",
+                    episode_type="applied_domain_llm_roundup",
+                    agent="codex",
+                    candidate_source="applied-domain",
+                    applied_preset="bio_medicine",
+                    applied_keep_results=5,
+                    applied_min_score=3,
+                )
+
+            fetch_recent.assert_not_called()
+            self.assertEqual(report.candidate_source, "applied-domain")
+            self.assertEqual(report.candidate_path.name, "arxiv_applied_bio_medicine.json")
 
     def test_run_daily_fresh_removes_run_date_candidates_episode_and_candidate_artifacts(self):
         with tempfile.TemporaryDirectory() as tmp:

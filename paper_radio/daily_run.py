@@ -5,12 +5,14 @@ from pathlib import Path
 
 from paper_radio.agent_jobs import find_job
 from paper_radio.agent_runner import run_job
+from paper_radio.applied_domains import fetch_applied_domain_candidates
 from paper_radio.arxiv import fetch_recent_candidates
 from paper_radio.config import PROJECT_ROOT
 from paper_radio.episode_manifest import create_episode_manifest
 from paper_radio.episode_planning import write_episode_job_manifests
 from paper_radio.episode_runner import run_episode
 from paper_radio.papers import load_paper_record
+from paper_radio.paths import resolve_project_path
 from paper_radio.source_fetch import SourceFetchError, fetch_paper_source, validate_full_text_source
 from paper_radio.triage_planning import write_triage_job_manifest
 from paper_radio.triage_promotion import promote_triage_results
@@ -19,11 +21,16 @@ DEFAULT_DAILY_CATEGORIES = ("cs.LG", "cs.CL", "cs.AI")
 DEFAULT_DAILY_MAX_RESULTS = 10
 DEFAULT_EPISODE_SLUG = "01_frontier_ml_roundup"
 DEFAULT_EPISODE_TYPE = "frontier_ml_roundup"
+DEFAULT_CANDIDATE_SOURCE = "arxiv"
+DEFAULT_APPLIED_DOMAIN_PRESET = "bio_medicine"
+DEFAULT_APPLIED_KEEP_RESULTS = 10
+DEFAULT_APPLIED_MIN_SCORE = 2
 
 
 @dataclass(frozen=True)
 class DailyRunReport:
     run_date: str
+    candidate_source: str
     candidate_path: Path
     triage_job_ids: list[str]
     triage_job_ids_run: list[str]
@@ -42,6 +49,7 @@ class DailyRunReport:
     def to_dict(self) -> dict[str, object]:
         return {
             "run_date": self.run_date,
+            "candidate_source": self.candidate_source,
             "candidate_path": self.candidate_path.as_posix(),
             "triage_job_ids": self.triage_job_ids,
             "triage_job_ids_run": self.triage_job_ids_run,
@@ -78,6 +86,10 @@ def _candidate_json_path(root: Path, run_date: str) -> Path:
     return root / "data" / "candidates" / run_date / "arxiv.json"
 
 
+def _applied_candidate_json_path(root: Path, run_date: str, preset_name: str) -> Path:
+    return root / "data" / "candidates" / run_date / f"arxiv_applied_{preset_name}.json"
+
+
 def _candidate_paper_ids(candidate_path: Path) -> list[str]:
     candidates = json.loads(candidate_path.read_text(encoding="utf-8"))
     return [str(candidate["paper_id"]) for candidate in candidates]
@@ -101,11 +113,68 @@ def _triage_output_exists(root: Path, job_id: str) -> bool:
     return _resolve(root, Path(str(job["output_path"]))).exists()
 
 
-def _ensure_candidate_batch(root: Path, run_date: str, categories: list[str], max_results: int, fresh: bool) -> Path:
+def _ensure_arxiv_candidate_batch(
+    root: Path,
+    run_date: str,
+    categories: list[str],
+    max_results: int,
+    fresh: bool,
+) -> Path:
     candidate_path = _candidate_json_path(root, run_date)
     if candidate_path.exists() and not fresh:
         return candidate_path
     return fetch_recent_candidates(root, categories=categories, max_results=max_results, run_date=run_date).json_path
+
+
+def _ensure_applied_candidate_batch(
+    root: Path,
+    run_date: str,
+    preset_name: str,
+    max_results: int,
+    keep_results: int,
+    min_score: int,
+    fresh: bool,
+) -> Path:
+    candidate_path = _applied_candidate_json_path(root, run_date, preset_name)
+    if candidate_path.exists() and not fresh:
+        return candidate_path
+    return fetch_applied_domain_candidates(
+        root,
+        preset_name=preset_name,
+        max_results=max_results,
+        keep_results=keep_results,
+        min_score=min_score,
+        run_date=run_date,
+    ).json_path
+
+
+def _ensure_candidate_batch(
+    root: Path,
+    run_date: str,
+    categories: list[str],
+    max_results: int,
+    fresh: bool,
+    candidate_source: str,
+    applied_preset: str,
+    applied_keep_results: int,
+    applied_min_score: int,
+    candidate_path: Path | None,
+) -> Path:
+    if candidate_path is not None:
+        return resolve_project_path(root, candidate_path)
+    if candidate_source == "arxiv":
+        return _ensure_arxiv_candidate_batch(root, run_date, categories, max_results, fresh)
+    if candidate_source == "applied-domain":
+        return _ensure_applied_candidate_batch(
+            root,
+            run_date,
+            preset_name=applied_preset,
+            max_results=max_results,
+            keep_results=applied_keep_results,
+            min_score=applied_min_score,
+            fresh=fresh,
+        )
+    raise ValueError("candidate_source must be 'arxiv' or 'applied-domain'")
 
 
 def _ensure_sources(root: Path, paper_ids: list[str]) -> list[str]:
@@ -130,22 +199,39 @@ def run_daily(
     episode_type: str = DEFAULT_EPISODE_TYPE,
     agent: str = "codex",
     fresh: bool = False,
+    candidate_source: str = DEFAULT_CANDIDATE_SOURCE,
+    candidate_path: Path | None = None,
+    applied_preset: str = DEFAULT_APPLIED_DOMAIN_PRESET,
+    applied_keep_results: int = DEFAULT_APPLIED_KEEP_RESULTS,
+    applied_min_score: int = DEFAULT_APPLIED_MIN_SCORE,
 ) -> DailyRunReport:
     if not run_date:
         raise ValueError("run_date is required")
     selected_categories = list(categories or DEFAULT_DAILY_CATEGORIES)
     episode_path = Path("episodes") / run_date / episode_slug
 
-    if fresh:
+    if fresh and candidate_path is None:
         _remove_path(root / "data" / "candidates" / run_date)
+    if fresh:
         _remove_path(root / episode_path)
 
-    candidate_path = _ensure_candidate_batch(root, run_date, selected_categories, max_results, fresh)
-    paper_ids = _candidate_paper_ids(candidate_path)
+    resolved_candidate_path = _ensure_candidate_batch(
+        root=root,
+        run_date=run_date,
+        categories=selected_categories,
+        max_results=max_results,
+        fresh=fresh,
+        candidate_source=candidate_source,
+        applied_preset=applied_preset,
+        applied_keep_results=applied_keep_results,
+        applied_min_score=applied_min_score,
+        candidate_path=candidate_path,
+    )
+    paper_ids = _candidate_paper_ids(resolved_candidate_path)
     if fresh:
         _remove_candidate_artifacts(root, paper_ids)
 
-    triage_plan = write_triage_job_manifest(root, candidate_path)
+    triage_plan = write_triage_job_manifest(root, resolved_candidate_path)
     triage_job_ids_run: list[str] = []
     for job_id in triage_plan.job_ids:
         if _triage_output_exists(root, job_id):
@@ -170,7 +256,8 @@ def run_daily(
 
     return DailyRunReport(
         run_date=run_date,
-        candidate_path=candidate_path,
+        candidate_source=candidate_source,
+        candidate_path=resolved_candidate_path,
         triage_job_ids=triage_plan.job_ids,
         triage_job_ids_run=triage_job_ids_run,
         promoted_paper_ids=promotion.promoted_paper_ids,

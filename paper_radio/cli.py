@@ -7,14 +7,20 @@ from paper_radio.agent_jobs import write_agent_job_artifacts
 from paper_radio.agent_runner import run_job
 from paper_radio.applied_domains import fetch_applied_domain_candidates
 from paper_radio.arxiv import fetch_recent_candidates, ingest_arxiv_ids
+from paper_radio.audio_review import write_audio_review_template
 from paper_radio.config import PROJECT_ROOT
 from paper_radio.daily_run import (
+    DEFAULT_APPLIED_DOMAIN_PRESET,
+    DEFAULT_APPLIED_KEEP_RESULTS,
+    DEFAULT_APPLIED_MIN_SCORE,
+    DEFAULT_CANDIDATE_SOURCE,
     DEFAULT_DAILY_MAX_RESULTS,
     DEFAULT_EPISODE_SLUG,
     DEFAULT_EPISODE_TYPE,
     default_daily_title,
     run_daily,
 )
+from paper_radio.episode_audit import audit_episodes, validate_episode_artifacts
 from paper_radio.episode_manifest import create_episode_manifest
 from paper_radio.episode_planning import write_episode_job_manifests
 from paper_radio.episode_runner import run_episode
@@ -117,6 +123,8 @@ def cmd_create_episode(args: argparse.Namespace) -> None:
         episode_type=args.episode_type,
         paper_ids=args.paper_id,
         episode_id=args.episode_id,
+        allow_repeat_papers=args.allow_repeat_paper,
+        repeat_reason=args.repeat_reason,
     )
     print(json.dumps({"manifest_path": str(manifest_path)}, indent=2))
 
@@ -152,8 +160,37 @@ def cmd_daily_run(args: argparse.Namespace) -> None:
         episode_type=args.episode_type,
         agent=args.agent,
         fresh=args.fresh,
+        candidate_source=args.source,
+        candidate_path=Path(args.candidate_path) if args.candidate_path else None,
+        applied_preset=args.applied_preset,
+        applied_keep_results=args.keep_results,
+        applied_min_score=args.min_score,
     )
     print(json.dumps(report.to_dict(), indent=2))
+
+
+def cmd_validate_episode(args: argparse.Namespace) -> None:
+    report = validate_episode_artifacts(
+        PROJECT_ROOT,
+        args.episode_path,
+        require_audio_review=args.require_audio_review,
+    )
+    print(json.dumps(report.to_dict(), indent=2))
+    if report.errors:
+        raise RuntimeError(f"{report.episode_path} failed validation")
+
+
+def cmd_audit_episodes(args: argparse.Namespace) -> None:
+    reports = audit_episodes(PROJECT_ROOT, require_audio_review=args.require_audio_review)
+    print(json.dumps([report.to_dict() for report in reports], indent=2))
+    failed = [report.episode_path for report in reports if report.errors]
+    if failed:
+        raise RuntimeError(f"Episode audit failed for: {', '.join(failed)}")
+
+
+def cmd_init_audio_review(args: argparse.Namespace) -> None:
+    path = write_audio_review_template(PROJECT_ROOT, args.episode_path, overwrite=args.overwrite)
+    print(json.dumps({"audio_review_path": str(path)}, indent=2))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -250,6 +287,15 @@ def build_parser() -> argparse.ArgumentParser:
         help="Stored paper ID, e.g. arxiv-2604.01694. Repeat for multiple papers.",
     )
     create_episode_parser.add_argument("--episode-id", help="Optional explicit episode ID")
+    create_episode_parser.add_argument(
+        "--allow-repeat-paper",
+        action="store_true",
+        help="Allow a paper that already appeared in a different episode manifest",
+    )
+    create_episode_parser.add_argument(
+        "--repeat-reason",
+        help="Required when --allow-repeat-paper is used for a paper already used elsewhere",
+    )
     create_episode_parser.set_defaults(func=cmd_create_episode)
 
     plan_episode_parser = subparsers.add_parser("plan-episode")
@@ -266,6 +312,16 @@ def build_parser() -> argparse.ArgumentParser:
 
     daily_run_parser = subparsers.add_parser("daily-run")
     daily_run_parser.add_argument("--run-date", help="Run date, defaults to today")
+    daily_run_parser.add_argument(
+        "--source",
+        choices=("arxiv", "applied-domain"),
+        default=DEFAULT_CANDIDATE_SOURCE,
+        help="Candidate source mode",
+    )
+    daily_run_parser.add_argument(
+        "--candidate-path",
+        help="Use an existing candidate JSON batch instead of fetching candidates",
+    )
     daily_run_parser.add_argument(
         "--category",
         action="append",
@@ -290,7 +346,46 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Delete run-date candidates, episode folder, and candidate-derived artifacts before running",
     )
+    daily_run_parser.add_argument(
+        "--applied-preset",
+        default=DEFAULT_APPLIED_DOMAIN_PRESET,
+        help="Applied-domain preset when --source applied-domain is used",
+    )
+    daily_run_parser.add_argument(
+        "--keep-results",
+        type=int,
+        default=DEFAULT_APPLIED_KEEP_RESULTS,
+        help="Applied-domain candidates to keep before triage",
+    )
+    daily_run_parser.add_argument(
+        "--min-score",
+        type=int,
+        default=DEFAULT_APPLIED_MIN_SCORE,
+        help="Minimum applied-domain keyword score when --source applied-domain is used",
+    )
     daily_run_parser.set_defaults(func=cmd_daily_run)
+
+    validate_episode_parser = subparsers.add_parser("validate-episode")
+    validate_episode_parser.add_argument("--episode-path", required=True, help="Episode dir")
+    validate_episode_parser.add_argument(
+        "--require-audio-review",
+        action="store_true",
+        help="Treat a missing or incomplete audio_review.json as a validation error",
+    )
+    validate_episode_parser.set_defaults(func=cmd_validate_episode)
+
+    audit_episodes_parser = subparsers.add_parser("audit-episodes")
+    audit_episodes_parser.add_argument(
+        "--require-audio-review",
+        action="store_true",
+        help="Treat missing or incomplete audio_review.json files as validation errors",
+    )
+    audit_episodes_parser.set_defaults(func=cmd_audit_episodes)
+
+    audio_review_parser = subparsers.add_parser("init-audio-review")
+    audio_review_parser.add_argument("--episode-path", required=True, help="Episode dir")
+    audio_review_parser.add_argument("--overwrite", action="store_true", help="Overwrite an existing template")
+    audio_review_parser.set_defaults(func=cmd_init_audio_review)
 
     return parser
 
