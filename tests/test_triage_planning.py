@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from paper_radio.triage_planning import write_triage_job_manifest
+from paper_radio.triage.planning import write_triage_job_manifest
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -33,7 +33,7 @@ class TriagePlanningTest(unittest.TestCase):
             result = write_triage_job_manifest(root, candidate_path)
             write_triage_job_manifest(root, candidate_path)
 
-            jobs = read_jsonl(root / "jobs" / "triage.jsonl")
+            jobs = read_jsonl(root / "agent_jobs" / "manifests" / "triage.jsonl")
             self.assertEqual(result.job_ids, ["triage-arxiv-2604.01694"])
             self.assertEqual(len(jobs), 1)
             self.assertEqual(jobs[0]["kind"], "triage")
@@ -45,7 +45,7 @@ class TriagePlanningTest(unittest.TestCase):
             )
             self.assertEqual(jobs[0]["input_paths"], ["data/candidates/2026-05-12/arxiv.json"])
             self.assertEqual(jobs[0]["output_path"], "data/triage/arxiv-2604.01694.json")
-            self.assertEqual(jobs[0]["schema_path"], "schemas/triage-record.schema.json")
+            self.assertEqual(jobs[0]["schema_path"], "agent_jobs/schemas/triage-record.schema.json")
 
 
 if __name__ == "__main__":

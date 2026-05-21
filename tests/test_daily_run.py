@@ -4,12 +4,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from paper_radio.candidates import CandidatePaths
-from paper_radio.daily_run import run_daily
-from paper_radio.episode_planning import EpisodeJobPlan
-from paper_radio.papers import PaperRecord, write_paper_record
-from paper_radio.triage_planning import TriageJobPlan
-from paper_radio.triage_promotion import TriagePromotionResult
+from paper_radio.episodes.daily import run_daily
+from paper_radio.episodes.planning import EpisodeJobPlan
+from paper_radio.records.candidates import CandidatePaths
+from paper_radio.records.papers import PaperRecord, write_paper_record
+from paper_radio.triage.planning import TriageJobPlan
+from paper_radio.triage.promotion import TriagePromotionResult
 
 
 def make_paper(paper_id: str) -> PaperRecord:
@@ -52,11 +52,11 @@ class DailyRunTest(unittest.TestCase):
                 "candidate": make_paper(paper_id).to_dict(),
                 "input_paths": ["data/candidates/2026-05-13/arxiv.json"],
                 "output_path": f"data/triage/{paper_id}.json",
-                "schema_path": "schemas/triage-record.schema.json",
+                "schema_path": "agent_jobs/schemas/triage-record.schema.json",
             }
             for paper_id in paper_ids
         ]
-        manifest = root / "jobs" / "triage.jsonl"
+        manifest = root / "agent_jobs" / "manifests" / "triage.jsonl"
         manifest.parent.mkdir(parents=True)
         manifest.write_text("\n".join(json.dumps(job) for job in jobs) + "\n", encoding="utf-8")
 
@@ -98,14 +98,22 @@ class DailyRunTest(unittest.TestCase):
                     ),
                 )
 
+            def fail_fetch_candidates(*args, **kwargs):
+                raise AssertionError("existing candidate batch should be reused")
+
+            def fake_run_episode(episode_path: str, agent: str, *, root: Path):
+                marker = root / episode_path / "episode_was_run.txt"
+                marker.write_text(agent, encoding="utf-8")
+                return [["episode"]]
+
             with (
-                patch("paper_radio.daily_run.fetch_recent_candidates") as fetch_candidates,
-                patch("paper_radio.daily_run.write_triage_job_manifest") as plan_triage,
-                patch("paper_radio.daily_run.run_job") as run_job,
-                patch("paper_radio.daily_run.promote_triage_results", side_effect=fake_promote),
-                patch("paper_radio.daily_run.fetch_paper_source", side_effect=fake_fetch) as fetch_source,
-                patch("paper_radio.daily_run.write_episode_job_manifests") as plan_episode,
-                patch("paper_radio.daily_run.run_episode", return_value=[["episode"]]) as run_episode,
+                patch("paper_radio.episodes.daily.fetch_recent_candidates", side_effect=fail_fetch_candidates),
+                patch("paper_radio.episodes.daily.write_triage_job_manifest") as plan_triage,
+                patch("paper_radio.episodes.daily.run_job"),
+                patch("paper_radio.episodes.daily.promote_triage_results", side_effect=fake_promote),
+                patch("paper_radio.episodes.daily.fetch_paper_source", side_effect=fake_fetch),
+                patch("paper_radio.episodes.daily.write_episode_job_manifests") as plan_episode,
+                patch("paper_radio.episodes.daily.run_episode", side_effect=fake_run_episode),
             ):
                 plan_triage.return_value = TriageJobPlan(
                     job_ids=["triage-arxiv-2605.00001", "triage-arxiv-2605.00002"]
@@ -126,14 +134,89 @@ class DailyRunTest(unittest.TestCase):
                     agent="codex",
                 )
 
-            fetch_candidates.assert_not_called()
-            self.assertEqual([call.args[1] for call in run_job.call_args_list], ["triage-arxiv-2605.00002"])
-            self.assertEqual(fetch_source.call_count, 2)
-            run_episode.assert_called_once_with("episodes/2026-05-13/01_frontier_ml_roundup", "codex", root=root)
             self.assertEqual(report.candidate_path, candidate_path)
+            self.assertEqual(report.candidate_source, "arxiv")
             self.assertEqual(report.promoted_paper_ids, ["arxiv-2605.00001", "arxiv-2605.00002"])
             self.assertEqual(report.triage_job_ids_run, ["triage-arxiv-2605.00002"])
+            self.assertEqual(report.fetched_source_paper_ids, ["arxiv-2605.00001", "arxiv-2605.00002"])
+            self.assertEqual(report.episode_commands_run, 1)
             self.assertEqual(report.episode_path, Path("episodes/2026-05-13/01_frontier_ml_roundup"))
+            self.assertEqual((root / report.episode_path / "episode_was_run.txt").read_text(), "codex")
+            self.assertTrue((root / "data" / "papers" / "fulltext" / "arxiv-2605.00001.txt").exists())
+            self.assertTrue((root / "data" / "papers" / "fulltext" / "arxiv-2605.00002.txt").exists())
+
+    def test_run_daily_can_fetch_applied_domain_candidates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def fake_fetch_applied(
+                root: Path,
+                preset_name: str,
+                max_results: int,
+                keep_results: int,
+                min_score: int,
+                run_date: str,
+            ):
+                self.assertEqual(preset_name, "bio_medicine")
+                self.assertEqual(max_results, 20)
+                self.assertEqual(keep_results, 5)
+                self.assertEqual(min_score, 3)
+                candidate_dir = root / "data" / "candidates" / run_date
+                candidate_dir.mkdir(parents=True)
+                candidate_path = candidate_dir / "arxiv_applied_bio_medicine.json"
+                candidate_path.write_text(
+                    json.dumps([make_paper("arxiv-2605.00003").to_dict()]),
+                    encoding="utf-8",
+                )
+                return CandidatePaths(json_path=candidate_path, markdown_path=candidate_path.with_suffix(".md"))
+
+            def fake_promote(*args, **kwargs):
+                write_paper_record(root, make_paper("arxiv-2605.00003"))
+                return TriagePromotionResult(
+                    promoted_paper_ids=["arxiv-2605.00003"],
+                    skipped_paper_ids=[],
+                    unrecognized_paper_ids=[],
+                )
+
+            def fail_fetch_recent(*args, **kwargs):
+                raise AssertionError("arXiv recent fetch should not run for applied-domain source")
+
+            with (
+                patch("paper_radio.episodes.daily.fetch_applied_domain_candidates", side_effect=fake_fetch_applied),
+                patch("paper_radio.episodes.daily.fetch_recent_candidates", side_effect=fail_fetch_recent),
+                patch("paper_radio.episodes.daily.write_triage_job_manifest") as plan_triage,
+                patch("paper_radio.episodes.daily.run_job"),
+                patch("paper_radio.episodes.daily.promote_triage_results", side_effect=fake_promote),
+                patch("paper_radio.episodes.daily.fetch_paper_source"),
+                patch("paper_radio.episodes.daily.write_episode_job_manifests") as plan_episode,
+                patch("paper_radio.episodes.daily.run_episode", return_value=[]),
+            ):
+                def fake_plan_triage(root: Path, candidate_path: Path):
+                    self.write_triage_manifest(root, ["arxiv-2605.00003"])
+                    return TriageJobPlan(job_ids=["triage-arxiv-2605.00003"])
+
+                plan_triage.side_effect = fake_plan_triage
+                plan_episode.return_value = EpisodeJobPlan(
+                    review_job_ids=["review-arxiv-2605.00003"],
+                    source_dossier_job_id="episode-2026-05-13-01-applied-domain-llm-roundup-dossier",
+                )
+
+                report = run_daily(
+                    root=root,
+                    run_date="2026-05-13",
+                    max_results=20,
+                    episode_slug="01_applied_domain_llm_roundup",
+                    title="Applied-domain LLM roundup",
+                    episode_type="applied_domain_llm_roundup",
+                    agent="codex",
+                    candidate_source="applied-domain",
+                    applied_preset="bio_medicine",
+                    applied_keep_results=5,
+                    applied_min_score=3,
+                )
+
+            self.assertEqual(report.candidate_source, "applied-domain")
+            self.assertEqual(report.candidate_path.name, "arxiv_applied_bio_medicine.json")
 
     def test_run_daily_fresh_removes_run_date_candidates_episode_and_candidate_artifacts(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -164,13 +247,13 @@ class DailyRunTest(unittest.TestCase):
                 )
 
             with (
-                patch("paper_radio.daily_run.fetch_recent_candidates", side_effect=fake_fetch_candidates),
-                patch("paper_radio.daily_run.write_triage_job_manifest") as plan_triage,
-                patch("paper_radio.daily_run.run_job"),
-                patch("paper_radio.daily_run.promote_triage_results", side_effect=fake_promote),
-                patch("paper_radio.daily_run.fetch_paper_source"),
-                patch("paper_radio.daily_run.write_episode_job_manifests") as plan_episode,
-                patch("paper_radio.daily_run.run_episode", return_value=[]),
+                patch("paper_radio.episodes.daily.fetch_recent_candidates", side_effect=fake_fetch_candidates),
+                patch("paper_radio.episodes.daily.write_triage_job_manifest") as plan_triage,
+                patch("paper_radio.episodes.daily.run_job"),
+                patch("paper_radio.episodes.daily.promote_triage_results", side_effect=fake_promote),
+                patch("paper_radio.episodes.daily.fetch_paper_source"),
+                patch("paper_radio.episodes.daily.write_episode_job_manifests") as plan_episode,
+                patch("paper_radio.episodes.daily.run_episode", return_value=[]),
             ):
                 def fake_plan_triage(root: Path, candidate_path: Path):
                     self.write_triage_manifest(root, ["arxiv-2605.00001"])

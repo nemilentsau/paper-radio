@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from paper_radio.agent_runner import (
+from paper_radio.agents.runner import (
     build_claude_command,
     build_codex_command,
     check_agent_available,
@@ -69,7 +69,7 @@ class AgentRunnerTest(unittest.TestCase):
         job = {
             "kind": "review",
             "output_path": "data/reviews/2604.01694.json",
-            "schema_path": "schemas/review-record.schema.json",
+            "schema_path": "agent_jobs/schemas/review-record.schema.json",
         }
         prompt = "Review the paper and return JSON."
 
@@ -79,7 +79,7 @@ class AgentRunnerTest(unittest.TestCase):
         self.assertIn("--sandbox", command)
         self.assertIn("workspace-write", command)
         self.assertIn("--output-schema", command)
-        self.assertIn("schemas/review-record.schema.json", command)
+        self.assertIn("agent_jobs/schemas/review-record.schema.json", command)
         self.assertIn("-o", command)
         self.assertIn("data/reviews/2604.01694.json", command)
         self.assertEqual(command[-1], prompt)
@@ -88,7 +88,7 @@ class AgentRunnerTest(unittest.TestCase):
         job = {
             "kind": "triage",
             "output_path": "data/triage/arxiv-2604.01694.json",
-            "schema_path": "schemas/triage-record.schema.json",
+            "schema_path": "agent_jobs/schemas/triage-record.schema.json",
         }
         prompt = "Triage the embedded candidate."
 
@@ -101,11 +101,11 @@ class AgentRunnerTest(unittest.TestCase):
         self.assertIn('model_reasoning_effort="low"', command)
         self.assertIn("data/triage/arxiv-2604.01694.json", command)
 
-    @patch("paper_radio.agent_runner.subprocess.run")
+    @patch("paper_radio.agents.runner.subprocess.run")
     def test_run_codex_job_creates_output_parent_before_running_agent(self, run):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            manifest_path = root / "jobs" / "triage.jsonl"
+            manifest_path = root / "agent_jobs" / "manifests" / "triage.jsonl"
             manifest_path.parent.mkdir(parents=True)
             output_path = root / "data" / "triage" / "arxiv-2604.01694.json"
             job = {
@@ -117,7 +117,7 @@ class AgentRunnerTest(unittest.TestCase):
                     "title": "A Useful Paper",
                 },
                 "output_path": "data/triage/arxiv-2604.01694.json",
-                "schema_path": "schemas/triage-record.schema.json",
+                "schema_path": "agent_jobs/schemas/triage-record.schema.json",
             }
             manifest_path.write_text(json.dumps(job) + "\n", encoding="utf-8")
 
@@ -148,14 +148,18 @@ class AgentRunnerTest(unittest.TestCase):
 
             run_job(manifest_path, "triage-arxiv-2604.01694", "codex", root=root)
 
+            self.assertTrue(output_path.exists())
+            output = json.loads(output_path.read_text(encoding="utf-8"))
+            self.assertEqual(output["decision"], "queue_for_review")
+
     def test_build_claude_command_uses_print_mode_and_json_schema(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            schema_path = root / "schemas" / "source-dossier.schema.json"
+            schema_path = root / "agent_jobs" / "schemas" / "source-dossier.schema.json"
             schema_path.parent.mkdir(parents=True)
             schema = {"type": "object", "properties": {"title": {"type": "string"}}, "required": ["title"]}
             schema_path.write_text(json.dumps(schema), encoding="utf-8")
-            job = {"schema_path": "schemas/source-dossier.schema.json"}
+            job = {"schema_path": "agent_jobs/schemas/source-dossier.schema.json"}
             prompt = "Write a factual NotebookLM source dossier."
 
             command = build_claude_command(job, prompt, root)
@@ -168,11 +172,11 @@ class AgentRunnerTest(unittest.TestCase):
             self.assertIn("--json-schema", command)
             self.assertIn(json.dumps(schema), command)
 
-    @patch("paper_radio.agent_runner.subprocess.run")
+    @patch("paper_radio.agents.runner.subprocess.run")
     def test_run_claude_source_dossier_job_writes_json_and_notebooklm_bundle(self, run):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            schema_path = root / "schemas" / "source-dossier.schema.json"
+            schema_path = root / "agent_jobs" / "schemas" / "source-dossier.schema.json"
             schema_path.parent.mkdir(parents=True)
             schema_path.write_text(
                 json.dumps(
@@ -198,7 +202,7 @@ class AgentRunnerTest(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
-            manifest_path = root / "jobs" / "source-dossiers.jsonl"
+            manifest_path = root / "agent_jobs" / "manifests" / "source-dossiers.jsonl"
             manifest_path.parent.mkdir(parents=True)
             job = {
                 "job_id": "episode-2026-05-12-01-dossier",
@@ -209,7 +213,7 @@ class AgentRunnerTest(unittest.TestCase):
                 "paper_ids": ["arxiv-2604.01694", "arxiv-2604.09999"],
                 "review_paths": ["data/reviews/arxiv-2604.01694.json", "data/reviews/arxiv-2604.09999.json"],
                 "output_path": "episodes/2026-05-12/01_peft/script.json",
-                "schema_path": "schemas/source-dossier.schema.json",
+                "schema_path": "agent_jobs/schemas/source-dossier.schema.json",
                 "bundle_output_path": "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
             }
             manifest_path.write_text(json.dumps(job) + "\n", encoding="utf-8")
@@ -257,11 +261,11 @@ class AgentRunnerTest(unittest.TestCase):
             self.assertIn("research_dossier.md", handoff)
             self.assertIn("data/reviews/arxiv-2604.01694.json", handoff)
 
-    @patch("paper_radio.agent_runner.subprocess.run")
+    @patch("paper_radio.agents.runner.subprocess.run")
     def test_run_claude_source_dossier_job_rejects_thin_dossier(self, run):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            schema_path = root / "schemas" / "source-dossier.schema.json"
+            schema_path = root / "agent_jobs" / "schemas" / "source-dossier.schema.json"
             schema_path.parent.mkdir(parents=True)
             schema_path.write_text(
                 json.dumps(
@@ -289,7 +293,7 @@ class AgentRunnerTest(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
-            manifest_path = root / "jobs" / "source-dossiers.jsonl"
+            manifest_path = root / "agent_jobs" / "manifests" / "source-dossiers.jsonl"
             manifest_path.parent.mkdir(parents=True)
             job = {
                 "job_id": "episode-2026-05-12-01-dossier",
@@ -300,7 +304,7 @@ class AgentRunnerTest(unittest.TestCase):
                 "paper_ids": ["arxiv-2604.01694"],
                 "review_paths": ["data/reviews/arxiv-2604.01694.json"],
                 "output_path": "episodes/2026-05-12/01_peft/script.json",
-                "schema_path": "schemas/source-dossier.schema.json",
+                "schema_path": "agent_jobs/schemas/source-dossier.schema.json",
                 "bundle_output_path": "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
             }
             manifest_path.write_text(json.dumps(job) + "\n", encoding="utf-8")
@@ -326,7 +330,7 @@ class AgentRunnerTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "source dossier output"):
                 run_job(manifest_path, "episode-2026-05-12-01-dossier", "claude", root=root)
 
-    @patch("paper_radio.agent_runner.subprocess.run")
+    @patch("paper_radio.agents.runner.subprocess.run")
     def test_check_agent_available_reports_broken_cli_stderr(self, run):
         run.return_value = subprocess.CompletedProcess(
             args=["codex", "--version"],
@@ -338,11 +342,12 @@ class AgentRunnerTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "codex CLI is not usable"):
             check_agent_available("codex")
 
-    @patch("paper_radio.agent_runner.subprocess.run")
+    @patch("paper_radio.agents.runner.subprocess.run")
     def test_run_review_job_rejects_manifest_without_full_text_source(self, run):
+        run.side_effect = AssertionError("subprocess should not run when review sources are invalid")
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            manifest_path = root / "jobs" / "reviews.jsonl"
+            manifest_path = root / "agent_jobs" / "manifests" / "reviews.jsonl"
             manifest_path.parent.mkdir(parents=True)
             manifest_path.write_text(
                 json.dumps(
@@ -352,7 +357,7 @@ class AgentRunnerTest(unittest.TestCase):
                         "paper_id": "arxiv-2605.10933",
                         "input_paths": ["data/papers/arxiv-2605.10933.md"],
                         "output_path": "data/reviews/arxiv-2605.10933.json",
-                        "schema_path": "schemas/review-record.schema.json",
+                        "schema_path": "agent_jobs/schemas/review-record.schema.json",
                     }
                 )
                 + "\n",
@@ -362,7 +367,7 @@ class AgentRunnerTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "full-text source"):
                 run_job(manifest_path, "review-arxiv-2605.10933", "codex", root=root)
 
-            run.assert_not_called()
+            self.assertFalse((root / "data" / "reviews" / "arxiv-2605.10933.json").exists())
 
 
 if __name__ == "__main__":

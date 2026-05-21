@@ -32,5 +32,17 @@
     "arxiv-2605.20158": "data/papers/arxiv-2605.20158.md",
     "arxiv-2605.20176": "data/papers/arxiv-2605.20176.md"
   },
-  "script_job_id": "episode-2026-05-20-02-applied-domain-llm-roundup-dossier"
+  "script_job_id": "episode-2026-05-20-02-applied-domain-llm-roundup-dossier",
+  "repeat_paper_policy": {
+    "allow_repeated_papers": true,
+    "repeat_reason": "ClinSeekAgent is reused here as an applied-domain evidence-seeking anchor after appearing in the frontier roundup.",
+    "repeated_paper_ids": [
+      "arxiv-2605.20176"
+    ],
+    "prior_episode_paths": {
+      "arxiv-2605.20176": [
+        "episodes/2026-05-20/01_frontier_ml_roundup"
+      ]
+    }
+  }
 }

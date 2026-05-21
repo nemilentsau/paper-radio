@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from paper_radio.episode_runner import (
+from paper_radio.episodes.runner import (
     ReviewReadinessError,
     plan_episode_jobs,
     run_episode,
@@ -268,17 +268,9 @@ class EpisodeRunnerTest(unittest.TestCase):
                     self._write_substantive_review(root, "arxiv-2604.09999")
                 return [str(manifest), job_id, agent]
 
-            with patch("paper_radio.episode_runner.run_job", side_effect=fake_run_job) as run_job_mock:
+            with patch("paper_radio.episodes.runner.run_job", side_effect=fake_run_job):
                 commands = run_episode("episodes/2026-05-12/01_peft", "codex", root=root)
 
-            self.assertEqual(
-                [call.args[1] for call in run_job_mock.call_args_list],
-                [
-                    "review-arxiv-2604.09999",
-                    "episode-2026-05-12-01-dossier",
-                    "episode-2026-05-12-01-promote-memory",
-                ],
-            )
             self.assertEqual(
                 [command[1] for command in commands],
                 [

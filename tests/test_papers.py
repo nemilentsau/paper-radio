@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from paper_radio.papers import PaperRecord, normalize_arxiv_paper_id, write_paper_record
+from paper_radio.records.papers import PaperRecord, normalize_arxiv_paper_id, write_paper_record
 
 
 class PaperRecordTest(unittest.TestCase):

@@ -5,6 +5,8 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+from paper_radio.core.paths import resolve_project_path
+
 ALLOWED_CARD_TYPES = frozenset(("topic", "benchmark", "red-flag", "lab", "domain", "method"))
 MEMORY_UPDATE_FIELDS = {"episode_id", "updates", "proposed_new_tags", "no_update_reason", "citations"}
 MEMORY_UPDATE_ITEM_FIELDS = {
@@ -47,20 +49,6 @@ def ensure_memory_scaffold(root: Path) -> None:
 def slugify_tag(value: str) -> str:
     slug = re.sub(r"[^a-z0-9]+", "-", value.casefold()).strip("-")
     return slug or "untagged"
-
-
-def _resolve_project_path(root: Path, path: object) -> Path:
-    candidate = Path(str(path))
-    if candidate.is_absolute():
-        return candidate
-    return root / candidate
-
-
-def _relative(path: Path, root: Path) -> str:
-    try:
-        return path.relative_to(root).as_posix()
-    except ValueError:
-        return path.as_posix()
 
 
 def _string_list(value: object) -> list[str]:
@@ -249,7 +237,7 @@ def validate_memory_update_record(job: Mapping[str, object], output: Mapping[str
         expected_prefix = f"data/memory/cards/{card_type}/"
         if not card_path.startswith(expected_prefix) or not card_path.endswith(".md"):
             errors.append(f"{label} card_path must live under {expected_prefix} and end in .md")
-        resolved_card_path = _resolve_project_path(root, card_path)
+        resolved_card_path = resolve_project_path(root, card_path)
         resolved_root = root.resolve()
         resolved_card = resolved_card_path.resolve()
         if resolved_card != resolved_root and resolved_root not in resolved_card.parents:
@@ -295,7 +283,7 @@ def apply_memory_update_record(job: Mapping[str, object], output: Mapping[str, A
 
     written: list[Path] = []
     for update in output.get("updates", []):
-        card_path = _resolve_project_path(root, update["card_path"])
+        card_path = resolve_project_path(root, update["card_path"])
         existing_text = card_path.read_text(encoding="utf-8") if card_path.exists() else None
         card_text = _render_card(update, existing_text=existing_text)
         card_path.parent.mkdir(parents=True, exist_ok=True)
@@ -305,7 +293,7 @@ def apply_memory_update_record(job: Mapping[str, object], output: Mapping[str, A
 
 
 def apply_memory_update_file(root: Path, job: Mapping[str, object]) -> list[Path]:
-    output_path = _resolve_project_path(root, job["output_path"])
+    output_path = resolve_project_path(root, job["output_path"])
     output = _read_json(output_path)
     if not isinstance(output, Mapping):
         raise MemoryValidationError("Memory update output is not production-ready:\n- output must be an object")

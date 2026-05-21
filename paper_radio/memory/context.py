@@ -5,18 +5,12 @@ from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
+from paper_radio.core.paths import resolve_project_path
 from paper_radio.memory.cards import memory_cards_dir, parse_card_frontmatter, slugify_tag
 
 MAX_MEMORY_CONTEXT_CHARS = 8000
 RECENT_DOSSIER_LIMIT = 2
 RECENT_DOSSIER_DAYS = 14
-
-
-def _resolve_project_path(root: Path, path: object) -> Path:
-    candidate = Path(str(path))
-    if candidate.is_absolute():
-        return candidate
-    return root / candidate
 
 
 def _safe_read(path: Path) -> str:
@@ -52,7 +46,7 @@ def _query_terms(root: Path, job: Mapping[str, object]) -> set[str]:
     chunks.append(str(job.get("title", "")))
     chunks.append(str(job.get("episode_type", "")))
     for review_path in _object_list(job.get("review_paths", [])):
-        chunks.append(_json_text(_resolve_project_path(root, review_path)))
+        chunks.append(_json_text(resolve_project_path(root, review_path)))
     return _normalize_terms(" ".join(chunks))
 
 
@@ -114,7 +108,7 @@ def _current_episode_date(job: Mapping[str, object]) -> date | None:
 
 
 def _recent_dossiers(root: Path, job: Mapping[str, object]) -> list[str]:
-    current_bundle = _resolve_project_path(root, job.get("bundle_output_path", ""))
+    current_bundle = resolve_project_path(root, job.get("bundle_output_path", ""))
     current_date = _current_episode_date(job)
     if current_date is None:
         current_date = date.today()

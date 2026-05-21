@@ -1,0 +1,272 @@
+import shutil
+from dataclasses import dataclass
+from pathlib import Path
+
+from paper_radio.agents.runner import run_job
+from paper_radio.core.config import JOB_MANIFESTS_DIRNAME, PROJECT_ROOT
+from paper_radio.core.io import load_jsonl, read_json
+from paper_radio.core.paths import resolve_project_path
+from paper_radio.discovery.applied_domains import fetch_applied_domain_candidates
+from paper_radio.discovery.arxiv import fetch_recent_candidates
+from paper_radio.discovery.source_fetch import SourceFetchError, fetch_paper_source, validate_full_text_source
+from paper_radio.episodes.manifest import create_episode_manifest
+from paper_radio.episodes.planning import write_episode_job_manifests
+from paper_radio.episodes.runner import run_episode
+from paper_radio.records.papers import load_paper_record
+from paper_radio.triage.planning import write_triage_job_manifest
+from paper_radio.triage.promotion import promote_triage_results
+
+DEFAULT_DAILY_CATEGORIES = ("cs.LG", "cs.CL", "cs.AI")
+DEFAULT_DAILY_MAX_RESULTS = 10
+DEFAULT_EPISODE_SLUG = "01_frontier_ml_roundup"
+DEFAULT_EPISODE_TYPE = "frontier_ml_roundup"
+DEFAULT_CANDIDATE_SOURCE = "arxiv"
+DEFAULT_APPLIED_DOMAIN_PRESET = "bio_medicine"
+DEFAULT_APPLIED_KEEP_RESULTS = 10
+DEFAULT_APPLIED_MIN_SCORE = 2
+
+
+@dataclass(frozen=True)
+class DailyRunReport:
+    run_date: str
+    candidate_source: str
+    candidate_path: Path
+    triage_job_ids: list[str]
+    triage_job_ids_run: list[str]
+    promoted_paper_ids: list[str]
+    skipped_paper_ids: list[str]
+    unrecognized_paper_ids: list[str]
+    fetched_source_paper_ids: list[str]
+    episode_path: Path
+    review_job_ids: list[str]
+    source_dossier_job_id: str
+    promote_memory_job_id: str | None
+    episode_commands_run: int
+    script_path: Path
+    notebooklm_bundle_path: Path
+
+    def to_dict(self) -> dict[str, object]:
+        return {
+            "run_date": self.run_date,
+            "candidate_source": self.candidate_source,
+            "candidate_path": self.candidate_path.as_posix(),
+            "triage_job_ids": self.triage_job_ids,
+            "triage_job_ids_run": self.triage_job_ids_run,
+            "promoted_paper_ids": self.promoted_paper_ids,
+            "skipped_paper_ids": self.skipped_paper_ids,
+            "unrecognized_paper_ids": self.unrecognized_paper_ids,
+            "fetched_source_paper_ids": self.fetched_source_paper_ids,
+            "episode_path": self.episode_path.as_posix(),
+            "review_job_ids": self.review_job_ids,
+            "source_dossier_job_id": self.source_dossier_job_id,
+            "promote_memory_job_id": self.promote_memory_job_id,
+            "episode_commands_run": self.episode_commands_run,
+            "script_path": self.script_path.as_posix(),
+            "notebooklm_bundle_path": self.notebooklm_bundle_path.as_posix(),
+        }
+
+
+def default_daily_title(run_date: str) -> str:
+    return f"Frontier ML roundup for {run_date}"
+
+
+def _remove_path(path: Path) -> None:
+    if path.is_dir():
+        shutil.rmtree(path)
+    elif path.exists():
+        path.unlink()
+
+
+def _candidate_json_path(root: Path, run_date: str) -> Path:
+    return root / "data" / "candidates" / run_date / "arxiv.json"
+
+
+def _applied_candidate_json_path(root: Path, run_date: str, preset_name: str) -> Path:
+    return root / "data" / "candidates" / run_date / f"arxiv_applied_{preset_name}.json"
+
+
+def _candidate_paper_ids(candidate_path: Path) -> list[str]:
+    return [str(candidate["paper_id"]) for candidate in read_json(candidate_path)]
+
+
+def _remove_candidate_artifacts(root: Path, paper_ids: list[str]) -> None:
+    for paper_id in paper_ids:
+        for path in (
+            root / "data" / "triage" / f"{paper_id}.json",
+            root / "data" / "papers" / f"{paper_id}.json",
+            root / "data" / "papers" / f"{paper_id}.md",
+            root / "data" / "papers" / "pdfs" / f"{paper_id}.pdf",
+            root / "data" / "papers" / "fulltext" / f"{paper_id}.txt",
+            root / "data" / "reviews" / f"{paper_id}.json",
+        ):
+            _remove_path(path)
+
+
+def _triage_output_paths(root: Path) -> dict[str, Path]:
+    return {
+        str(job["job_id"]): resolve_project_path(root, job["output_path"])
+        for job in load_jsonl(root / JOB_MANIFESTS_DIRNAME / "triage.jsonl")
+    }
+
+
+def _ensure_arxiv_candidate_batch(
+    root: Path,
+    run_date: str,
+    categories: list[str],
+    max_results: int,
+    fresh: bool,
+) -> Path:
+    candidate_path = _candidate_json_path(root, run_date)
+    if candidate_path.exists() and not fresh:
+        return candidate_path
+    return fetch_recent_candidates(root, categories=categories, max_results=max_results, run_date=run_date).json_path
+
+
+def _ensure_applied_candidate_batch(
+    root: Path,
+    run_date: str,
+    preset_name: str,
+    max_results: int,
+    keep_results: int,
+    min_score: int,
+    fresh: bool,
+) -> Path:
+    candidate_path = _applied_candidate_json_path(root, run_date, preset_name)
+    if candidate_path.exists() and not fresh:
+        return candidate_path
+    return fetch_applied_domain_candidates(
+        root,
+        preset_name=preset_name,
+        max_results=max_results,
+        keep_results=keep_results,
+        min_score=min_score,
+        run_date=run_date,
+    ).json_path
+
+
+def _ensure_candidate_batch(
+    root: Path,
+    run_date: str,
+    categories: list[str],
+    max_results: int,
+    fresh: bool,
+    candidate_source: str,
+    applied_preset: str,
+    applied_keep_results: int,
+    applied_min_score: int,
+    candidate_path: Path | None,
+) -> Path:
+    if candidate_path is not None:
+        return resolve_project_path(root, candidate_path)
+    if candidate_source == "arxiv":
+        return _ensure_arxiv_candidate_batch(root, run_date, categories, max_results, fresh)
+    if candidate_source == "applied-domain":
+        return _ensure_applied_candidate_batch(
+            root,
+            run_date,
+            preset_name=applied_preset,
+            max_results=max_results,
+            keep_results=applied_keep_results,
+            min_score=applied_min_score,
+            fresh=fresh,
+        )
+    raise ValueError("candidate_source must be 'arxiv' or 'applied-domain'")
+
+
+def _ensure_sources(root: Path, paper_ids: list[str]) -> list[str]:
+    fetched_paper_ids: list[str] = []
+    for paper_id in paper_ids:
+        paper = load_paper_record(root, paper_id)
+        try:
+            validate_full_text_source(root, paper)
+        except (RuntimeError, SourceFetchError):
+            fetch_paper_source(root, paper_id)
+            fetched_paper_ids.append(paper_id)
+    return fetched_paper_ids
+
+
+def run_daily(
+    root: Path = PROJECT_ROOT,
+    run_date: str = "",
+    categories: list[str] | None = None,
+    max_results: int = DEFAULT_DAILY_MAX_RESULTS,
+    episode_slug: str = DEFAULT_EPISODE_SLUG,
+    title: str | None = None,
+    episode_type: str = DEFAULT_EPISODE_TYPE,
+    agent: str = "codex",
+    fresh: bool = False,
+    candidate_source: str = DEFAULT_CANDIDATE_SOURCE,
+    candidate_path: Path | None = None,
+    applied_preset: str = DEFAULT_APPLIED_DOMAIN_PRESET,
+    applied_keep_results: int = DEFAULT_APPLIED_KEEP_RESULTS,
+    applied_min_score: int = DEFAULT_APPLIED_MIN_SCORE,
+) -> DailyRunReport:
+    if not run_date:
+        raise ValueError("run_date is required")
+    selected_categories = list(categories or DEFAULT_DAILY_CATEGORIES)
+    episode_path = Path("episodes") / run_date / episode_slug
+
+    if fresh and candidate_path is None:
+        _remove_path(root / "data" / "candidates" / run_date)
+    if fresh:
+        _remove_path(root / episode_path)
+
+    resolved_candidate_path = _ensure_candidate_batch(
+        root=root,
+        run_date=run_date,
+        categories=selected_categories,
+        max_results=max_results,
+        fresh=fresh,
+        candidate_source=candidate_source,
+        applied_preset=applied_preset,
+        applied_keep_results=applied_keep_results,
+        applied_min_score=applied_min_score,
+        candidate_path=candidate_path,
+    )
+    paper_ids = _candidate_paper_ids(resolved_candidate_path)
+    if fresh:
+        _remove_candidate_artifacts(root, paper_ids)
+
+    triage_plan = write_triage_job_manifest(root, resolved_candidate_path)
+    triage_outputs = _triage_output_paths(root)
+    triage_job_ids_run: list[str] = []
+    for job_id in triage_plan.job_ids:
+        output_path = triage_outputs.get(job_id)
+        if output_path is not None and output_path.exists():
+            continue
+        run_job(root / JOB_MANIFESTS_DIRNAME / "triage.jsonl", job_id, agent, root=root)
+        triage_job_ids_run.append(job_id)
+
+    promotion = promote_triage_results(root, paper_ids=paper_ids, exclude_episode_path=episode_path)
+    if not promotion.promoted_paper_ids:
+        raise RuntimeError(f"No papers were promoted for daily run {run_date}")
+
+    fetched_source_paper_ids = _ensure_sources(root, promotion.promoted_paper_ids)
+    create_episode_manifest(
+        root=root,
+        episode_path=episode_path.as_posix(),
+        title=title or default_daily_title(run_date),
+        episode_type=episode_type,
+        paper_ids=promotion.promoted_paper_ids,
+    )
+    episode_plan = write_episode_job_manifests(root, episode_path.as_posix())
+    episode_commands = run_episode(episode_path.as_posix(), agent, root=root)
+
+    return DailyRunReport(
+        run_date=run_date,
+        candidate_source=candidate_source,
+        candidate_path=resolved_candidate_path,
+        triage_job_ids=triage_plan.job_ids,
+        triage_job_ids_run=triage_job_ids_run,
+        promoted_paper_ids=promotion.promoted_paper_ids,
+        skipped_paper_ids=promotion.skipped_paper_ids,
+        unrecognized_paper_ids=promotion.unrecognized_paper_ids,
+        fetched_source_paper_ids=fetched_source_paper_ids,
+        episode_path=episode_path,
+        review_job_ids=episode_plan.review_job_ids,
+        source_dossier_job_id=episode_plan.source_dossier_job_id,
+        promote_memory_job_id=episode_plan.promote_memory_job_id,
+        episode_commands_run=len(episode_commands),
+        script_path=episode_path / "script.json",
+        notebooklm_bundle_path=episode_path / "notebooklm_bundle" / "research_dossier.md",
+    )

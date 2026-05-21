@@ -1,7 +1,7 @@
 import unittest
 from urllib.parse import parse_qs, urlparse
 
-from paper_radio.arxiv import build_arxiv_query_url, parse_arxiv_atom
+from paper_radio.discovery.arxiv import build_arxiv_query_url, parse_arxiv_atom
 
 SAMPLE_ATOM = """<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom">

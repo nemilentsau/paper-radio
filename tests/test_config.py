@@ -1,12 +1,13 @@
 import unittest
 
-from paper_radio.config import (
+from paper_radio.core.config import (
+    AGENT_JOBS_DIR,
     AUDIO_FORMAT,
     AUDIO_LANGUAGE,
     AUDIO_LENGTH,
     DATA_DIR,
     EPISODES_DIR,
-    JOBS_DIR,
+    JOB_MANIFESTS_DIR,
     PROJECT_ROOT,
     SCHEMAS_DIR,
     STATUS_VALUES,
@@ -16,8 +17,9 @@ from paper_radio.config import (
 class ConfigTest(unittest.TestCase):
     def test_project_directories_are_repo_local(self):
         self.assertEqual(DATA_DIR, PROJECT_ROOT / "data")
-        self.assertEqual(JOBS_DIR, PROJECT_ROOT / "jobs")
-        self.assertEqual(SCHEMAS_DIR, PROJECT_ROOT / "schemas")
+        self.assertEqual(AGENT_JOBS_DIR, PROJECT_ROOT / "agent_jobs")
+        self.assertEqual(JOB_MANIFESTS_DIR, PROJECT_ROOT / "agent_jobs" / "manifests")
+        self.assertEqual(SCHEMAS_DIR, PROJECT_ROOT / "agent_jobs" / "schemas")
         self.assertEqual(EPISODES_DIR, PROJECT_ROOT / "episodes")
 
     def test_notebooklm_audio_defaults_match_reference_pipeline(self):

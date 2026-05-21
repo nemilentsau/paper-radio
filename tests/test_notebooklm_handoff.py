@@ -3,8 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from paper_radio.notebooklm_handoff import render_notebooklm_handoff
-from paper_radio.output_validation import OutputValidationError, validate_source_dossier_files
+from paper_radio.episodes.notebooklm_handoff import render_notebooklm_handoff
+from paper_radio.validation.outputs import OutputValidationError, validate_source_dossier_files
 
 SUBSTANTIVE_DOSSIER = """## Episode Metadata
 

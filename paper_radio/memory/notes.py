@@ -4,21 +4,16 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from paper_radio.core.paths import resolve_project_path
+
 MEMORY_NOTE_FILENAME = "memory_note.md"
-
-
-def _resolve_project_path(root: Path, path: object) -> Path:
-    candidate = Path(str(path))
-    if candidate.is_absolute():
-        return candidate
-    return root / candidate
 
 
 def memory_note_path_for_job(root: Path, job: Mapping[str, object]) -> Path:
     explicit_path = job.get("memory_note_path")
     if explicit_path:
-        return _resolve_project_path(root, explicit_path)
-    output_path = _resolve_project_path(root, job["output_path"])
+        return resolve_project_path(root, explicit_path)
+    output_path = resolve_project_path(root, job["output_path"])
     return output_path.parent / MEMORY_NOTE_FILENAME
 
 
@@ -39,7 +34,7 @@ def _extract_section(markdown: str, heading: str) -> str:
 
 
 def _load_review_summary(root: Path, path: str) -> str:
-    resolved = _resolve_project_path(root, path)
+    resolved = resolve_project_path(root, path)
     if not resolved.exists():
         return f"- `{path}`: missing review record"
     try:

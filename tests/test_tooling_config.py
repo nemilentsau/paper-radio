@@ -2,7 +2,7 @@ import os
 import tomllib
 import unittest
 
-from paper_radio.config import PROJECT_ROOT
+from paper_radio.core.config import PROJECT_ROOT
 
 
 class ToolingConfigTest(unittest.TestCase):
@@ -35,6 +35,8 @@ class ToolingConfigTest(unittest.TestCase):
         self.assertIn("uv run pyright", instructions)
         self.assertIn("NotebookLM is only the final audio handoff target", instructions)
         self.assertIn("paper-radio", instructions)
+        self.assertIn(".claude/skills/testing/SKILL.md", instructions)
+        self.assertIn("Tests should cover branches, boundaries, failure modes", instructions)
 
     def test_episode_runner_script_uses_uv_cli_command(self):
         script = PROJECT_ROOT / "scripts" / "run_episode"

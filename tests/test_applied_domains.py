@@ -4,13 +4,13 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from paper_radio.applied_domains import (
+from paper_radio.discovery.applied_domains import (
     APPLIED_DOMAIN_PRESETS,
     fetch_applied_domain_candidates,
     rank_applied_domain_candidates,
     score_applied_domain_candidate,
 )
-from paper_radio.papers import PaperRecord
+from paper_radio.records.papers import PaperRecord
 
 SAMPLE_APPLIED_ATOM = """<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
@@ -98,7 +98,7 @@ class AppliedDomainsTest(unittest.TestCase):
     def test_fetch_applied_domain_candidates_writes_filtered_metadata_batch(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            with patch("paper_radio.applied_domains.fetch_text", return_value=SAMPLE_APPLIED_ATOM):
+            with patch("paper_radio.discovery.applied_domains.fetch_text", return_value=SAMPLE_APPLIED_ATOM):
                 paths = fetch_applied_domain_candidates(
                     root,
                     preset_name="bio_medicine",

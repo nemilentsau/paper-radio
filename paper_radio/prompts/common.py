@@ -1,7 +1,7 @@
 import json
 from pathlib import Path
 
-from paper_radio.paths import resolve_project_path
+from paper_radio.core.paths import resolve_project_path
 
 
 def prompt_text(value: object) -> str:

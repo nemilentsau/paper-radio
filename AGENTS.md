@@ -16,6 +16,15 @@
 
 All Python code must be checked with Ruff and Pyright.
 
+## Testing Skill
+
+- Before writing or changing tests, read `.claude/skills/testing/SKILL.md` and apply its testing discipline.
+- Tests should cover branches, boundaries, failure modes, and idempotence for filesystem/startup-style behavior.
+- Prefer assertions on return values, written files, validation errors, and durable side effects over assertions that a mock was called.
+- For prompt builders, test stable data contracts such as embedded records, paths, schemas, and sanitized inputs. Avoid tests that only pin exact prose phrasing.
+- Delete redundant examples when they cover the same branch and boundary as an existing test.
+- If the testing skill's generic examples mention `backend` or `pytest`, use this repo's `uv run python -m unittest discover -s tests -v` command instead.
+
 Before claiming Python work is complete, run:
 
 ```bash

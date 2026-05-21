@@ -93,7 +93,7 @@ class CliTest(unittest.TestCase):
                 "--triage-dir",
                 "data/triage",
                 "--manifest",
-                "jobs/triage.jsonl",
+                "agent_jobs/manifests/triage.jsonl",
                 "--paper-id",
                 "arxiv-2605.20176",
             ]
@@ -101,7 +101,7 @@ class CliTest(unittest.TestCase):
 
         self.assertEqual(args.command, "promote-triage")
         self.assertEqual(args.triage_dir, "data/triage")
-        self.assertEqual(args.manifest, "jobs/triage.jsonl")
+        self.assertEqual(args.manifest, "agent_jobs/manifests/triage.jsonl")
         self.assertEqual(args.paper_id, ["arxiv-2605.20176"])
 
     def test_parser_accepts_create_episode_command(self):
@@ -118,11 +118,16 @@ class CliTest(unittest.TestCase):
                 "comparison",
                 "--paper-id",
                 "arxiv-2604.01694",
+                "--allow-repeat-paper",
+                "--repeat-reason",
+                "This paper anchors a second comparison episode.",
             ]
         )
 
         self.assertEqual(args.command, "create-episode")
         self.assertEqual(args.paper_id, ["arxiv-2604.01694"])
+        self.assertTrue(args.allow_repeat_paper)
+        self.assertEqual(args.repeat_reason, "This paper anchors a second comparison episode.")
 
     def test_parser_accepts_daily_run_command(self):
         parser = build_parser()
@@ -132,6 +137,10 @@ class CliTest(unittest.TestCase):
                 "daily-run",
                 "--run-date",
                 "2026-05-13",
+                "--source",
+                "applied-domain",
+                "--candidate-path",
+                "data/candidates/2026-05-13/arxiv_applied_bio_medicine.json",
                 "--category",
                 "cs.LG",
                 "--category",
@@ -147,11 +156,19 @@ class CliTest(unittest.TestCase):
                 "--agent",
                 "codex",
                 "--fresh",
+                "--applied-preset",
+                "bio_medicine",
+                "--keep-results",
+                "8",
+                "--min-score",
+                "3",
             ]
         )
 
         self.assertEqual(args.command, "daily-run")
         self.assertEqual(args.run_date, "2026-05-13")
+        self.assertEqual(args.source, "applied-domain")
+        self.assertEqual(args.candidate_path, "data/candidates/2026-05-13/arxiv_applied_bio_medicine.json")
         self.assertEqual(args.category, ["cs.LG", "cs.CL"])
         self.assertEqual(args.max_results, 10)
         self.assertEqual(args.episode_slug, "01_frontier_ml_roundup")
@@ -159,6 +176,27 @@ class CliTest(unittest.TestCase):
         self.assertEqual(args.episode_type, "frontier_ml_roundup")
         self.assertEqual(args.agent, "codex")
         self.assertTrue(args.fresh)
+        self.assertEqual(args.applied_preset, "bio_medicine")
+        self.assertEqual(args.keep_results, 8)
+        self.assertEqual(args.min_score, 3)
+
+    def test_parser_accepts_audit_and_audio_review_commands(self):
+        parser = build_parser()
+
+        validate_args = parser.parse_args(
+            ["validate-episode", "--episode-path", "episodes/2026-05-13/01_frontier_ml_roundup"]
+        )
+        audit_args = parser.parse_args(["audit-episodes", "--require-audio-review"])
+        audio_args = parser.parse_args(
+            ["init-audio-review", "--episode-path", "episodes/2026-05-13/01_frontier_ml_roundup", "--overwrite"]
+        )
+
+        self.assertEqual(validate_args.command, "validate-episode")
+        self.assertFalse(validate_args.require_audio_review)
+        self.assertEqual(audit_args.command, "audit-episodes")
+        self.assertTrue(audit_args.require_audio_review)
+        self.assertEqual(audio_args.command, "init-audio-review")
+        self.assertTrue(audio_args.overwrite)
 
 
 if __name__ == "__main__":

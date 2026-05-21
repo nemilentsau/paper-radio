@@ -3,8 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from paper_radio.org_signals import TrustedOrg, annotate_trusted_orgs, load_trusted_orgs, match_trusted_orgs
-from paper_radio.papers import PaperRecord
+from paper_radio.discovery.org_signals import TrustedOrg, annotate_trusted_orgs, load_trusted_orgs, match_trusted_orgs
+from paper_radio.records.papers import PaperRecord
 
 
 class OrgSignalsTest(unittest.TestCase):
