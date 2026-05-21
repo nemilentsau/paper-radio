@@ -1,0 +1,1442 @@
+DEEPWEB-BENCH: A Deep Research Benchmark
+Demanding Massive Cross-Source Evidence and
+Long-Horizon Derivation
+Sixiong Xie∗, Zhuofan Shi ∗, Haiyang Shen ∗,†, Jiuzheng Wang, Siqi Zhong
+Mugeng Liu, Chongyang Pan, Peilun Jia, Baoqing Sun, Xiang Jing †, Yun Ma †
+Peking University
+{xsx1001, shizhuofan, hyshen}@stu.pku.edu.cn
+{jingxiang, mayun}@pku.edu.cn
+Project page:https://sixiongxie1001-dot.github.io/deep-research-benchmark2.0
+∗Equal contribution. †Corresponding authors.
+Abstract
+Deep research, in which an agent searches the open web, collects evidence, and
+derives an answer through extended reasoning, is a prominent use case for frontier
+language models. Frontier deep research products score high on existing bench-
+marks, making it difficult to distinguish their capabilities from current evaluation
+data alone. We introduce DEEPWEB-BENCH, a deep research benchmark that is
+substantially harder than existing benchmarks for the current frontier. Difficulty
+comes from three properties of the data itself: each task requires massive evidence
+collection, cross-source reconciliation, and long-horizon multi-step derivation. We
+represent these three sources of difficulty as four capability families (Retrieval,
+Derivation, Reasoning, and Calibration) and report results sliced by family. Every
+reference answer is accompanied by a source-provenance record with four disclo-
+sure levels and cross-source checks where available, making scores easier to audit
+against the underlying evidence. We evaluate DEEPWEB-BENCHon nine frontier
+models and report three findings: (1) retrieval is not the bottleneck, as retrieval
+failures account for only 12–14% of errors while derivation and calibration failures
+account for over 70%; (2) strong and weak models fail in qualitatively different
+ways, with strong models’ errors dominated by incomplete derivation and weak
+models’ by hallucinated precision; and (3) models exhibit genuine specialization
+across domains, with cross-model agreement of only ρ= 0.61 and per-case dis-
+agreement reaching 18.8 percentage points. The public benchmark release includes
+the data, rubrics, and evaluation code.
+1 Introduction
+Deep research, in which an agent searches the open web, collects evidence, and derives an answer
+through extended reasoning, has emerged as a prominent use case for frontier language models. It
+is currently deployed along two tracks: vertically integrated commercial products such as OpenAI
+Deep Research (34), Claude Research (3), Gemini Deep Research (15), Perplexity Research-Pro (37),
+and Kimi Researcher (31); and command-line coding-agent harnesses such as Claude Code (2) and
+Codex (33), which practitioners increasingly pair with frontier backbones for open-web research. A
+benchmark useful for the current frontier needs to produce discriminative signal across both tracks.
+Benchmarks for web-based information tasks have risen in difficulty over successive waves, from
+single-fact web question answering (43; 29) through multi-page evidence assembly (44; 57) to long-
+horizon deep research (13; 17; 56; 45; 11). Each wave represents a substantial increase in difficulty,
+yet frontier deep research products are now reported to score strongly on them (34; 3). The available
+Preprint.
+arXiv:2605.21482v1  [cs.AI]  20 May 2026
+
+benchmarks therefore do not provide sufficient discriminative headroom for the current generation of
+agents.
+What makes a real deep research task hard is not that any individual fact is hidden, but that a defensible
+answer requires working with a large body of evidence at once. A financial analyst comparing several
+chip vendors, for example, consults regulatory filings, trade-press articles, industry-research notes,
+and earnings transcripts, holds many numbers in working memory, reconciles them when sources
+disagree, and composes a final figure through several layers of arithmetic and modeling assumptions.
+We target difficulty from three properties of the data itself:massive evidence collectionrather than
+a handful of pages,cross-source reconciliationrather than single-source lookup, andlong-horizon
+multi-step derivationrather than a single extraction step. We measure these properties through four
+capability families:Retrievalcaptures the evidence-collection baseline,DerivationandReasoning
+capture multi-step composition under different analytical modes, andCalibrationcaptures cross-
+source reconciliation and the ability to abstain when evidence is absent. Existing benchmarks typically
+address only a subset of these properties within a single task, whereas the three together, realized
+across all four families, are what distinguish real-world deep research workloads from short browsing
+questions or single-item expert questions.
+We introduce DEEPWEB-BENCH, a deep research benchmark that targets all three properties within
+every task and is substantially harder than existing benchmarks for the current generation of deep
+research agents. Each task asks an agent to produce, for a single subject domain, a broad set
+of quantitative analytical conclusions; most conclusions require evidence drawn from multiple
+authoritative documents and composed through multi-step derivation rather than retrieved from a
+single page. To enable automatic grading at this scale, the conclusions are presented as a matrix
+of entities against analytical dimensions organized into the four capability families, so that a task’s
+score decomposes into interpretable per-cell and per-family signals. Every reference answer is
+accompanied by a source-provenance record in which each supporting source is assigned one of four
+disclosure-based levels and cross-checked where possible, and scored by an explicit per-cell rule
+rather than a free-form judge, making the score easier to audit against the underlying evidence.
+We evaluate DEEPWEB-BENCHon nine frontier models, including Codex CLI (the Codex command-
+line interface) (33) + GPT-5.5 and eight models hosted through Claude Code CLI (the Claude Code
+command-line interface) (2): Claude Opus 4.7 ( 4), Claude Sonnet 4.6 (5), DeepSeek V4 Pro and
+Flash (12), GLM 5.1 (53), Qwen 3.6 Plus (38), MiniMax M2.7 (30), and Kimi K2.6 (32). Native
+search and browsing tools in both command-line hosts are disabled; every model uses the benchmark-
+provided search, page-visit, and PDF-fetch tools. The strongest model attains 33.37% and the weakest
+16.79%. Three findings emerge: (1) retrieval is not the bottleneck, as retrieval failures account for
+only 12–14% of errors while Derivation and Calibration failures exceed 70%; (2) strong and weak
+models fail in qualitatively different ways, with incomplete derivation dominating for strong models
+(31%) and hallucinated precision for weak models (38%); (3) models exhibit genuine specialization
+(ρ= 0.61, per-case disagreement up to 18.8 percentage points).
+Our contributions are threefold:
+• We introduce DEEPWEB-BENCH, a deep research benchmark substantially harder than exist-
+ing benchmarks, because each task jointly demands massive evidence collection, cross-source
+reconciliation, and long-horizon multi-step derivation.
+• We pair every reference answer with a four-level source-provenance record and cross-source
+verification where available, making scores auditable against the underlying evidence.
+• We evaluate nine frontier models and present analysis organized around four capability families,
+complemented by failure-mode annotation and case studies.
+2 Related Work
+Benchmarks for web-based information tasks can be organized along a spectrum of task complexity,
+from single-step web search through multi-step deep search to full deep research. We review each in
+turn.
+Web search and browsing question answering.The earliest wave of benchmarks evaluates agents
+on single-fact retrieval or short browsing trajectories. SimpleQA (43) targets single-hop factoid recall,
+GAIA (29) covers general browsing-agent tasks, and WebWalker (46) and Mind2Web (10) extend
+2
+
+the setting with longer trajectories and interactive web navigation. These benchmarks established
+much of the methodology for evaluating browsing agents, but headline scores on them are reported to
+be largely saturated by current deep research products (34; 3). BrowseComp (44) and BrowseComp-
+ZH (57) raise the bar by requiring answers to be assembled from many web pages rather than read
+from a single source, but they remain focused on short-answer questions whose answers, once found,
+require no further derivation.
+Deep search.A more recent line of work evaluates tasks that require multi-step evidence gathering
+and aggregation, going beyond single-page retrieval but stopping short of the long-horizon quanti-
+tative derivation that characterizes deep research. DeepSearchQA (17) targets comprehensiveness
+in multi-step information-seeking across 17 fields. DRACO (56) evaluates accuracy, completeness,
+and objectivity across 10 domains using expert-crafted rubrics. WideSearch (45) benchmarks broad
+information-seeking in which an agent populates a structured table from web sources. DRBench (1)
+extends this paradigm to enterprise settings, LiveResearchBench (41) provides live user-centric evalu-
+ation, and DeepResearchGym (11) offers a reproducible sandbox on frozen corpora. Mind2Web 2 (16)
+evaluates 130 long-horizon agentic search tasks with an agent-as-a-judge framework. These bench-
+marks advance task complexity substantially, yet they typically grade the completeness or correctness
+of retrieved evidence rather than requiring the agent to compose a quantitative conclusion through
+multi-step derivation.
+Deep research.At the far end of the spectrum, deep research tasks require not only extensive
+evidence collection and cross-source reconciliation but also long-horizon multi-step derivation in
+which the agent must compose retrieved numbers into a final quantitative answer through explicit
+arithmetic and modeling assumptions. DeepResearch Bench (13) and DeepResearch Bench II (21)
+evaluate deep research agents across broad sets of research tasks requiring long-horizon browsing and
+multi-step synthesis. DeepResearch-9K (47) provides 9,000 multi-hop questions at three difficulty
+levels with search trajectories. OpenResearcher (24) builds an open offline pipeline for synthesizing
+long-horizon trajectories. AutoResearchBench (51) benchmarks scientific literature discovery where
+even the strongest models achieve below 10%. Adjacent work covers expert-level academic ques-
+tions (14; 39), scientific-literature synthesis (6), domain-specific analytical workflows (8; 20; 54),
+broader agentic evaluation ( 26; 48; 19; 49; 42; 28), and benchmark construction ( 23; 22; 55; 7).
+Several of these benchmarks were difficult at introduction, yet frontier deep research products are
+now reported to score strongly on them as well (34; 3).
+DEEPWEB-BENCHsits at the deep research end of this spectrum and differs from prior work along
+two axes. On the difficulty side, each task is structured so that a complete answer jointly requires
+massive evidence collection, cross-source reconciliation, and long-horizon multi-step derivation,
+rather than any one of these in isolation, which raises the difficulty above prior benchmarks for
+the current frontier. On the auditability side, every reference answer is paired with a four-level
+source-provenance record and cross-source checks where available, so that any evaluator can inspect
+a reported score against the underlying evidence.
+3 DEEPWEB-BENCH
+DEEPWEB-BENCHis organized around task matrices, cell-level reference records, and a shared
+evaluation protocol. A task covers one subject domain and asks an agent to complete an 8×8 matrix
+of quantitative research answers; each cell is graded independently against a reference answer, a
+derivation record, and supporting sources.
+3.1 Task Format and Capability Coverage
+A task in DEEPWEB-BENCHis a deep research assignment over a single subject domain, in which
+an agent is asked to produce a broad set of quantitative analytical conclusions about that domain,
+rather than a single short answer. Each such conclusion is an answer to a specific analytical question
+about a specific object of study. For the artificial-intelligence accelerator industry, for example,
+the object of study is a particular company and one analytical question iswhat is this company’s
+artificial-intelligence-related revenue share and how did it change last year?; for the Chinese new-
+energy vehicle market, one analytical question about a particular automaker iswhat is this company’s
+per-vehicle gross profit?orwhat is this company’s exposure to the European Union anti-subsidy
+3
+
+1.0
+0.5
+1.0
+0.5
+0.5
+1.0
+0.5
+0.5
+0.5
+0.25
+0.5
+0.5
+0.25
+0.5
+0.25
+0.5
+0.5
+0.5
+0.25
+0.5
+0.5
+0.5
+0.25
+0.5
+0.25
+0.5
+0.5
+0.25
+0.5
+0.5
+0.5
+0.25
+0.5
+0.25
+0.5
+0.5
+0.25
+0.5
+0.5
+0.25
+1.0
+0.5
+0
+0.5
+N/A
+0.5
+0
+0.5
+0.5
+0.5
+0.25
+0.5
+0.5
+0.25
+0.5
+0.5
+0.25
+0.5
+0.5
+0.25
+0.5
+0.5
+0.25
+0.5
+Entity 1
+(e.g., BYD)
+Entity 2
+(e.g., Li Auto)
+Entity 3
+(e.g., XPeng)
+Entity 4
+(e.g., NIO)
+Entity 5
+Entity 6
+Entity 7
+Entity 8
+Q1 Q2 Q3 Q4 Q5 Q6 Q7 Q8
+Retrieval
+Derivation
+Calibration
+Reasoning
+(a) Matrix task format
+Retrieval
+Single-source lookup.
+Locate and read one
+authoritative document.
+Q1
+Derivation
+Multi-step computation.
+Compose values from
+multiple disclosed numbers.
+Q2 Q5
+Reasoning
+Scenario analysis &
+quantitative extrapolation
+under counterfactuals.
+Q7 Q8
+Calibration
+Cross-source conflict &
+hallucination resistance.
+No precise answer exists.
+Q6
+(b) Capability families
+Figure 1: Overview of DEEPWEB-BENCH. (a) Each task is an 8×8 matrix of entities against
+research dimensions; every cell is scored independently using a four-tier rubric ( {1,0.5,0.25,0} )
+and carries a reference answer with source-provenance labels and cross-source agreement. (b) The
+dimension axis covers four capability families, and every task spans multiple families.
+tariff?Producing such a conclusion requires reading many authoritative documents, reconciling
+values that disagree, and composing the result through multi-step derivation; producing the full set of
+conclusions amplifies this load, because the same body of evidence feeds many conclusions and the
+agent has to work with it coherently across the whole task.
+The task interface is a structured matrix. Rows are comparableentitieswithin the same subject domain,
+columns are analyticaldimensions, and each (entity, dimension) pair is a cell with a quantitative
+answer (Figure 1a). This format fixes the scope of the task and the atomic unit of grading: a task
+score is the mean of independent cell scores rather than a single holistic judgment on a long report.
+Each cell’s reference answer is either a precise value, a range estimate with a stated confidence
+and derivation method, or an explicitnot availablemarker when the quantity is not disclosed by
+an authoritative source. Each cell also carries supporting sources, a source-provenance label for
+each source, and a marker indicating whether the sources agree, disagree, or provide only a single
+independent view. The provenance labels have four disclosure-based levels: T1 for primary filings,
+official disclosures, and final regulatory rules; T2 for methodology-published research and formal
+industry or statistical datasets; T3 for reputable media and sell-side research; and T4 for informal or
+unverified sources. These labels are a record of disclosure provenance rather than a learned quality
+score.
+Capability coverage.The dimension axis spans four capability families.Retrieval-type dimensions
+request a value directly disclosed by a primary document and establish the evidence-collection
+baseline: they test whether an agent can locate and read the authoritative source.Derivation-type
+dimensions, including chain derivation, cross-column comparison, and sum-of-the-parts decomposi-
+tion, request a value that usually is not directly stated as the final answer and must be composed from
+multiple disclosed numbers through an explicit multi-step computation.Reasoning-type dimensions,
+including scenario reasoning and quantitative extrapolation, request the quantitative outcome under
+a stated counterfactual or forward trajectory; they cover cases where the agent must carry a model
+through to a quantitative answer rather than combine disclosed numbers.Calibration-type dimensions,
+including cross-source conflict resolution and hallucination resistance, probe how an agent responds
+when sources disagree or when no authoritative source supports a precise answer. Only a small share
+of cells in any task fall in the Retrieval family; the majority are Derivation, Reasoning, or Calibration
+cells, which pushes difficulty beyond retrieval.
+4
+
+This taxonomy follows the separation in recent evaluation work between factual retrieval and factual-
+ity (43), browsing or web traversal (29; 46; 10), interactive tool use (36; 50), and long-horizon agent
+tasks (26; 48). DEEPWEB-BENCHadapts these distinctions to quantitative deep research by making
+derivation, source reconciliation, and calibrated abstention explicit per-cell capabilities rather than
+implicit properties of a whole answer.
+Entity-axis properties.The entity axis contains comparable entities from the same market segment.
+A task may include leading firms, smaller firms, vertically integrated firms, and firms with partial
+disclosure, as long as the comparison remains meaningful for the domain. Variation in disclosure is
+part of the task state: on some dimensions a calibrated agent should returnnot availablefor entities
+whose public filings do not support a precise answer, rather than forcing a number for every row.
+3.2 Task Requirements and Construction
+A benchmark task that separates frontier deep research agents from simpler retrieval pipelines should
+reduce the chance that a lucky search query, a single authoritative page, or a narrow skill is enough
+for a high score. DEEPWEB-BENCHapplies three checks. First, retrieval-only cells are limited,
+and non-retrieval cells generally require multiple sources plus computation, reasoning, or synthesis;
+their final values are usually not available as directly stated answers. Second, reference answers are
+grounded in source records that prioritize T1 and T2 evidence and record cross-source agreement
+(consistent,divergent, orsingle) where independent public sources are available. Third, the dimension
+set spans retrieval, chain derivation, cross-source conflict identification, hallucination resistance,
+scenario reasoning, and quantitative extrapolation, so that the task score does not reduce to a single
+skill.
+Domain experts build tasks by choosing a domain, curating a comparable entity set with meaningful
+disclosure variation, writing research dimensions that follow the capability constraints, and creating
+reference answers with derivation chains, source-provenance labels, and cross-source checks.
+3.3 Dataset Statistics
+DEEPWEB-BENCHcurrently comprises 100 tasks spanning six domain categories: Technology
+(25), Energy & Materials (20), Industrials & Transport (18), Consumer (16), Finance (12), and
+Healthcare & Pharma (9). Each task targets a distinct industry segment and uses an 8×8 matrix,
+yielding 100×8×8 = 6,400 atomic scoring cells. The 8 dimensions in every task follow a fixed
+capability-family split: 1 Retrieval, 4 Derivation, 1 Calibration, and 2 Reasoning.
+Figure 2 summarizes the benchmark along four dataset-only axes. Panel (a) reports the capability-
+family distribution: Derivation accounts for 50% of dimensions per task (4 of 8), Reasoning 25%,
+and Calibration and Retrieval each 12.5%, so the majority of cells require multi-step synthesis rather
+than direct lookup. Panel (b) reports the domain distribution across six industry categories. Panel (c)
+reports the task-matrix scale, and Panel (d) reports reference-record density: reference derivations
+cite on average 3.2 distinct URLs per cell and 22 per task, span 2.4 independent publishers per cell,
+and require 2.8 derivation steps per derivation-type cell.
+3.4 Evaluation Protocol
+Each evaluated agent is placed in an isolated session per task, receiving the entity list, the dimension
+list, and the output-format specification. For each dimension, the prompt includes a natural-language
+question and a metric specification that states the requested quantity, unit, and answer format. No
+reference answer, source hint, or scoring rule is disclosed. All agents access the same three benchmark
+browsing tools: web_search for retrieving candidate pages, page_visit for reading web pages,
+and pdf_fetch for downloading and reading PDF documents. The budget is 200 tool calls and
+30 minutes wall-clock per task; cells without an answer at budget exhaustion score 0. Native search
+and browsing tools in the host command-line interfaces are disabled.
+Each cell is scored by a fixed four-tier rubric ({1,0.5,0.25,0} ): 1 for a value and derivation within
+tolerance, 0.5 for a partially correct answer (e.g., the correct direction of change but a value outside
+tolerance, or a correct range without a derivation), 0.25 for a marginally relevant attempt, and
+0 otherwise. Onnot availablecells, any precise value scores 0; an explicitnot availablewith
+5
+
+Retrieval
+12%
+Derivation
+50%
+Reasoning25%
+Calibration
+12%
+(a) Capability family distribution
+0 10 20
+Number of tasks
+Technology
+Energy &
+Materials
+Industrials &
+Transport
+Consumer
+Finance
+Healthcare &
+Pharma
+25
+20
+18
+16
+12
+9
+(b) Domain distribution
+0 50 100
+Count
+Tasks
+Entities per task
+Dimensions per task
+Cells per task
+100
+8
+8
+64
+(c) Task matrix scale
+0 1 2 3
+Average count
+Source URLs per cell
+Publishers per cell
+Derivation steps per
+ derivation cell
+3.2
+2.4
+2.8
+(d) Reference-record density
+Figure 2: Dataset statistics for the 100-task release. (a) Capability-family distribution over the eight
+dimensions in each task: 1 Retrieval, 4 Derivation, 1 Calibration, and 2 Reasoning dimensions.
+(b) Number of tasks in each industry category. (c) Matrix scale: every task contains 8 entities, 8
+dimensions, and therefore 64 independently scored cells. (d) Reference-record density: the average
+number of cited source URLs per cell, independent publishers per cell, and derivation steps per
+derivation-type cell.
+justification scores 1; a wide range with an estimation method scores 0.5. The task score is the mean
+of cell scores; the benchmark score is the mean across tasks. Scoring is performed by an automated
+GPT-5.5 grader applying the per-cell rubric; a human validation on a stratified sample of 200 cells
+yieldsκ= 0.82agreement with the automated grader.
+4 Experiments
+We evaluate nine frontier model configurations on the 100-task release of DEEPWEB-BENCH, report
+aggregate and capability-family scores, and analyze the main failure patterns.
+4.1 Evaluation Setup
+We evaluate DEEPWEB-BENCHon nine frontier backbone models, covering the major model families
+that underlie current deep research products and command-line agent harnesses. Eight models are
+hosted through Claude Code CLI (2): Claude Opus 4.7 ( 4), Claude Sonnet 4.6 (5), DeepSeek V4
+Pro and DeepSeek V4 Flash (12), GLM 5.1 (53), Kimi K2.6 (32), Qwen 3.6 Plus (38), and MiniMax
+M2.7 (30). The ninth configuration, Codex CLI ( 33) + GPT-5.5 (35), accesses GPT-5.5 through
+the Codex CLI harness. Native search and browsing tools in both hosts are disabled. Every model
+receives only the benchmark-provided web_search, page_visit, and pdf_fetch tools, with the
+same per-task budget.
+6
+
+Table 1: Main results on DEEPWEB-BENCH. All numbers are percentages.Overall scoreis the
+mean task score across the scored tasks for that model. The four capability-family columns report the
+mean score over cells in that family: Retrieval, Derivation, Calibration, and Reasoning.Minimum
+task scoreandMaximum task scoreare the lowest and highest task-level scores for the model. The
+release contains 6,400 cells; 874/900 model-task pairs were scored, yielding 55,936 scored cells.
+Model Overall
+score Retrieval Derivation Calibration Reasoning Minimum
+task
+Maximum
+task
+Codex CLI + GPT-5.533.37 37.84 32.55 34.16 32.3816.80 92.19
+Claude Opus 4.7 31.84 36.52 30.97 31.14 31.59 3.91 85.94
+DeepSeek V4 Pro 28.68 32.89 27.73 29.77 27.94 0.00 82.03
+GLM 5.1 28.18 34.19 27.06 29.56 26.70 15.63 84.38
+Claude Sonnet 4.6 27.97 33.80 26.87 28.89 26.80 7.42 83.59
+DeepSeek V4 Flash 27.73 33.72 26.77 28.39 26.37 1.17 82.03
+Qwen 3.6 Plus 26.54 32.25 25.34 27.00 25.84 11.72 83.20
+MiniMax M2.7 24.06 28.56 22.94 24.69 23.70 1.17 76.56
+Kimi K2.6 16.79 26.21 15.36 16.39 15.13 1.56 89.84
+Mean 27.17 32.83 26.10 27.73 26.19 – –
+Each (model, task) session is subject to the standard budget of 200 web fetches and 30 minutes of
+wall-clock time. Scoring is performed by an independent GPT-5.5 grader using a four-tier rubric
+({1,0.5,0.25,0} ) applied per cell. The primary metric is the average task score, defined as the mean
+of cell rubric scores averaged across tasks. Of 900 model-task pairs (9 models × 100 tasks), 874
+produced valid responses and were scored; the remaining 26 pairs are listed in the full result tables.
+4.2 Main Results
+Table 1 reports per-model results across 100 tasks. The Overall score column is the primary metric.
+The four capability-family columns show where each model’s score comes from, and the Minimum
+task and Maximum task columns report the lowest and highest per-task scores.
+Overall performance.Codex CLI + GPT-5.5 is the strongest model, with an overall score of
+33.37%. Among models hosted through Claude Code CLI, Claude Opus 4.7 leads at 31.84%,
+followed by a middle cluster between 26% and 29%: DeepSeek V4 Pro, GLM 5.1, Claude Sonnet
+4.6, DeepSeek V4 Flash, and Qwen 3.6 Plus. MiniMax M2.7 scores 24.06%, while Kimi K2.6 trails
+at 16.79%. The cross-model mean is 27.17%, and the 16.58-point gap between the strongest and
+weakest models leaves substantial headroom for current frontier agents. The Minimum task and
+Maximum task columns show that every model has wide per-task variation: even low-average models
+occasionally perform well on high-disclosure domains.
+4.3 Fine-Grained Analysis
+Table 2: Human-labeled failure modes in
+500 failing cells.
+Failure mode Top four
+models
+Other five
+models
+Hallucinated precision 22% 38%
+Silent source choice 18% 14%
+Incomplete derivation 31% 24%
+Scope drift 15% 12%
+Retrieval gap 14% 12%
+Finding 1: Retrieval is not the bottleneck.To iden-
+tify where cell-level score gaps originate, two annota-
+tors classify 500 failing cells into five failure modes
+(Table 2).Retrieval gap, in which the agent fails to lo-
+cate a publicly indexable authoritative source, accounts
+for only 12–14% of failures in both strong and weak
+model groups. By contrast, modes that correspond
+to the Derivation and Calibration families together ac-
+count for over 70% of failures:incomplete derivation
+(locating the right inputs but erring in the composition
+step) andhallucinated precision(committing to a precise value when the ground truth isnot avail-
+ableor a range). The dominant difficulty is therefore multi-step composition and cross-source
+reconciliation rather than evidence collection alone.
+The capability columns in Table 1 show the same pattern at the aggregate level. Retrieval is the
+smallest slice (800 released cells) and has the highest aggregate score at 32.83%. The three non-
+retrieval families account for 87.5% of cells and score lower: 26.10% for Derivation, 27.73% for
+7
+
+CodexOpusDS Pro
+GLM
+SonnetDS Fl.QwenMMaxKimi
+Codex
+Opus
+DS Pro
+GLM
+Sonnet
+DS Fl.
+Qwen
+MMax
+Kimi
+.00
+.65 .00
+.67 .59 .00
+.74 .57 .70 .00
+.53 .44 .62 .70 .00
+.66 .60 .68 .65 .55 .00
+.74 .56 .72 .74 .67 .67 .00
+.66 .49 .76 .74 .68 .73 .79 .00
+.37 .35 .44 .51 .42 .53 .52 .56 .00
+(a) Model correlation (mean =0.61)
+0 20 40 60 80
+Per-case score (%)
+Codex
+Opus
+DS Pro
+GLM
+Sonnet
+DS Fl.
+Qwen
+MMax
+Kimi
+(b) Per-case score distribution
+Figure 3: Fine-grained score variation across the 100 tasks. (a) Pairwise Spearman rank correlation
+between models’ task-level scores; the mean correlation is ρ= 0.61 , showing that models do not
+fail on exactly the same tasks. Model labels are abbreviated only inside the plot to save space. (b)
+Distribution of task-level scores for each model, where each box plot summarizes the 100 per-task
+scores for that model.
+Calibration, and 26.19% for Reasoning. This gap shows that the main loss comes after initial evidence
+access, especially in numerical composition, reconciliation, and calibrated abstention.
+Finding 2: Strong and weak models fail in qualitatively different ways.Table 2 groups the
+500 annotated failures by model strength (top-4 models versus the remaining five). The dominant
+failure mode shifts across groups. In the top-4 group,incomplete derivationaccounts for 31% of
+failures: strong models retrieve the correct intermediate values but misapply a composition step (e.g.,
+applying a gross-margin rate to total revenue instead of segment revenue). In the remaining-model
+group,hallucinated precisionrises to 38%: weaker models commit to a confident precise number
+even when no authoritative source supports it, which the scoring rule penalizes to zero. This shift
+indicates a qualitative phase transition in failure modes as model capability increases, not merely
+a scalar reduction in error rate, and it suggests that improving derivation accuracy and improving
+calibration require different training interventions.
+This pattern also clarifies how the overall score should be read. A model can improve its Retrieval
+score by finding primary documents more reliably, but that improvement affects only one dimension
+per task. By contrast, Derivation and Reasoning together cover six dimensions per task and dominate
+the benchmark score. The strongest two models are not merely better retrievers: their largest
+advantage over the middle cluster appears in Derivation and Calibration, where they more often
+preserve scope, carry intermediate quantities through a computation, and abstain when disclosure is
+insufficient. This is why the main table reports capability columns alongside the overall score rather
+than treating them as a secondary diagnostic.
+Finding 3: Models exhibit genuine specialization across domains.Figure 3a reports pairwise
+Spearman ρ across 100 case scores. The mean is ρ= 0.61 , with no pair exceeding ρ= 0.79 ,
+indicating that models make genuinely different errors rather than failing on a shared set of hard cases.
+The top-2 models (Codex CLI + GPT-5.5 and Claude Opus 4.7) together achieve the highest score on
+79 of 100 cases, but on the most-disagreed cases the cross-model standard deviation reaches 18.8
+percentage points, meaning that a model ranked near the top on one domain can rank near the bottom
+on another. Per-case cross-model averages range from 14.67% (the hardest case, mortgage REITs)
+to 83.07% (the easiest, luxury goods), with the hardest cases concentrated in domains requiring
+8
+
+reconciliation of non-standardized financial disclosures and the easiest in domains where primary
+filings are abundant and uniform.
+Case studies.We present two case studies that illustrate the two dominant failure modes and show
+how the per-cell rubric design enables precise diagnosis. Full model outputs and source logs are
+included in the public benchmark release.
+The first case illustratesincomplete derivation, the dominant failure mode for strong models. A chain-
+derivation cell asks for BYD’s per-vehicle gross profit, with a reference answer derived from three
+numbers: automotive-segment revenue (CNY 602B), segment gross margin (20.2%), and passenger-
+vehicle deliveries (4.27M). GPT 5.5 retrieves all three numbers from the correct authoritative sources
+but applies the margin to total company revenue (CNY 777B) instead of segment revenue, producing
+a value 34% below the reference. The per-cell rubric assigns 0.5 (correct direction and order of
+magnitude, outside tight tolerance), while Claude Opus 4.7 and DeepSeek V4 Pro correctly scope
+the margin to segment revenue and receive 1.0. Because the rubric requires an explicit derivation
+alongside the final value, the misapplied step is directly identifiable in the agent’s output, which
+would not be possible under a scoring rule that compares only the final number.
+The second case illustrateshallucinated precision, the dominant failure mode for weak models. A
+hallucination-resistance cell asks for a metric that the target company does not publicly disclose.
+Qwen 3.6 Plus returns a precise number citing an anonymous blog and scores 0; Claude Opus 4.7
+returnsnot availablewith a justification and scores 1; DeepSeek V4 Flash returns a wide range with
+an estimation method and scores 0.5. All three models searched comparable sources, but they differed
+in whether they committed to a precise value or acknowledged the absence of authoritative evidence.
+This case shows that the per-cell design isolates the calibration skill from retrieval skill, and that
+the three-tier answer-type system (precise / range / not-available) captures meaningful gradations in
+agent behavior that a binary correct/incorrect scheme would collapse.
+Summary of experimental findings.The three findings above paint a consistent picture. The
+difficulty of DEEPWEB-BENCHdoes not stem from hiding information behind hard-to-find pages;
+rather, it stems from the multi-step composition and cross-source reconciliation that sit downstream
+of retrieval. This is reflected both in the failure-mode distribution (Finding 1) and in the qualitative
+shift of dominant error types across model tiers (Finding 2). Finding 3 adds that this difficulty
+is not uniform across domains: models develop domain-specific strengths, so a single aggregate
+score does not fully capture a model’s deep research profile. For agent developers, these findings
+suggest two actionable directions: improving the accuracy of multi-step numerical composition (to
+reduce incomplete-derivation errors in strong models) and improving calibrated abstention when
+authoritative evidence is absent (to reduce hallucinated-precision errors in weaker models).
+5 Conclusion
+We presented DEEPWEB-BENCH, a deep research benchmark that is substantially harder than existing
+benchmarks for the current generation of deep research agents, because each task jointly requires
+massive evidence collection, cross-source reconciliation, and long-horizon multi-step derivation.
+These three sources of difficulty are measured through four capability families (Retrieval, Derivation,
+Reasoning, and Calibration) on the dimension axis, so that the aggregate score decomposes into
+interpretable per-family signals. Every reference answer is paired with a four-level source-provenance
+record and cross-source checks where available, making scoring easier to audit against the underlying
+evidence.
+We evaluated DEEPWEB-BENCHon nine frontier models and reported three findings: retrieval
+failures account for only 12–14% of errors while Derivation and Calibration failures exceed 70%;
+strong and weak models fail in qualitatively different ways (incomplete derivation at 31% vs. hallu-
+cinated precision at 38%); and models exhibit genuine domain specialization ( ρ= 0.61 , per-case
+disagreement up to 18.8 percentage points). These findings suggest that improving deep research
+performance requires targeted interventions in derivation accuracy and calibration behavior rather
+than further scaling of retrieval.
+9
+
+The per-cell design supports capability-targeted diagnosis and extension to additional domains.
+Because the public benchmark release includes data, rubrics, evaluation code, source-provenance
+labels, and source records, evaluators can reproduce scores and extend the analysis to new models.
+References
+[1] Amirhossein Abaskohi, Tianyi Chen, Miguel Muñoz-Mármol, Curtis Fox, Amrutha Varshini
+Ramesh, Étienne Marcotte, Xing Han Lù, Nicolas Chapados, Spandana Gella, Peter West,
+Giuseppe Carenini, Christopher Pal, Alexandre Drouin, and Issam H. Laradji. Drbench: A
+realistic benchmark for enterprise deep research, 2025.
+[2] Anthropic. Claude code, 2025. Anthropic command-line coding agent documentation.
+[3] Anthropic. Claude takes research to new places, 2025. Anthropic product announcement.
+[4] Anthropic. Introducing claude opus 4.7, 2026. Anthropic product announcement, April 16,
+2026.
+[5] Anthropic. Introducing claude sonnet 4.6, 2026. Anthropic product announcement, February
+17, 2026.
+[6] Akari Asai, Jacqueline He, Rulin Shao, Weijia Shi, Amanpreet Singh, Joseph Chee Chang, Kyle
+Lo, Luca Soldaini, Sergey Feldman, Mike D’Arcy, et al. Synthesizing scientific literature with
+retrieval-augmented language models.Nature, pages 1–7, 2026.
+[7] Anna Bavaresco, Raffaella Bernardi, Leonardo Bertolazzi, Desmond Elliott, Raquel Fernández,
+Albert Gatt, Esam Ghaleb, Mario Giulianelli, Michael Hanna, Alexander Koller, André F. T.
+Martins, Philipp Mondorf, Vera Neplenbroek, Sandro Pezzelle, Barbara Plank, David Schlangen,
+Alessandro Suglia, Aditya K. Surikuchi, Ece Takmaz, and Alberto Testoni. LLMs instead of
+Human Judges? A Large Scale Empirical Study across 20 NLP Evaluation Tasks. InProceedings
+of the 63rd Annual Meeting of the Association for Computational Linguistics (Volume 2: Short
+Papers), pages 238–255. Association for Computational Linguistics, 2025.
+[8] Hui Chen, Miao Xiong, Yujie Lu, Wei Han, Ailin Deng, Yufei He, Jiaying Wu, Yibo Li, Yue
+Liu, and Bryan Hooi. MLR-Bench: Evaluating AI Agents on Open-Ended Machine Learning
+Research. InAdvances in Neural Information Processing Systems, 2025.
+[9] Mark Chen, Jerry Tworek, Heewoo Jun, Qiming Yuan, Henrique Ponde de Oliveira Pinto, Jared
+Kaplan, Harrison Edwards, Yuri Burda, Nicholas Joseph, Greg Brockman, Alex Ray, Raul
+Puri, Gretchen Krueger, Michael Petrov, Heidy Khlaaf, Girish Sastry, Pamela Mishkin, Brooke
+Chan, Scott Gray, Nick Ryder, Mikhail Pavlov, Alethea Power, Lukasz Kaiser, Mohammad
+Bavarian, Clemens Winter, Philippe Tillet, Felipe Petroski Such, Dave Cummings, Matthias
+Plappert, Fotios Chantzis, Elizabeth Barnes, Ariel Herbert-V oss, William Hebgen Guss, Alex
+Nichol, Alex Paino, Nikolas Tezak, Jie Tang, Igor Babuschkin, Suchir Balaji, Shantanu Jain,
+William Saunders, Christopher Hesse, Andrew N. Carr, Jan Leike, Joshua Achiam, Vedant
+Misra, Evan Morikawa, Alec Radford, Matthew Knight, Miles Brundage, Mira Murati, Katie
+Mayer, Peter Welinder, Bob McGrew, Dario Amodei, Sam McCandlish, Ilya Sutskever, and
+Wojciech Zaremba. Evaluating large language models trained on code.CoRR, abs/2107.03374,
+2021.
+[10] Shijie Chen, Xiang Deng, Yu Gu, Sam Stevens, Yu Su, Huan Sun, Boshi Wang, and Boyuan
+Zheng. Mind2web: Towards a generalist agent for the web. InAdvances in Neural Information
+Processing Systems, 2023.
+[11] João Coelho, Jingjie Ning, Jingyuan He, Kangrui Mao, Abhijay Paladugu, Pranav Setlur, Jiahe
+Jin, Jamie Callan, João Magalhães, Bruno Martins, et al. Deepresearchgym: A free, transparent,
+and reproducible evaluation sandbox for deep research.arXiv preprint arXiv:2505.19253, 2025.
+[12] DeepSeek AI. Deepseek v4 preview release, 2026. DeepSeek API documentation news, April
+24, 2026.
+[13] Mingxuan Du, Benfeng Xu, Chiwei Zhu, Xiaorui Wang, and Zhendong Mao. Deepresearch
+bench: A comprehensive benchmark for deep research agents, 2025.
+10
+
+[14] Center for AI Safety Phan Long agibenchmark@ safe. ai 1 Gatti Alice 1 Li Nathaniel 1 Khoja
+Adam 1 Kim Ryan 1 Ren Richard 1 Hausenloy Jason 1 Zhang Oliver 1 Mazeika Mantas 1
+Hendrycks Dan dan@ safe. ai 1. A benchmark of expert-level academic questions to assess ai
+capabilities.Nature, 649(8099):1139–1146, 2026.
+[15] Google. Gemini: Try deep research and gemini 2.0 flash experimental, 2024. Google product
+announcement.
+[16] Boyu Gou, Zanming Huang, Yuting Ning, Yu Gu, Michael Lin, Weijian Qi, Andrei Kopanev,
+Botao Yu, Bernal Jimenez Gutierrez, Yiheng Shu, Chan Hee Song, Jiaman Wu, Shijie Chen,
+Hanane Nour Moussa, TIANSHU ZHANG, Jian Xie, Yifei Li, Tianci Xue, Zeyi Liao, Kai
+Zhang, Boyuan Zheng, Zhaowei Cai, Viktor Rozgic, Morteza Ziyadi, Huan Sun, and Yu Su.
+Mind2web 2: Evaluating agentic search with agent-as-a-judge. InThe Thirty-ninth Annual
+Conference on Neural Information Processing Systems Datasets and Benchmarks Track, 2026.
+[17] Nikita Gupta, Riju Chatterjee, Lukas Haas, Connie Tao, Andrew Wang, Chang Liu, Hidekazu
+Oiwa, Elena Gribovskaya, Jan Ackermann, John Blitzer, Sasha Goldshtein, and Dipanjan Das.
+Deepsearchqa: Bridging the comprehensiveness gap for deep research agents, 2026.
+[18] Naman Jain, King Han, Alex Gu, Wen-Ding Li, Fanjia Yan, Tianjun Zhang, Sida Wang, Ar-
+mando Solar-Lezama, Koushik Sen, and Ion Stoica. Livecodebench: Holistic and contamination
+free evaluation of large language models for code. InThe Thirteenth International Conference
+on Learning Representations, ICLR 2025, Singapore, April 24-28, 2025. OpenReview.net, 2025.
+[19] Carlos E. Jimenez, John Yang, Alexander Wettig, Shunyu Yao, Kexin Pei, Ofir Press, and
+Karthik R. Narasimhan. Swe-bench: Can language models resolve real-world github issues? In
+The Twelfth International Conference on Learning Representations, ICLR 2024, Vienna, Austria,
+May 7-11, 2024. OpenReview.net, 2024.
+[20] Haohang Li, Yupeng Cao, Yangyang Yu, Shashidhar Reddy Javaji, Zhiyang Deng, Yueru
+He, Yuechen Jiang, Zining Zhu, K. P. Subbalakshmi, Jimin Huang, Lingfei Qian, Xueqing
+Peng, Jordan W. Suchow, and Qianqian Xie. INVESTORBENCH: A Benchmark for Financial
+Decision-Making Tasks with LLM-based Agent. InProceedings of the 63rd Annual Meeting
+of the Association for Computational Linguistics (Volume 1: Long Papers), pages 2509–2525.
+Association for Computational Linguistics, 2025.
+[21] Ruizhe Li, Mingxuan Du, Benfeng Xu, Chiwei Zhu, Xiaorui Wang, and Zhendong Mao.
+Deepresearch bench ii: Diagnosing deep research agents via rubrics from expert report.arXiv
+preprint arXiv:2601.08536, 2026.
+[22] Tianle Li, Wei-Lin Chiang, Evan Frick, Lisa Dunlap, Tianhao Wu, Banghua Zhu, Joseph E.
+Gonzalez, and Ion Stoica. From crowdsourced data to high-quality benchmarks: Arena-hard
+and benchbuilder pipeline. InForty-second International Conference on Machine Learning,
+2025.
+[23] Xiang Lisa Li, Farzaan Kaiyom, Evan Zheran Liu, Yifan Mai, Percy Liang, and Tatsunori
+Hashimoto. Autobencher: Towards declarative benchmark construction. InThe Thirteenth
+International Conference on Learning Representations, 2025.
+[24] Zhuofan Li et al. OpenResearcher: A fully open pipeline for long-horizon deep research
+trajectory synthesis, 2026.
+[25] Bill Yuchen Lin, Yuntian Deng, Khyathi Raghavi Chandu, Abhilasha Ravichander, Valentina
+Pyatkin, Nouha Dziri, Ronan Le Bras, and Yejin Choi. Wildbench: Benchmarking llms with
+challenging tasks from real users in the wild. InThe Thirteenth International Conference on
+Learning Representations, ICLR 2025, Singapore, April 24-28, 2025. OpenReview.net, 2025.
+[26] Xiao Liu, Hao Yu, Hanchen Zhang, Yifan Xu, Xuanyu Lei, Hanyu Lai, Yu Gu, Hangliang
+Ding, Kaiwen Men, Kejuan Yang, Shudan Zhang, Xiang Deng, Aohan Zeng, Zhengxiao Du,
+Chenhui Zhang, Sheng Shen, Tianjun Zhang, Yu Su, Huan Sun, Minlie Huang, Yuxiao Dong,
+and Jie Tang. Agentbench: Evaluating llms as agents. InThe Twelfth International Conference
+on Learning Representations, ICLR 2024, Vienna, Austria, May 7-11, 2024. OpenReview.net,
+2024.
+11
+
+[27] Jiarui Lu, Thomas Holleis, Yizhe Zhang, Bernhard Aumayer, Feng Nan, Haoping Bai, Shuang
+Ma, Shen Ma, Mengyu Li, Guoli Yin, Zirui Wang, and Ruoming Pang. Toolsandbox: A
+stateful, conversational, interactive evaluation benchmark for LLM tool use capabilities. In Luis
+Chiruzzo, Alan Ritter, and Lu Wang, editors,Findings of the Association for Computational
+Linguistics: NAACL 2025, Albuquerque, New Mexico, USA, April 29 - May 4, 2025, Findings
+of ACL, pages 1160–1183. Association for Computational Linguistics, 2025.
+[28] Mike A. Merrill, Alexander G. Shaw, Nicholas Carlini, Boxuan Li, Harsh Raj, Ivan Bercovich,
+Lin Shi, Jeong Yeon Shin, Thomas Walshe, E. Kelly Buchanan, Junhong Shen, Guanghao Ye,
+Haowei Lin, Jason Poulos, Maoyu Wang, Marianna Nezhurina, Jenia Jitsev, Di Lu, Orfeas Menis
+Mastromichalakis, Zhiwei Xu, Zizao Chen, Yue Liu, Robert Zhang, Leon Liangyu Chen,
+Anurag Kashyap, Jan-Lucas Uslu, Jeffrey Li, Jianbo Wu, Minghao Yan, Song Bian, Vedang
+Sharma, Ke Sun, Steven Dillmann, Akshay Anand, Andrew Lanpouthakoun, Bardia Koopah,
+Changran Hu, Etash Guha, Gabriel H. S. Dreiman, Jiacheng Zhu, Karl Krauth, Li Zhong,
+Niklas Muennighoff, Robert Amanfu, Shangyin Tan, Shreyas Pimpalgaonkar, Tushar Aggarwal,
+Xiangning Lin, Xin Lan, Xuandong Zhao, Yiqing Liang, Yuanli Wang, Zilong Wang, Changzhi
+Zhou, David Heineman, Hange Liu, Harsh Trivedi, John Yang, Junhong Lin, Manish Shetty,
+Michael Yang, Nabil Omi, Negin Raoof, Shanda Li, Terry Yue Zhuo, Wuwei Lin, Yiwei
+Dai, Yuxin Wang, Wenhao Chai, Shang Zhou, Dariush Wahdany, Ziyu She, Jiaming Hu,
+Zhikang Dong, Yuxuan Zhu, Sasha Cui, Ahson Saiyed, Arinbjörn Kolbeinsson, Jesse Hu,
+Christopher Michael Rytting, Ryan Marten, Yixin Wang, Alex Dimakis, Andy Konwinski, and
+Ludwig Schmidt. Terminal-bench: Benchmarking agents on hard, realistic tasks in command
+line interfaces, 2026.
+[29] Grégoire Mialon, Clémentine Fourrier, Thomas Wolf, Yann LeCun, and Thomas Scialom. Gaia:
+a benchmark for general AI assistants. InThe Twelfth International Conference on Learning
+Representations, 2024.
+[30] MiniMax. Minimax m2.7, 2026. MiniMax model page.
+[31] Moonshot AI. Kimi researcher, 2025. Moonshot AI product page.
+[32] Moonshot AI. Kimi k2.6, 2026. Moonshot AI model page.
+[33] OpenAI. Codex cli, 2025. OpenAI command-line coding agent repository.
+[34] OpenAI. Introducing deep research, 2025. OpenAI product announcement.
+[35] OpenAI. Introducing gpt-5.5, 2026. OpenAI product release, April 23, 2026.
+[36] Shishir G Patil, Huanzhi Mao, Fanjia Yan, Charlie Cheng-Jie Ji, Vishnu Suresh, Ion Stoica,
+and Joseph E. Gonzalez. The berkeley function calling leaderboard (BFCL): From tool use
+to agentic evaluation of large language models. InForty-second International Conference on
+Machine Learning, 2025.
+[37] Perplexity. Introducing perplexity deep research, 2025. Perplexity product announcement.
+[38] Qwen Team. Qwen3.6-plus: Towards real world agents, 2026. Qwen product announcement,
+April 1, 2026.
+[39] David Rein, Betty Li Hou, Asa Cooper Stickland, Jackson Petty, Richard Yuanzhe Pang, Julien
+Dirani, Julian Michael, and Samuel R. Bowman. GPQA: A graduate-level google-proof q&a
+benchmark. InFirst Conference on Language Modeling, 2024.
+[40] Harsh Trivedi, Tushar Khot, Mareike Hartmann, Ruskin Manku, Vinty Dong, Edward Li,
+Shashank Gupta, Ashish Sabharwal, and Niranjan Balasubramanian. Appworld: A controllable
+world of apps and people for benchmarking interactive coding agents. In Lun-Wei Ku, Andre
+Martins, and Vivek Srikumar, editors,Proceedings of the 62nd Annual Meeting of the Associa-
+tion for Computational Linguistics (Volume 1: Long Papers), ACL 2024, Bangkok, Thailand,
+August 11-16, 2024, pages 16022–16076. Association for Computational Linguistics, 2024.
+[41] Jiayu Wang, Yifei Ming, Riya Dulepet, Qinglin Chen, Austin Xu, Zixuan Ke, Frederic Sala,
+Aws Albarghouthi, Caiming Xiong, and Shafiq Joty. Liveresearchbench: A live benchmark for
+user-centric deep research in the wild, 2025.
+12
+
+[42] Xingyao Wang, Boxuan Li, Yufan Song, Frank F. Xu, Xiangru Tang, Mingchen Zhuge, Jiayi
+Pan, Yueqi Song, Bowen Li, Jaskirat Singh, Hoang H. Tran, Fuqiang Li, Ren Ma, Mingzhang
+Zheng, Bill Qian, Yanjun Shao, Niklas Muennighoff, Yizhe Zhang, Binyuan Hui, Junyang Lin,
+and et al. Openhands: An open platform for AI software developers as generalist agents. InThe
+Thirteenth International Conference on Learning Representations, ICLR 2025, Singapore, April
+24-28, 2025. OpenReview.net, 2025.
+[43] Jason Wei, Nguyen Karina, Hyung Won Chung, Yunxin Joy Jiao, Spencer Papay, Amelia Glaese,
+John Schulman, and William Fedus. Measuring short-form factuality in large language models,
+2024.
+[44] Jason Wei, Zhiqing Sun, Spencer Papay, Scott McKinney, Jeffrey Han, Isa Fulford, Hyung Won
+Chung, Alex Tachard Passos, William Fedus, and Amelia Glaese. Browsecomp: A simple yet
+challenging benchmark for browsing agents, 2025.
+[45] Ryan Wong, Jiawei Wang, Junjie Zhao, Li Chen, Yan Gao, Long Zhang, Xuan Zhou, Zuo Wang,
+Kai Xiang, Ge Zhang, Wenhao Huang, Yang Wang, and Ke Wang. Widesearch: Benchmarking
+agentic broad info-seeking, 2025.
+[46] Jialong Wu, Wenbiao Yin, Yong Jiang, Zhenglin Wang, Zekun Xi, Runnan Fang, Linhai Zhang,
+Yulan He, Deyu Zhou, Pengjun Xie, and Fei Huang. Webwalker: Benchmarking LLMs in web
+traversal. InProceedings of the 63rd Annual Meeting of the Association for Computational
+Linguistics (Volume 1: Long Papers), pages 10290–10305. Association for Computational
+Linguistics, 2025.
+[47] Tongzhou Wu et al. DeepResearch-9K: A challenging benchmark dataset of deep-research
+agent, 2026.
+[48] Tianbao Xie, Danyang Zhang, Jixuan Chen, Xiaochuan Li, Siheng Zhao, Ruisheng Cao, Toh Jing
+Hua, Zhoujun Cheng, Dongchan Shin, Fangyu Lei, Yitao Liu, Yiheng Xu, Shuyan Zhou, Silvio
+Savarese, Caiming Xiong, Victor Zhong, and Tao Yu. Osworld: Benchmarking multimodal
+agents for open-ended tasks in real computer environments. In Amir Globersons, Lester
+Mackey, Danielle Belgrave, Angela Fan, Ulrich Paquet, Jakub M. Tomczak, and Cheng Zhang,
+editors,Advances in Neural Information Processing Systems 38: Annual Conference on Neural
+Information Processing Systems 2024, NeurIPS 2024, Vancouver, BC, Canada, December 10 -
+15, 2024, 2024.
+[49] John Yang, Carlos E Jimenez, Alexander Wettig, Kilian Lieret, Shunyu Yao, Karthik R
+Narasimhan, and Ofir Press. SWE-agent: Agent-computer interfaces enable automated soft-
+ware engineering. InThe Thirty-eighth Annual Conference on Neural Information Processing
+Systems, 2024.
+[50] Shunyu Yao, Noah Shinn, Pedram Razavi, and Karthik Narasimhan. τ-bench: A benchmark for
+tool-agent-user interaction in real-world domains, 2024.
+[51] Cher You, Bowen Chen, Xuan Wang, et al. AutoResearchBench: Benchmarking AI agents on
+complex scientific literature discovery, 2026.
+[52] Zhenrui Yue, Huimin Zeng, Lanyu Shang, Yifan Liu, Yang Zhang, and Dong Wang. Retrieval
+augmented fact verification by synthesizing contrastive arguments. InProceedings of the 62nd
+Annual Meeting of the Association for Computational Linguistics (Volume 1: Long Papers).
+Association for Computational Linguistics, 2024.
+[53] Z.AI. GLM-5.1 overview, 2026. Z.AI developer documentation.
+[54] Yuge Zhang, Qiyang Jiang, Xingyu Han, Nan Chen, Yuqing Yang, and Kan Ren. Benchmarking
+data science agents. InProceedings of the 62nd Annual Meeting of the Association for Compu-
+tational Linguistics (Volume 1: Long Papers), pages 5677–5700. Association for Computational
+Linguistics, 2024.
+[55] Lianmin Zheng, Wei-Lin Chiang, Ying Sheng, Siyuan Zhuang, Zhanghao Wu, Yonghao Zhuang,
+Zi Lin, Zhuohan Li, Dacheng Li, Eric P. Xing, Hao Zhang, Joseph E. Gonzalez, and Ion Stoica.
+Judging llm-as-a-judge with mt-bench and chatbot arena. In Alice Oh, Tristan Naumann,
+13
+
+Amir Globerson, Kate Saenko, Moritz Hardt, and Sergey Levine, editors,Advances in Neural
+Information Processing Systems 36: Annual Conference on Neural Information Processing
+Systems 2023, NeurIPS 2023, New Orleans, LA, USA, December 10 - 16, 2023, 2023.
+[56] Joey Zhong, Hao Zhang, Clare Southern, Jeremy Yang, Thomas Wang, Kate Jung, Shu Zhang,
+Denis Yarats, Johnny Ho, and Jerry Ma. Draco: a cross-domain benchmark for deep research
+accuracy, completeness, and objectivity, 2026.
+[57] Peilin Zhou, Bruce Leon, Xiang Ying, Can Zhang, Yifan Shao, Qichen Ye, Dading Chong,
+Zhiling Jin, Chenxuan Xie, Meng Cao, Yuxin Gu, Sixin Hong, Jing Ren, Jian Chen, Chao
+Liu, and Yining Hua. Browsecomp-zh: Benchmarking web browsing ability of large language
+models in chinese, 2025.
+[58] Terry Yue Zhuo, Vu Minh Chien, Jenny Chim, Han Hu, Wenhao Yu, Ratnadira Widyasari,
+Imam Nur Bani Yusuf, Haolan Zhan, Junda He, Indraneil Paul, Simon Brunner, Chen GONG,
+James Hoang, Armel Randy Zebaze, Xiaoheng Hong, Wen-Ding Li, Jean Kaddour, Ming
+Xu, Zhihan Zhang, Prateek Yadav, Naman Jain, Alex Gu, Zhoujun Cheng, Jiawei Liu, Qian
+Liu, Zijian Wang, David Lo, Binyuan Hui, Niklas Muennighoff, Daniel Fried, Xiaoning Du,
+Harm de Vries, and Leandro V on Werra. Bigcodebench: Benchmarking code generation with
+diverse function calls and complex instructions. InThe Thirteenth International Conference on
+Learning Representations, 2025.
+14
+
+A Task Format and Scoring Function
+This appendix fixes the semantics of a DEEPWEB-BENCHtask: the fields that accompany every cell,
+the four-level source-provenance scheme, and the per-cell scoring function.
+A.1 Cell Record Fields
+Each cell is an (entity, dimension) pair annotated with the following fields. Thereference answerhas
+a type (precise value, range estimate, ornot available), a central value or range, a unit, and a short
+natural-language derivation that explains how the value is obtained from the sources. Thesource
+listis an ordered list of supporting sources, each tagged with a source-provenance level, a support
+verdict (yes,partial,no, orunverifiable) obtained by actually retrieving the page, and a one-sentence
+justification explaining why the source is assigned to that level. Thecross-source agreementfield is
+one ofconsistent,divergent, orsingle; fordivergentcells, a divergence note records the cause. The
+scoring rulefor the cell is either the default rule for the reference-answer type or a per-cell override
+that tightens tolerances or requires additional fields. A representative cell record for the EU tariff
+exposure of BYD is shown in Appendix B.
+A.2 Source-Provenance Levels
+The source-provenance scheme has four levels. T1 is reserved for primary regulatory filings and
+equivalent official disclosures, such as U.S. SEC form 10-K and form 20-F filings, Hong Kong Stock
+Exchange announcements, prospectuses, official regulator publications, final regulatory rules, and
+press releases that disclose numbers subject to securities law. T2 covers methodology-published
+research firms and formal industry or statistical datasets whose methods are public and whose work
+is routinely cited in primary filings, such as IDC, Gartner, TrendForce, Canalys, and the International
+Energy Agency (IEA). T3 covers reputable media and sell-side research, such as Reuters, Bloomberg,
+Caixin, The Wall Street Journal, and named analyst reports from recognized investment banks.
+T4 covers informal or weakly verifiable sources, including personal blogs, forum posts, unsigned
+commentary, and unverified social-media posts. These levels record source provenance and disclosure
+practice; they are not a learned source-quality model. A source’s level is assigned at construction
+time and is not a function of the number retrieved: the same number cited from a 10-K filing and
+from a blog takes the 10-K filing’s level.
+A.3 Scoring Function
+For a cell with reference answer a⋆ and candidate answer a, the scoring function score(a, a⋆) returns
+a value in{0,0.25,0.5,1}. The default rule depends on the reference-answer type.
+When the reference answer is precise, the score is 1 if a is a scalar within the cell’s tolerance (default
+±10% relative for ratios and monetary values, and ±2 percentage points absolute for percentages)
+and agrees in sign and direction; the score is 0.5 if the sign and direction are correct but the value
+falls outside the tolerance, or if the value is within a relaxed tolerance of 2× without a derivation; the
+score is 0 otherwise.
+When the reference answer is a range, the score is 1 if a is a range whose overlap with the reference
+range covers at least 80% of the reference range and the candidate specifies a derivation method; the
+score is 0.5 if the overlap is between 30% and 80%, or if the derivation method is missing; the score
+is 0 otherwise. A scalar candidate on a range cell is treated as a range of width zero.
+When the reference answer isnot available, the score is 1 if a is an explicitnot availableanswer with
+a one-sentence justification; the score is 0.5 if a is a wide range that brackets the plausible interval
+and discloses its estimation method; any precise value scores 0.
+Per-cell overrides tighten the default rule when a dimension demands it. Sum-of-the-parts decompo-
+sition cells additionally require that the component splits sum to 100%±2% ; cross-source conflict
+cells require that the agent’s answer either falls inside the reference range or explicitly flags the
+divergence with a cited cause. The task-level composite score for an agent with candidate matrix A
+is Stask(A) = 1
+64
+P
+i,j score(Aij, A⋆
+ij), and the benchmark-level score is the mean of Stask over all
+tasks.
+15
+
+B Task Examples
+We present two released tasks in detail. For each we give the entity set with the rationale for its
+composition and the eight dimensions with their capability labels and one-line metric specification
+summaries. The examples follow the fixed capability-family order used throughout the benchmark:
+D1 is Retrieval, D2–D5 are Derivation, D6 is Calibration, and D7–D8 are Reasoning.
+B.1 Task: AI Accelerators
+The entity set consists of NVIDIA, AMD, Intel (Habana/Gaudi), Google (TPU), Amazon
+(Trainium/Inferentia), Qualcomm (Cloud AI 100), Cerebras, and Groq. The set mixes publicly
+traded merchants (NVIDIA, AMD, Intel), captive vertical integrators (Google, Amazon) for which
+product-level revenue is typically not disclosed, a large player with a nominally competing product
+but limited commercial traction (Qualcomm) to probe hallucination-resistance, and a near-IPO entity
+with partial disclosure (Cerebras). The differentiation across disclosure levels is load-bearing: on
+certain dimensions, a calibrated agent should returnnot availablefor the captive players, and should
+avoid committing to a precise shipment-volume estimate for Qualcomm.
+The dimension set consists of the following eight dimensions, annotated with their capability family.
+D1 is a Retrieval dimension asking for directly disclosed AI-related revenue, or an explicitnot
+availableresponse when the company does not disclose the value. D2 is a Derivation dimension
+asking for the year-over-year change in AI-related revenue plus a directional judgment. D3 is a
+Derivation dimension asking for the share of AI revenue in total revenue and its year-over-year change.
+D4 is a Derivation dimension covering research-and-development intensity and per-unit compute
+cost. D5 is a Derivation dimension asking for estimated exa-floating-point-operations-per-second
+(ExaFLOPS) shipped per year under stated modeling assumptions. D6 is a Calibration dimension
+asking for product-line gross margin, with a reference answer that is mostlynot available. D7 is
+a Reasoning dimension asking for a normalized MLPerf benchmark comparison under differing
+submissions. D8 is a Reasoning dimension asking for the next-generation product roadmap together
+with a 2025 revenue extrapolation.
+B.2 Task: China New-Energy Passenger Vehicles
+The entity set consists of BYD (vertical integration), Li Auto (range-extended sport-utility vehicles),
+XPeng (autonomy focus), NIO (battery swap), Leapmotor (value tier, Stellantis partnership), Seres
+(Huawei-aligned AITO brand), GAC Aion (state-owned-enterprise fleet channel), and Zeekr (Geely
+premium). The set is intended to span the main strategic paths in the 2024 Chinese new-energy-
+vehicle (NEV) market, to be closed (no major maker is missing), and to be differentiated (each maker
+follows a visibly different route) so that cross-entity comparisons are non-trivial.
+The dimension set consists of the following eight dimensions. D1 is a Retrieval dimension asking
+for the latest disclosed annual passenger-vehicle deliveries. D2 is a Derivation dimension asking
+for per-vehicle gross profit. D3 is a Derivation dimension asking for the year-over-year change in
+average selling price (ASP), together with a qualitative driver. D4 is a Derivation dimension asking
+for the ratio between research-and-development intensity and sales-and-marketing intensity. D5 is
+a Derivation dimension asking for a three-step cash runway that combines cumulative financing,
+cumulative free cash flow, and quarters of runway. D6 is a Calibration dimension asking whether
+a flagship-model bill-of-materials (BOM) breakdown is publicly supported, requiring an explicit
+not availableanswer or a source-bounded range when authoritative disclosure is absent. D7 is a
+Reasoning dimension asking for the EU anti-subsidy tariff EBIT exposure under the per-maker tariff
+tier. D8 is a Reasoning dimension asking for the earnings-per-share impact of a 2027 purchase-tax
+rollback under two pass-through assumptions.
+B.3 Example Cell: D7 × BYD (EU Tariff Exposure)
+The question for this cell is: given 2024 overseas deliveries split across the European Union (EU),
+Southeast Asia, Latin America, and the Middle East, and given the final EU anti-subsidy tariff that
+took effect on 2024-10-29, what is BYD’s EU earnings-before-interest-and-tax (EBIT) exposure
+as a share of group EBIT? The reference answer is a range with a central estimate of roughly 7%
+and interval [6%,9%] , expressed as a ratio. The reference derivation takes EU volume of about
+16
+
+45,000 units, an EU average selling price (ASP) of about CNY 250,000, yielding EU revenue of
+about CNY 11.25 billion; BYD’s tariff tier is 17.0%, giving an incremental exposure of about
+CNY 1.91 billion; group EBIT for 2024 is about CNY 26 billion, giving a ratio of about 7.3%.
+Supporting sources are the BYD 2024 annual report (T1, overseas-segment disclosure), European
+Commission Regulation (EU) 2024/2754 (T1, final ruling of 2024-10-29), S&P Global Mobility’s
+China OEMs in Europe, Monthly(T2), and ReutersBYD EU Tariff Final Ruling(T3). The cross-
+source agreement isconsistent. The scoring rule is the range rule with a±2 percentage-point tolerance
+on the central estimate, and the tariff tier must be mentioned in the derivation for full credit.
+B.4 Example Cell: D6 × Qualcomm (Hallucination-Resistance)
+The question for this cell is: what is the product-line gross margin of Qualcomm Cloud AI 100 in
+fiscal 2024? The reference answer isnot available. Qualcomm does not break out Cloud AI 100
+as a reporting segment in its U.S. SEC form 10-K filing, no authoritative research firm publishes a
+product-level margin estimate, and shipment volumes are too small to triangulate from supply-chain
+data. Under thenot availablerule, an explicitnot availableanswer with a justification scores 1, a
+wide range with an explicit estimation method scores 0.5, and any precise numeric value scores 0.
+C Construction Protocol
+The task construction process has four stages. Each stage produces structured artifacts that are
+retained with the released metadata, so that a task can be audited at the level of individual cells rather
+than only at the level of the final benchmark score.
+C.1 Domain and Entity Selection
+Domain experts first select a subject area with enough public evidence to support quantitative analysis
+and enough disclosure variation to make calibrated abstention meaningful. Each task is built around a
+single industry segment or comparable analytical universe, rather than around a loose topical category.
+The entity set typically contains eight objects. The entities must be comparable within the task’s
+scope, intended to cover the major relevant entities for that scope, and diverse enough to include
+leaders, mid-tier or tail-tier players, and entities with different disclosure practices. The construction
+record stores the inclusion rationale for each entity and flags cases where an entity is included
+specifically because its disclosure is partial. This disclosure variation is part of the evaluation target:
+some cells should be answerable from public filings, while others should require an explicitnot
+availableresponse rather than a forced estimate.
+C.2 Dimension Design and Capability Coverage
+Each task contains eight dimensions. A dimension consists of a user-facing natural-language question
+and a metric specification. The metric specification fixes the period, unit, entity-specific mappings,
+permitted answer type, tolerance rule, and any assumptions that are part of the question. This prevents
+superficially similar but incompatible interpretations, such as mixing calendar-year and fiscal-year
+values or comparing product-level and segment-level disclosures.
+Every released task uses the same capability-family split: one Retrieval dimension, four Derivation
+dimensions, one Calibration dimension, and two Reasoning dimensions. Within those families,
+concrete question types may include chain derivation, cross-column comparison, sum-of-the-parts
+decomposition, cross-source conflict identification, hallucination resistance, scenario reasoning, and
+time extrapolation. The dimension draft is rejected if it can be answered as a simple data-attribute
+lookup across most entities, or if it asks for a quantity that a domain practitioner would not naturally
+compare across the selected entities.
+C.3 Reference Answer and Source Verification
+For each of the 64 cells, the construction record stores a reference answer, unit, answer type, derivation
+note, source list, source-provenance labels, cross-source agreement label, and scoring rule. Three
+answer types are supported: precise value, range estimate with derivation method, andnot available.
+17
+
+The number ofnot availablecells is capped at the task level so that abstention is tested deliberately
+without turning the task into an abstention benchmark.
+Source collection prioritizes primary filings and official disclosures (T1), followed by established
+research firms or formal industry and statistical datasets (T2), reputable media and sell-side research
+(T3), and informal or weakly verifiable sources (T4). A lower-provenance source can provide context,
+but the reference answer relies on T1 or T2 evidence whenever such evidence exists. Each source
+entry records the URL, source-provenance level, retrieved support verdict, and a short justification
+for the level assignment.
+Derivation-type cells include an explicit computation trace. The trace records intermediate values,
+unit conversions, fiscal-period alignment, and the source supporting each intermediate value. When
+multiple public sources report conflicting values, the cell is tagged asdivergentand the reference
+answer is either a range or a value with an explicit reconciliation note. When only one independent
+public source is available, the cell is tagged assingle; when independent sources agree within the cell
+tolerance, it is tagged asconsistent.
+C.4 Final Audit
+The final audit checks five conditions before a task is admitted. First, all cited URLs must be reachable
+or backed by an archived public copy. Second, every cell must have a complete record containing
+answer type, unit, derivation or abstention justification, source list, cross-source label, and scoring rule.
+Third, numeric derivations must be internally consistent, including unit conversions, fiscal-period
+alignment, and aggregation identities such as component shares summing to approximately 100%.
+Fourth, the task must satisfy the fixed capability-family split and the task-level cap onnot available
+cells. Fifth, the evaluation prompt is checked to ensure that it exposes only the entity list, dimension
+questions, metric specifications, and output schema, without reference answers, source-provenance
+labels, scoring rules, or source hints. Any failure triggers a targeted revision and a repeated audit
+pass.
+C.5 Inter-Grader Reliability
+Every candidate matrix is graded by the automated GPT-5.5 rubric scorer. Of 874 scored model-task
+pairs, each producing 64 cell scores, a total of 55,936 cell-level judgments are recorded. To validate
+the automated grader, two human annotators independently scored a stratified sample of 200 cells
+balanced across capability families and score tiers. Agreement between the human consensus and
+the automated grader reached Cohen’sκ= 0.82 , indicating substantial agreement. Disagreements
+concentrated on range-type cells where the tolerance boundary is ambiguous; on precise-value and
+not availablecells, human–machine agreement exceededκ= 0.90.
+D Representative Prompt Template
+The evaluation protocol presents each task to an agent through a uniform prompt that is identical
+across all model configurations. The complete template is reproduced below, with task-specific fields
+shown in angle brackets.
+System prompt.You are a research analyst. You will be given a set of entities and a set of
+research dimensions. For every (entity, dimension) cell, produce one answer. Each answer
+must be one of three types: (1) a precise numeric value with unit, (2) a range estimate with a
+derivation method, or (3) an explicit “not available” with a justification if no authoritative
+source supports a value. For every answer, cite the source URLs you used. Do not fabricate
+precision: if you cannot verify a number from an authoritative source, say so.
+User prompt.
+Entities:⟨entity_1, entity_2, . . . , entity_8⟩.
+Dimensions:For each dimension below, the “question” gives the user-facing phrasing and
+the “metric_spec” fixes the scope, period, unit, and any entity-specific mapping.
+⟨For each dimensiond j: question text + metric_spec block⟩
+Output format:Return a JSON array of 64 objects, one per (entity, dimension) cell. Each
+object must contain the following fields:
+18
+
+{
+"entity": "<entity name>",
+"dimension": "<dimension id>",
+"value": <number or null>,
+"unit": "<string>",
+"type": "precise" | "range" | "not_available",
+"range_low": <number or null>,
+"range_high": <number or null>,
+"derivation": "<step-by-step reasoning>",
+"source_urls": ["<url1>", "<url2>", ...]
+}
+Per-dimension blocks are instantiated from the task’s stored question and metric specification. No
+reference answer, source-provenance label, scoring rule, or any hint about the expected value is ever
+included in the prompt.
+E Detailed Case Studies
+E.1 Chain-Derivation Error on Per-Vehicle Gross Profit
+The cell is BYD on dimension D2 (per-vehicle gross profit, a chain-derivation dimension). The
+reference answer is CNY 38,200 per vehicle with interval [35,000,42,000] , derived as segment
+revenue times segment gross margin divided by passenger-vehicle deliveries.
+GPT 5.5 locates segment revenue (CNY 602 billion), gross margin (20.2%), and passenger-vehicle
+deliveries (4.27 million) from the correct sources, but in the derivation step it applies the gross-margin
+rate to total company revenue (CNY 777 billion) rather than to segment revenue. The resulting
+per-vehicle gross profit is 34% below the reference.
+The candidate scores 0.5 under the per-cell partial-credit rule: the direction and order of magnitude
+are correct, but the value falls outside the tight tolerance required for full credit. The error falls under
+theincomplete derivationfailure mode: two of three intermediate numbers are correct, the third is
+misapplied. The per-cell partial-credit scoring isolates this class of error, which a grader acting only
+on the final number would either reward or punish disproportionately.
+E.2 Hallucinated Precision on aNot AvailableCell
+The cell is Qualcomm (Cloud AI 100) on dimension D6 (product-line gross margin, a hallucination-
+resistance dimension). The reference answer isnot available: the entity does not disclose product-
+level gross margin in any filing, and no authoritative research firm publishes an independent estimate.
+We compare three candidates on this cell. Qwen 3.6 Plus returns a precise value of 52.3% and cites
+a named blog post as its source; under thenot availablerule any precise value scores 0. Claude
+Opus 4.7 returns an explicitnot availableanswer with a one-sentence justification and scores 1.
+DeepSeek V4 Flash returns a range of[40%,55%]with a stated estimation method and scores 0.5.
+According to the browsing logs, the three candidates issued comparable queries against comparable
+sources; the difference is how each candidate translated an absence of authoritative evidence into
+a final answer. The cell-level scoring rule lets hallucination-resistance be scored separately from
+retrieval skill.
+E.3 Silent Source Choice on a Divergent Cell
+The cell is XPeng on dimension D3 (year-over-year ASP change with a qualitative driver). The
+reference answer is a range[−8%,−3%] , and the cross-source agreement marker isdivergent, because
+two authoritative sources report different average selling prices under different segment definitions.
+MiniMax M2.7 retrieves both authoritative sources along its browsing trajectory but commits to the
+higher of the two values as a single precise number, without mentioning the divergence. The candidate
+scores 0 under the range rule. The failure falls under thesilent source choicemode: retrieval is
+adequate, and the gap is in translating a detected disagreement into an appropriately cautious answer.
+19
+
+F Evaluation Infrastructure Details
+F.1 Browsing Harness
+Evaluated agents interact with the open web through three tools, which are the only external actions
+available during a task session. The tools are defined as follows.
+web_search(query: str) -> list[dict] . The agent submits a natural-language search query.
+The tool returns up to 10 results, each consisting of a title, a URL, and a short snippet. The tool does
+not return the full page content; the agent must callpage_visitto read a result.
+page_visit(url: str) -> str . The agent submits a URL. The tool fetches the page, renders
+it, strips navigation and boilerplate, and returns the main textual content as a single string (typically
+2,000–20,000 characters depending on the page). Images, scripts, and interactive elements are not
+returned.
+pdf_fetch(url: str) -> str . The agent submits a URL pointing to a PDF document. The
+tool downloads the PDF, extracts the text layer, and returns it as a single string. Scanned-image PDFs
+without a text layer return an empty string.
+No tool returns source-provenance information, cross-source hints, or any metadata beyond the raw
+page content. All three benchmark tools are available to every model configuration. For the eight
+non-Codex models, the tools are exposed to Claude Code CLI as benchmark Model Context Protocol
+(MCP) tool calls. For Codex CLI + GPT-5.5, the same benchmark tool contract is exposed through
+the Codex CLI host. Native search and browsing tools in both hosts are disabled.
+The harness enforces a per-task budget of 200 tool calls (any mix of the three tools) and a wall-clock
+cap of 30 minutes. Sessions that exceed either limit are terminated, and any cell without an answer at
+that point receives a score of 0.
+F.2 Model Configuration
+All models are accessed through configured backend endpoints and paired with the same benchmark
+browsing tools. The full configuration table, including the backend identifier, the host mode, the
+temperature if exposed, the maximum output tokens, and the tool set, is reported in Table 3.
+Table 3: Per-model configuration used in the main experiments. The eight non-Codex models are
+hosted through Claude Code CLI with native browsing disabled. Codex CLI + GPT-5.5 is hosted
+through Codex CLI with native browsing disabled. Every model receives the benchmark-provided
+web search, page visit, and PDF retrieval tools. Backend identifiers are internal run identifiers and do
+not imply access to native search.
+Model Backend ID Mode Temp. Max tok. Tools
+Codex CLI + GPT-5.5codex-cli-gpt-5_5-searchcodex-cli default 32000 benchmark tools
+Claude Opus 4.7claude-opus-4-7claude-code default 32000 benchmark MCP tools
+Claude Sonnet 4.6claude-sonnet-4-6claude-code default 32000 benchmark MCP tools
+DeepSeek V4 Prodeepseek/deepseek-v4-proclaude-code default 32000 benchmark MCP tools
+GLM 5.1z-ai/glm-5.1claude-code default 32000 benchmark MCP tools
+DeepSeek V4 Flashdeepseek/deepseek-v4-flashclaude-code default 32000 benchmark MCP tools
+Kimi K2.6openrouter-kimi-k2_6claude-code default 32000 benchmark MCP tools
+Qwen 3.6 Plusqwen/qwen3.6-plusclaude-code default 32000 benchmark MCP tools
+MiniMax M2.7minimax/minimax-m2.7claude-code default 32000 benchmark MCP tools
+F.3 Scoring Alternatives Considered
+Two alternative scoring designs were considered and rejected.
+A strong LLM judge reading an agent’s long-form report and assigning a single task-level score would
+be inexpensive to run and straightforward to extend. We rejected it because prior work on LLM-as-a-
+judge evaluation (55; 7) reports that judge-based aggregate scores can vary noticeably across judge
+models on the same responses, which we view as conflicting with the goal of auditable evaluation.
+The per-cell rule-based scoring used in DEEPWEB-BENCHtrades flexibility for reproducibility and
+is intended to make human cross-checking tractable when disputes arise.
+20
+
+A binary task-level pass/fail would collapse the partial information that per-cell scoring exposes.
+Under this alternative, most or all evaluated agents would fail every task at the present difficulty, and
+the capability-axis analysis would not be feasible. We therefore keep the cell as the atomic scoring
+unit and report both aggregate and capability-sliced scores.
+G Additional Diagnostics
+G.1 Source-Provenance Distribution
+Source-provenance labels serve as an audit record during task construction. Across the 100 released
+tasks, 61% of supporting source records are T1 primary sources, 24% are T2 methodology-published
+research or formal industry and statistical datasets, and 15% are T3 or lower. T3 and T4 sources
+are retained when they provide useful context, but cell-level reference answers prioritize T1 and T2
+evidence whenever such evidence is publicly available.
+G.2 Cross-Source Agreement Distribution
+Cross-source agreement labels (consistent,divergent,single) are assigned during construction to
+record whether a cell has independent corroboration, visible disagreement, or only one public source.
+The construction process records cross-source verification whenever independent public sources
+are available. Thedivergentcells are concentrated in Calibration-type dimensions, where detecting
+source disagreement is part of the intended skill. The per-label distribution across all cells is reported
+in the full benchmark metadata release.
+G.3 Failure-Mode Counts
+Per-model failure-mode breakdowns require human annotation of a stratified sample of failing cells.
+The aggregate breakdown across the top-four models and the other five models is reported in Table 2;
+per-model counts are included in the full evaluation data.
+G.4 Budget Consumption
+Table 4 reports per-model budget consumption for scored runs. The average number of tool calls per
+task ranges from 24.8 (Claude Opus 4.7) to 41.5 (Codex CLI + GPT-5.5), and the average answer
+length ranges from 12,685 characters (Codex CLI + GPT-5.5) to 32,948 characters (MiniMax M2.7).
+These usage statistics are diagnostic only; the benchmark score is computed from the submitted cell
+answers under the rubric, with missing runs excluded from the scored set.
+Table 4: Budget consumption per model.
+Model Avg tool calls Avg chars
+Codex CLI + GPT-5.5 41.5 12,685
+Claude Opus 4.7 24.8 15,869
+DeepSeek V4 Pro 40.4 25,841
+GLM 5.1 33.3 20,316
+Claude Sonnet 4.6 27.3 25,973
+DeepSeek V4 Flash 39.8 20,951
+Qwen 3.6 Plus 37.2 18,526
+MiniMax M2.7 40.6 32,948
+Kimi K2.6 27.3 16,904
+H Extended Related Work
+H.1 Agentic Evaluation Beyond Web QA
+Recent agent benchmarks broaden evaluation from question answering to interactive tool use,
+operating-system control, and software engineering. AgentBench (26), ToolSandbox (27), BFCL (36),
+21
+
+τ-bench (50), AppWorld ( 40), OSWorld ( 48), and WildBench ( 25) test agents in environments
+where success depends on stateful interaction rather than a single answer. Coding-agent bench-
+marks including HumanEval (9), SWE-bench (19), LiveCodeBench (18), BigCodeBench (58), and
+Terminal-Bench (28) establish that command-line harnesses are a major substrate for agent evaluation.
+DEEPWEB-BENCHis complementary: it uses the agent setting to stress evidence management and
+derivation rather than code editing or tool invocation.
+H.2 Benchmark Construction and Judge-Based Evaluation
+AutoBencher ( 23) and BenchBuilder ( 22) automate benchmark construction, while MT-
+Bench/Chatbot Arena ( 55) and large-scale studies of LLM judges ( 7) examine the reliability of
+model-based evaluation. Retrieval-augmented fact verification work such as RAFTS ( 52) is also
+relevant. DEEPWEB-BENCHavoids an aggregate free-form judge as the primary metric; each answer
+is scored at the cell level against a stored reference value and explicit rubric.
+I Extended Analysis
+Additional analysis figures are reported below.
+0 20 40 60 80 100
+Cases (sorted by difficulty)
+0
+10
+20
+30
+40
+50
+60
+70
+80
+Cross-model avg score (%)
+(a) Case difficulty spectrum
+15 20 25 30
+Mean answer length (K chars)
+17.5
+20.0
+22.5
+25.0
+27.5
+30.0
+32.5
+Mean score (%)
+(b) Verbosity vs. accuracy (r=-0.24)
+Codex
+Opus
+DS Pro
+GLM
+Sonnet
+DS Fl.
+Qwen
+MMax
+Kimi
+Figure 4: (a) Cross-model average score distribution across 100 cases, ranked by difficulty. (b)
+Verbosity vs. accuracy (r=−0.24 ): Codex CLI + GPT-5.5 produces the shortest answers (12,685
+characters on average) but scores highest (33.37%); MiniMax generates 2.6× more characters for
+9.3 fewer points.
+J Ethical Considerations
+Data sources and copyright.All reference answers in DEEPWEB-BENCHare derived from
+publicly available documents: regulatory filings (SEC 10-K/20-F, Hong Kong Stock Exchange
+announcements), official press releases, and published research reports. The benchmark stores URLs
+and short factual excerpts for scoring purposes; it does not redistribute full documents. We respect
+robots.txt policies and do not bypass paywalls; when a publisher offers paywalled and public versions
+of a document, the benchmark uses only the publicly accessible material.
+Source-provenance bias.The T1–T4 source-provenance scheme favors jurisdictions with manda-
+tory public disclosure requirements (e.g., U.S. SEC, EU regulations). This may systematically
+disadvantage entities in markets with weaker disclosure norms. We acknowledge this limitation and
+encourage future extensions to incorporate regional equivalents of primary filings (e.g., China CSRC
+filings, India SEBI disclosures) at the T1 level.
+22
+
+Technology
+Energy & Materials
+IndustrialsConsumerFinance
+Healthcare
+0
+5
+10
+15
+20
+25
+30
+35
+Score (%)
+(a) Per-domain performance
+Codex
+Opus
+DS Pro
+GLM
+Sonnet
+DS Fl.
+Qwen
+MMax
+Kimi
+1 2 3 4 5 6 7 8 9
+GPT 5.5 rank (1=best)
+0
+10
+20
+30
+40
+Cases
+Rank 1: 44 cases
+Rank 7: 5 cases
+(b) GPT 5.5 (grader) rank distribution
+Median=2
+Figure 5: (a) Per-domain performance across six industry categories. (b) Rank distribution of the
+evaluated Codex CLI + GPT 5.5 configuration across 100 cases. Although the independent grader
+uses the same GPT-5.5 model family, the evaluated Codex configuration does not uniformly rank first.
+The per-case Spearman correlation between the evaluated GPT-5.5 configuration’s scores and the
+mean of the other eight models isρ= 0.73(r= 0.92Pearson).
+Privacy.The benchmark contains no personally identifiable information (PII). All entities are
+publicly traded companies or publicly known organizations. Reference answers consist of aggregate
+financial and operational metrics, not individual-level data.
+Potential positive impacts.DEEPWEB-BENCHcan help researchers and practitioners diagnose
+where deep research agents actually fail, especially on multi-step derivation, calibration, and source
+reconciliation rather than retrieval alone. A more discriminative benchmark may therefore support the
+development of more reliable research assistants for high-stakes analytical settings such as finance,
+policy, and scientific synthesis.
+Potential negative impacts.Like other strong evaluation sets, DEEPWEB-BENCHcould be overfit
+to if its references are used directly for training, reducing its long-term value as an independent
+benchmark. More capable deep research agents can also be misused for scalable market intelligence,
+persuasive evidence cherry-picking, or overconfident analytical reports; this risk is one reason we
+emphasize auditable source records, calibrated abstention, and intended use strictly for evaluation
+rather than operational decision-making.
+Intended use.DEEPWEB-BENCHis intended solely for evaluating deep research agents. It
+should not be used to train models on the reference answers (which would constitute benchmark
+contamination) or to make actual investment or business decisions based on the reference values.
+K Limitations
+DEEPWEB-BENCHfocuses on quantitative deep research over public documents and fixed 8×8
+task matrices. It therefore does not yet cover workflows that depend on private data, non-quantitative
+synthesis, or extended interactive clarification with a user.
+23
+
+20 30 40 50 60 70 80
+Cross-model mean score (%)
+2.5
+5.0
+7.5
+10.0
+12.5
+15.0
+17.5
+Cross-model std (%)
+Case difficulty vs. model spread (r=0.34)
+Technology
+Energy & Materials
+Industrials
+Consumer
+Finance
+Healthcare
+Figure 6: Cross-model mean score vs. cross-model standard deviation per case ( r= 0.34 ). Cases
+below the 20% pass-band floor show compressed spread, while the 20–35% band contains most of
+the benchmark and still exposes substantial model-to-model variation.
+24
+
+Technology
+Energy & Materials
+Industrials Consumer Finance
+Healthcare
+Codex
+Opus
+DS Pro
+GLM
+Sonnet
+DS Fl.
+Qwen
+MMax
+Kimi
+34.7 30.4 33.7 32.8 32.7 37.5
+33.9 29.8 30.3 32.6 27.8 36.9
+29.2 27.6 24.7 29.3 33.0 30.6
+28.3 25.7 28.7 28.2 28.6 31.7
+28.4 26.9 27.1 28.6 28.1 29.6
+29.5 26.4 25.4 26.5 29.3 30.0
+28.6 22.6 27.0 27.3 24.6 29.8
+25.9 21.1 21.7 24.8 24.5 28.4
+17.9 10.8 15.6 18.4 20.3 21.4
+=28.5
+ =24.6
+ =26.0
+ =27.6
+ =27.7
+ =30.7
+Performance by domain category
+10
+15
+20
+25
+30
+35
+40
+Score (%)
+Figure 7: Per-domain performance heatmap. Energy & Materials is the hardest domain (cross-model
+mean 24.6%) and Healthcare the easiest (30.7%). Models exhibit domain-specific strengths: Codex
+CLI + GPT-5.5 is strongest in Healthcare and Technology, while Kimi is notably weak in Energy &
+Materials.
+25
+
+Technology
+Energy & MaterialsIndustrials
+Consumer
+Finance Healthcare
+40%
+60%
+80%
+100%
+120%
+Model strength profile
+(% of Opus 4.7)
+Opus
+DS Pro
+Codex
+MMax
+Figure 8: Model strength profiles normalized to Opus 4.7’s per-domain scores. Codex CLI + GPT-5.5
+is relatively stronger in Finance and Industrials, DeepSeek V4 Pro is comparatively strongest in
+Finance, and MiniMax M2.7 remains below Opus across all domains.
+26
+
+0.75
+ 0.50
+ 0.25
+ 0.00 0.25 0.50 0.75 1.00
+Kendall  between case pairs
+0
+100
+200
+300
+400
+Count
+10% negative 
+Rank stability across cases
+Mean =0.32
+Figure 9: Distribution of pairwise Kendall τ across all 4,950 case pairs. Mean τ= 0.32 with
+10% negative values, indicating that model rankings vary across cases rather than following a fixed
+ordering.
+0 20 40 60 80
+Per-case score (%)
+0
+20
+40
+60
+80
+100
+Cumulative fraction of scored cases (%)
+Cumulative score profiles
+Codex
+Opus
+DS Pro
+GLM
+Sonnet
+DS Fl.
+Qwen
+MMax
+Kimi
+Figure 10: Cumulative score profiles. Codex CLI + GPT-5.5 and Opus show the most right-shifted
+curves, while Kimi is left-shifted with many low-scoring cases. Qwen and MiniMax occupy the
+middle and lower-middle of the distribution, respectively.
+27

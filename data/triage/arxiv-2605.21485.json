@@ -1,0 +1,21 @@
+{
+  "core_claim": "EvoStruct adapts a frozen protein language model with structural context to improve antibody CDR design, reducing vocabulary collapse and improving sequence recovery and diversity over GNN baselines on CHIMERA-Bench.",
+  "decision": "advance_to_review",
+  "likely_red_flags": [
+    "Single-dataset evaluation may limit confidence in generalization.",
+    "Claims rely on benchmark improvements without any evidence of wet-lab validation in the abstract.",
+    "The main contribution is method refinement in a narrow design setting rather than a broad domain workflow."
+  ],
+  "paper_id": "arxiv-2605.21485",
+  "podcast_score_estimate": 6.8,
+  "research_score_estimate": 7.4,
+  "title": "EvoStruct: Bridging Evolutionary and Structural Priors for Antibody CDR Design via Protein Language Model Adaptation",
+  "topic_tags": [
+    "protein design",
+    "antibody engineering",
+    "protein language models",
+    "graph neural networks",
+    "structural biology"
+  ],
+  "triage_rationale": "This looks like a substantive applied ML paper with a concrete scientific workflow: antibody CDR design, structural priors, and comparison against established design baselines. It is worth review because the abstract reports specific gains on recovery, diversity, and binding-pair correlation, though the evidence appears benchmark-centered and limited to one dataset."
+}

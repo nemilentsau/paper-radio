@@ -1,0 +1,42 @@
+{
+  "episode_id": "episode-2026-05-21-01-frontier-ml-roundup",
+  "title": "Frontier ML roundup for 2026-05-21",
+  "episode_type": "frontier_ml_roundup",
+  "paper_ids": [
+    "arxiv-2605.21470",
+    "arxiv-2605.21475",
+    "arxiv-2605.21479",
+    "arxiv-2605.21481",
+    "arxiv-2605.21482",
+    "arxiv-2605.21483",
+    "arxiv-2605.21485",
+    "arxiv-2605.21486",
+    "arxiv-2605.21488",
+    "arxiv-2605.21489"
+  ],
+  "paper_titles": {
+    "arxiv-2605.21470": "Agent JIT Compilation for Latency-Optimizing Web Agent Planning and Scheduling",
+    "arxiv-2605.21475": "Is Fixing Schema Graphs Necessary? Full-Resolution Graph Structure Learning for Relational Deep Learning",
+    "arxiv-2605.21479": "WikiVQABench: A Knowledge-Grounded Visual Question Answering Benchmark from Wikipedia and Wikidata",
+    "arxiv-2605.21481": "AiraXiv: An AI-Driven Open-Access Platform for Human and AI Scientists",
+    "arxiv-2605.21482": "DeepWeb-Bench: A Deep Research Benchmark Demanding Massive Cross-Source Evidence and Long-Horizon Derivation",
+    "arxiv-2605.21483": "Velocityformer: Broken-Symmetry-Matched Equivariant Graph Transformers for Cosmological Velocity Reconstruction",
+    "arxiv-2605.21485": "EvoStruct: Bridging Evolutionary and Structural Priors for Antibody CDR Design via Protein Language Model Adaptation",
+    "arxiv-2605.21486": "Quantifying Hyperparameter Transfer and the Importance of Embedding Layer Learning Rate",
+    "arxiv-2605.21488": "Equilibrium Reasoners: Learning Attractors Enables Scalable Reasoning",
+    "arxiv-2605.21489": "Variance Reduction for Expectations with Diffusion Teachers"
+  },
+  "paper_paths": {
+    "arxiv-2605.21470": "data/papers/arxiv-2605.21470.md",
+    "arxiv-2605.21475": "data/papers/arxiv-2605.21475.md",
+    "arxiv-2605.21479": "data/papers/arxiv-2605.21479.md",
+    "arxiv-2605.21481": "data/papers/arxiv-2605.21481.md",
+    "arxiv-2605.21482": "data/papers/arxiv-2605.21482.md",
+    "arxiv-2605.21483": "data/papers/arxiv-2605.21483.md",
+    "arxiv-2605.21485": "data/papers/arxiv-2605.21485.md",
+    "arxiv-2605.21486": "data/papers/arxiv-2605.21486.md",
+    "arxiv-2605.21488": "data/papers/arxiv-2605.21488.md",
+    "arxiv-2605.21489": "data/papers/arxiv-2605.21489.md"
+  },
+  "script_job_id": "episode-2026-05-21-01-frontier-ml-roundup-dossier"
+}

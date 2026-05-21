@@ -1,0 +1,21 @@
+{
+  "core_claim": "The paper proposes FROG, a full-resolution graph structure learning framework for relational deep learning that learns table roles and message passing structure jointly with GNN representations, with functional dependency constraints for semantic consistency.",
+  "decision": "queue_for_review",
+  "likely_red_flags": [
+    "Benchmark-centric abstract with no concrete task details or baseline names",
+    "Claims broad improvement without evidence of expert/system comparisons in the abstract",
+    "Applied framing is plausible but narrow and mostly methodological"
+  ],
+  "paper_id": "arxiv-2605.21475",
+  "podcast_score_estimate": 5.2,
+  "research_score_estimate": 6.6,
+  "title": "Is Fixing Schema Graphs Necessary? Full-Resolution Graph Structure Learning for Relational Deep Learning",
+  "topic_tags": [
+    "graph neural networks",
+    "relational learning",
+    "schema graphs",
+    "structure learning",
+    "database machine learning"
+  ],
+  "triage_rationale": "This looks like a solid methods paper for relational deep learning, with a concrete modeling contribution and a domain-specific constraint, but the abstract is still mostly about architecture and benchmark gains rather than a clearly validated real-world workflow. It is worth review for technical novelty, but not strong enough from the abstract alone to advance immediately."
+}

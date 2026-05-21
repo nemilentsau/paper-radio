@@ -1,0 +1,22 @@
+{
+  "core_claim": "CARV proposes a compute-aware variance-reduction estimator for diffusion-teacher pipelines by amortizing expensive upstream computation across cheap diffusion-noise resamples, plus importance sampling and stratified inverse-CDF sampling.",
+  "decision": "queue_for_review",
+  "likely_red_flags": [
+    "Downstream gains are framed mainly as compute-efficiency improvements rather than better model quality, and one setting reports lower variance without FID improvement.",
+    "The abstract gives only narrow evidence across text-to-3D distillation, attribution, and single-step distillation, so generality is still uncertain."
+  ],
+  "paper_id": "arxiv-2605.21489",
+  "podcast_score_estimate": 6.1,
+  "research_score_estimate": 6.9,
+  "title": "Variance Reduction for Expectations with Diffusion Teachers",
+  "topic_tags": [
+    "diffusion-models",
+    "variance-reduction",
+    "monte-carlo-estimation",
+    "compute-efficiency",
+    "text-to-3d",
+    "distillation",
+    "data-attribution"
+  ],
+  "triage_rationale": "The paper looks technically substantive and concrete: it introduces a specific estimator framework and reports measured compute gains in applied diffusion-teacher pipelines. I would queue it for review rather than advance immediately because the abstract shows mixed outcome evidence, including a regime where variance drops but downstream quality does not improve."
+}

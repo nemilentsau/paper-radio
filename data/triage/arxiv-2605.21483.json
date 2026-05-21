@@ -1,0 +1,20 @@
+{
+  "core_claim": "A broken-symmetry-matched equivariant graph transformer improves galaxy velocity reconstruction for kSZ cosmology, outperforming linear-theory and ML baselines in simulation and zero-shot generalization settings.",
+  "decision": "advance_to_review",
+  "likely_red_flags": [
+    "Performance claims are based on simulations and high-fidelity catalogues rather than direct observational validation.",
+    "Generalization and SNR gains are strong claims but the abstract alone does not show leakage controls or external replication."
+  ],
+  "paper_id": "arxiv-2605.21483",
+  "podcast_score_estimate": 7.0,
+  "research_score_estimate": 8.0,
+  "title": "Velocityformer: Broken-Symmetry-Matched Equivariant Graph Transformers for Cosmological Velocity Reconstruction",
+  "topic_tags": [
+    "scientific-ml",
+    "cosmology",
+    "graph-transformers",
+    "equivariance",
+    "simulation-to-observation"
+  ],
+  "triage_rationale": "This is a concrete scientific ML application with a clear downstream workflow: reconstructing galaxy velocities to improve kSZ inference. The abstract reports substantive baseline comparisons, data efficiency, and zero-shot generalization claims that make it worth a full review."
+}
