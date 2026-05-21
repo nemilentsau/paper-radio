@@ -44,8 +44,6 @@ class CliTest(unittest.TestCase):
                 "100",
                 "--keep-results",
                 "10",
-                "--min-score",
-                "3",
                 "--page-size",
                 "20",
                 "--page-delay",
@@ -59,7 +57,6 @@ class CliTest(unittest.TestCase):
         self.assertIsNone(args.preset)
         self.assertEqual(args.max_results, 100)
         self.assertEqual(args.keep_results, 10)
-        self.assertEqual(args.min_score, 3)
         self.assertEqual(args.page_size, 20)
         self.assertEqual(args.page_delay, 5.0)
         self.assertEqual(args.run_date, "2026-05-20")
@@ -162,8 +159,6 @@ class CliTest(unittest.TestCase):
                 "--fresh",
                 "--keep-results",
                 "8",
-                "--min-score",
-                "3",
                 "--page-size",
                 "20",
                 "--page-delay",
@@ -184,7 +179,6 @@ class CliTest(unittest.TestCase):
         self.assertTrue(args.fresh)
         self.assertIsNone(args.applied_preset)
         self.assertEqual(args.keep_results, 8)
-        self.assertEqual(args.min_score, 3)
         self.assertEqual(args.page_size, 20)
         self.assertEqual(args.page_delay, 5.0)
 

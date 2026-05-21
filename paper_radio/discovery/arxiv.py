@@ -51,8 +51,7 @@ def _open_url(request: Request, timeout: float) -> Any:
     return urlopen(request, timeout=timeout)
 
 
-def build_arxiv_query_url(categories: list[str], max_results: int, start: int = 0) -> str:
-    search_query = " OR ".join(f"cat:{category}" for category in categories)
+def build_arxiv_search_query_url(search_query: str, max_results: int, start: int = 0) -> str:
     query = urlencode(
         {
             "search_query": search_query,
@@ -63,6 +62,14 @@ def build_arxiv_query_url(categories: list[str], max_results: int, start: int = 
         }
     )
     return f"{ARXIV_API_URL}?{query}"
+
+
+def build_arxiv_query_url(categories: list[str], max_results: int, start: int = 0) -> str:
+    return build_arxiv_search_query_url(
+        search_query=" OR ".join(f"cat:{category}" for category in categories),
+        max_results=max_results,
+        start=start,
+    )
 
 
 def build_arxiv_id_url(arxiv_ids: list[str]) -> str:

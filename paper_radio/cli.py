@@ -15,7 +15,6 @@ from paper_radio.episodes.audit import audit_episodes, validate_episode_artifact
 from paper_radio.episodes.daily import (
     DEFAULT_APPLIED_DOMAIN_PRESETS,
     DEFAULT_APPLIED_KEEP_RESULTS,
-    DEFAULT_APPLIED_MIN_SCORE,
     DEFAULT_APPLIED_PAGE_DELAY_SECONDS,
     DEFAULT_APPLIED_PAGE_SIZE,
     DEFAULT_CANDIDATE_SOURCE,
@@ -62,7 +61,6 @@ def cmd_candidate_applied_domain(args: argparse.Namespace) -> None:
         preset_names=args.preset,
         max_results=args.max_results,
         keep_results=args.keep_results,
-        min_score=args.min_score,
         run_date=args.run_date or date.today().isoformat(),
         page_size=args.page_size,
         page_delay_seconds=args.page_delay,
@@ -169,7 +167,6 @@ def cmd_daily_run(args: argparse.Namespace) -> None:
         candidate_path=Path(args.candidate_path) if args.candidate_path else None,
         applied_presets=args.applied_preset,
         applied_keep_results=args.keep_results,
-        applied_min_score=args.min_score,
         applied_page_size=args.page_size,
         applied_page_delay_seconds=args.page_delay,
     )
@@ -239,19 +236,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--max-results",
         type=int,
         default=100,
-        help="Maximum arXiv results to fetch per applied preset before filtering",
+        help="Maximum arXiv results to fetch per applied preset before agent triage",
     )
     candidate_applied_parser.add_argument(
         "--keep-results",
         type=int,
         default=10,
-        help="Maximum filtered candidates to keep for triage",
-    )
-    candidate_applied_parser.add_argument(
-        "--min-score",
-        type=int,
-        default=2,
-        help="Minimum applied-domain keyword score to keep",
+        help=(
+            "Maximum category candidates to keep per applied preset for agent triage; "
+            "<=0 keeps all fetched candidates"
+        ),
     )
     candidate_applied_parser.add_argument(
         "--page-size",
@@ -386,13 +380,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--keep-results",
         type=int,
         default=DEFAULT_APPLIED_KEEP_RESULTS,
-        help="Applied-domain candidates to keep before triage",
-    )
-    daily_run_parser.add_argument(
-        "--min-score",
-        type=int,
-        default=DEFAULT_APPLIED_MIN_SCORE,
-        help="Minimum applied-domain keyword score when --source applied-domain is used",
+        help=(
+            "Applied-domain category candidates to keep per preset before agent triage; "
+            "<=0 keeps all fetched candidates"
+        ),
     )
     daily_run_parser.add_argument(
         "--page-size",

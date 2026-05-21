@@ -12,6 +12,7 @@ from paper_radio.discovery.arxiv import (
     ArxivApiError,
     ArxivThrottleError,
     build_arxiv_query_url,
+    build_arxiv_search_query_url,
     fetch_text,
     parse_arxiv_atom,
 )
@@ -76,6 +77,16 @@ class ArxivTest(unittest.TestCase):
         self.assertEqual(query["max_results"], ["50"])
         self.assertEqual(query["sortBy"], ["submittedDate"])
         self.assertEqual(query["sortOrder"], ["descending"])
+
+    def test_build_arxiv_search_query_url_preserves_grouped_boolean_query(self):
+        search_query = "(cat:q-bio.QM OR cat:q-bio.GN) AND (cat:cs.AI OR cat:stat.ML)"
+        url = build_arxiv_search_query_url(search_query=search_query, max_results=25, start=10)
+        parsed = urlparse(url)
+        query = parse_qs(parsed.query)
+
+        self.assertEqual(query["search_query"], [search_query])
+        self.assertEqual(query["start"], ["10"])
+        self.assertEqual(query["max_results"], ["25"])
 
     def test_parse_arxiv_atom_returns_paper_records(self):
         papers = parse_arxiv_atom(SAMPLE_ATOM, source_type="arxiv_recent")

@@ -26,7 +26,6 @@ DEFAULT_EPISODE_SLUG = "01_frontier_ml_roundup"
 DEFAULT_EPISODE_TYPE = "frontier_ml_roundup"
 DEFAULT_CANDIDATE_SOURCE = "arxiv"
 DEFAULT_APPLIED_KEEP_RESULTS = 10
-DEFAULT_APPLIED_MIN_SCORE = 2
 DEFAULT_APPLIED_PAGE_SIZE = 0
 DEFAULT_APPLIED_PAGE_DELAY_SECONDS = 0.0
 
@@ -134,7 +133,6 @@ def _ensure_applied_candidate_batch(
     preset_names: list[str],
     max_results: int,
     keep_results: int,
-    min_score: int,
     page_size: int,
     page_delay_seconds: float,
     fresh: bool,
@@ -147,7 +145,6 @@ def _ensure_applied_candidate_batch(
         preset_names=preset_names,
         max_results=max_results,
         keep_results=keep_results,
-        min_score=min_score,
         run_date=run_date,
         page_size=page_size,
         page_delay_seconds=page_delay_seconds,
@@ -163,7 +160,6 @@ def _ensure_candidate_batch(
     candidate_source: str,
     applied_presets: list[str],
     applied_keep_results: int,
-    applied_min_score: int,
     applied_page_size: int,
     applied_page_delay_seconds: float,
     candidate_path: Path | None,
@@ -179,7 +175,6 @@ def _ensure_candidate_batch(
             preset_names=applied_presets,
             max_results=max_results,
             keep_results=applied_keep_results,
-            min_score=applied_min_score,
             page_size=applied_page_size,
             page_delay_seconds=applied_page_delay_seconds,
             fresh=fresh,
@@ -213,7 +208,6 @@ def run_daily(
     candidate_path: Path | None = None,
     applied_presets: list[str] | None = None,
     applied_keep_results: int = DEFAULT_APPLIED_KEEP_RESULTS,
-    applied_min_score: int = DEFAULT_APPLIED_MIN_SCORE,
     applied_page_size: int = DEFAULT_APPLIED_PAGE_SIZE,
     applied_page_delay_seconds: float = DEFAULT_APPLIED_PAGE_DELAY_SECONDS,
 ) -> DailyRunReport:
@@ -237,7 +231,6 @@ def run_daily(
         candidate_source=candidate_source,
         applied_presets=selected_applied_presets,
         applied_keep_results=applied_keep_results,
-        applied_min_score=applied_min_score,
         applied_page_size=applied_page_size,
         applied_page_delay_seconds=applied_page_delay_seconds,
         candidate_path=candidate_path,

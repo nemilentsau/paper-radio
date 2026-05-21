@@ -153,7 +153,6 @@ class DailyRunTest(unittest.TestCase):
                 preset_names: list[str],
                 max_results: int,
                 keep_results: int,
-                min_score: int,
                 run_date: str,
                 page_size: int | None,
                 page_delay_seconds: float,
@@ -164,7 +163,6 @@ class DailyRunTest(unittest.TestCase):
                 )
                 self.assertEqual(max_results, 20)
                 self.assertEqual(keep_results, 5)
-                self.assertEqual(min_score, 3)
                 self.assertEqual(page_size, 0)
                 self.assertEqual(page_delay_seconds, 0.0)
                 candidate_dir = root / "data" / "candidates" / run_date
@@ -220,7 +218,6 @@ class DailyRunTest(unittest.TestCase):
                     agent="codex",
                     candidate_source="applied-domain",
                     applied_keep_results=5,
-                    applied_min_score=3,
                 )
 
             self.assertEqual(report.candidate_source, "applied-domain")

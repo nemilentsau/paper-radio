@@ -183,13 +183,15 @@ Reason:
 - It can reuse the current arXiv candidate, triage, fetch, review, dossier, and memory machinery.
 - It avoids mixing popularity/lab-prestige signals into selection before we have domain criteria.
 
-First version: arXiv-only, category plus keyword search.
+First version: arXiv-only category pulls followed by agent triage.
 
 Status: first slice implemented. `candidate-applied-domain` can fetch a larger
-arXiv metadata pool, score title/abstract matches against the applied preset
-portfolio, keep a small filtered candidate batch, and write ordinary candidate
-JSON/Markdown. `daily-run` can use this lane directly with
-`--source applied-domain`, or consume an existing batch with `--candidate-path`.
+arXiv metadata pool from the applied preset portfolio, keep a bounded raw
+category candidate batch for agent triage, and write ordinary candidate
+JSON/Markdown. Each preset uses Boolean `AND` between a non-AI domain category
+group and an AI/ML category group. It does not hard-filter abstracts with
+keyword rules. `daily-run` can use this lane directly with `--source
+applied-domain`, or consume an existing batch with `--candidate-path`.
 Use repeated `--applied-preset <preset>` arguments only when intentionally
 narrowing the run.
 
@@ -209,14 +211,8 @@ Initial domain buckets:
 - finance modeling: `q-fin.*`, `econ.*`, `stat.ML`, `cs.AI`
 - scientific literature/discovery: `cs.CL`, `cs.AI`, `cs.IR`, `stat.ML`, `q-bio.QM`
 
-Keyword families:
-
-- `"large language model"`, `LLM`, `language model`
-- `agent`, `RAG`, `retrieval augmented`
-- `foundation model`, `multimodal model`
-- `GPT`, `Claude`, `Gemini`, `Llama`, `Qwen`
-
-The current implementation should not try every bucket daily. Keep using explicit source-mode runs while presets are still being tuned:
+The current implementation uses the four-preset portfolio by default; keep using
+explicit source-mode runs while presets are still being tuned:
 
 ```bash
 uv run python -m paper_radio.cli daily-run \
@@ -241,7 +237,8 @@ uv run python -m paper_radio.cli candidate-applied-domain \
 By default, this command uses all four applied presets: `bio_medicine`,
 `chemistry_materials`, `finance_modeling`, and `scientific_discovery`. Repeat
 `--preset` only when intentionally narrowing the run. `--max-results` is per
-preset in the portfolio.
+preset in the portfolio, and `--keep-results` is applied per preset before
+cross-preset dedupe.
 
 Operational note: the first `--max-results 100` applied-domain fetch observed on 2026-05-21 timed out and an immediate retry triggered arXiv HTTP 429. A later CS smoke query with `--max-results 1` succeeded, but an applied-domain `--max-results 50` query timed out. Treat this as persistent enough to be policy: do not hammer the API after a timeout or 429, keep Export API requests serialized and at least three seconds apart, page broader applied fetches with `--page-size` and `--page-delay`, preserve the four-preset applied portfolio unless deliberately narrowing, and make cached candidate batches or known arXiv IDs the normal retry path.
 
@@ -255,8 +252,8 @@ Current presets:
 The current behavior is:
 
 1. Pull a larger arXiv metadata pool from selected domain categories.
-2. Filter/rank by LLM/foundation-model keywords.
-3. Add candidate metadata such as `applied_domain`, matched keywords, workflow terms, and applied-domain score.
+2. Keep the most recent category candidates per preset for agent triage.
+3. Add candidate metadata such as `applied_domain`, preset names, and source query categories.
 4. Triage candidates with domain-use-case criteria.
 5. Select a 10-paper episode set.
 6. Run the existing production pipeline unchanged after selection.

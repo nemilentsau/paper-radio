@@ -9,7 +9,7 @@ critique, and dossier writing. NotebookLM is only the final audio renderer.
 The current system can:
 
 1. Pull recent arXiv candidates.
-2. Pull applied-domain arXiv candidates with lightweight keyword/workflow scoring.
+2. Pull applied-domain arXiv candidates from category-bounded presets for agent triage.
 3. Triage them into a small episode set.
 4. Fetch PDFs and extracted full text.
 5. Generate compact paper review records with separate research and podcast scores.
@@ -112,6 +112,12 @@ By default, applied-domain discovery uses a four-preset portfolio:
 `bio_medicine`, `chemistry_materials`, `finance_modeling`, and
 `scientific_discovery`. Repeat `--applied-preset` only when intentionally
 narrowing the portfolio. In applied-domain mode, `--max-results` is per preset.
+`--keep-results` is also per preset before cross-preset dedupe, so the default
+portfolio is not reduced to one globally freshest category slice.
+Each preset queries arXiv with Boolean `AND` between a non-AI domain category
+group and an AI/ML category group. The candidate pull does not hard-filter
+abstracts with keyword rules; Codex or Claude triage decides which
+category-pulled papers are actually applied ML.
 
 For broader applied-domain discovery, fetch candidates in smaller pages first,
 then run the episode from the cached candidate file:

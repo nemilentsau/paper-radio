@@ -6,14 +6,10 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
 from paper_radio.discovery.applied_domains import (
-    APPLIED_DOMAIN_PRESETS,
     DEFAULT_APPLIED_DOMAIN_PRESETS,
     fetch_applied_domain_candidates,
     fetch_applied_domain_portfolio_candidates,
-    rank_applied_domain_candidates,
-    score_applied_domain_candidate,
 )
-from paper_radio.records.papers import PaperRecord
 
 SAMPLE_APPLIED_ATOM = """<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
@@ -27,6 +23,7 @@ SAMPLE_APPLIED_ATOM = """<?xml version="1.0" encoding="UTF-8"?>
       with expert comparison.
     </summary>
     <author><name>Example Clinician</name></author>
+    <category term="q-bio.QM" />
     <category term="cs.CL" />
   </entry>
   <entry>
@@ -42,63 +39,25 @@ SAMPLE_APPLIED_ATOM = """<?xml version="1.0" encoding="UTF-8"?>
 """
 
 
-def make_paper(title: str, abstract: str) -> PaperRecord:
-    return PaperRecord(
-        paper_id="arxiv-2605.11111",
-        source="arxiv",
-        source_id="2605.11111",
-        title=title,
-        authors=("Example Author",),
-        abstract=abstract,
-        published_at="2026-05-19T00:00:00Z",
-        updated_at="2026-05-20T00:00:00Z",
-        categories=("cs.CL",),
-        pdf_url="https://arxiv.org/pdf/2605.11111",
-        abs_url="https://arxiv.org/abs/2605.11111",
-        source_types=("arxiv_applied_domain",),
-        status="candidate",
-    )
+def atom_with_categories(source_id: str, title: str, updated: str, categories: list[str]) -> str:
+    category_tags = "\n".join(f'    <category term="{category}" />' for category in categories)
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry>
+    <id>http://arxiv.org/abs/{source_id}v1</id>
+    <updated>{updated}</updated>
+    <published>{updated}</published>
+    <title>{title}</title>
+    <summary>Representative category candidate for applied-domain agent triage.</summary>
+    <author><name>Example Author</name></author>
+{category_tags}
+  </entry>
+</feed>
+"""
 
 
 class AppliedDomainsTest(unittest.TestCase):
-    def test_score_applied_domain_candidate_records_keywords_and_workflow_terms(self):
-        preset = APPLIED_DOMAIN_PRESETS["bio_medicine"]
-        paper = make_paper(
-            "Clinical RAG Agents for Radiology Evidence Workflows",
-            "A large language model extracts evidence from EHR notes for expert decision support.",
-        )
-
-        metadata = score_applied_domain_candidate(paper, preset)
-
-        self.assertEqual(metadata["applied_domain"], "bio_medicine")
-        self.assertGreaterEqual(metadata["applied_domain_score"], 6)
-        self.assertIn("clinical", metadata["matched_applied_keywords"])
-        self.assertIn("evidence", metadata["matched_workflow_terms"])
-        self.assertIn("clinical", metadata["matched_required_terms"])
-        self.assertIn("large language model", metadata["matched_model_terms"])
-        self.assertEqual(metadata["application_signal"], "workflow_terms_present")
-
-    def test_rank_applied_domain_candidates_filters_weak_and_generic_domain_vocab(self):
-        preset = APPLIED_DOMAIN_PRESETS["bio_medicine"]
-        strong = make_paper(
-            "Clinical RAG Agents for Radiology Evidence Workflows",
-            "A large language model retrieval workflow extracts medical evidence for expert review.",
-        )
-        weak = make_paper("A Generic Benchmark", "A baseline model is tested on unrelated tasks.")
-        generic_rag = make_paper(
-            "BalanceRAG for Calibrated Retrieval",
-            "Large language models can enhance factuality through RAG and retrieval.",
-        )
-        non_llm_medical = make_paper(
-            "Cardiac Fat Segmentation With Classical Imaging",
-            "A clinical medical segmentation model estimates cardiac risk from computed tomography.",
-        )
-
-        ranked = rank_applied_domain_candidates([weak, generic_rag, non_llm_medical, strong], preset, min_score=2)
-
-        self.assertEqual([paper.paper_id for paper, _metadata in ranked], ["arxiv-2605.11111"])
-
-    def test_fetch_applied_domain_candidates_writes_filtered_metadata_batch(self):
+    def test_fetch_applied_domain_candidates_keeps_raw_category_batch_for_agent_triage(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             with patch("paper_radio.discovery.applied_domains.fetch_text", return_value=SAMPLE_APPLIED_ATOM):
@@ -107,7 +66,6 @@ class AppliedDomainsTest(unittest.TestCase):
                     preset_name="bio_medicine",
                     max_results=20,
                     keep_results=10,
-                    min_score=2,
                     run_date="2026-05-20",
                 )
 
@@ -118,8 +76,15 @@ class AppliedDomainsTest(unittest.TestCase):
         self.assertEqual([candidate["paper_id"] for candidate in candidates], ["arxiv-2605.11111"])
         self.assertEqual(candidates[0]["applied_domain"], "bio_medicine")
         self.assertIn("arxiv_applied_domain", candidates[0]["source_types"])
+        self.assertEqual(candidates[0]["applied_domain_selection_policy"], "category_pull_for_agent_triage")
+        self.assertEqual(candidates[0]["source_query_domain_categories"], ["q-bio.QM", "q-bio.GN", "q-bio.NC"])
+        self.assertIn("cs.CL", candidates[0]["source_query_ai_categories"])
+        self.assertNotIn("applied_domain_score", candidates[0])
+        self.assertNotIn("matched_required_terms", candidates[0])
         self.assertIn("Clinical RAG Agents", markdown)
-        self.assertIn("Applied-domain score", markdown)
+        self.assertIn("Applied selection policy", markdown)
+        self.assertIn("Source domain categories", markdown)
+        self.assertNotIn("Heuristic", markdown)
 
     def test_fetch_applied_domain_candidates_can_page_arxiv_requests(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -137,7 +102,6 @@ class AppliedDomainsTest(unittest.TestCase):
                     preset_name="bio_medicine",
                     max_results=40,
                     keep_results=10,
-                    min_score=2,
                     run_date="2026-05-20",
                     page_size=20,
                     page_delay_seconds=5.0,
@@ -149,6 +113,14 @@ class AppliedDomainsTest(unittest.TestCase):
 
         self.assertEqual([query["start"] for query in queries], [["0"], ["20"]])
         self.assertEqual([query["max_results"] for query in queries], [["20"], ["20"]])
+        expected_query = (
+            "(cat:q-bio.QM OR cat:q-bio.GN OR cat:q-bio.NC) "
+            "AND (cat:cs.LG OR cat:cs.CL OR cat:cs.AI OR cat:cs.CV OR cat:stat.ML)"
+        )
+        self.assertEqual(
+            queries[0]["search_query"],
+            [expected_query],
+        )
         self.assertEqual(delays, [5.0])
         self.assertEqual([candidate["paper_id"] for candidate in candidates], ["arxiv-2605.11111"])
 
@@ -167,7 +139,6 @@ class AppliedDomainsTest(unittest.TestCase):
                     preset_names=None,
                     max_results=1,
                     keep_results=10,
-                    min_score=2,
                     run_date="2026-05-20",
                 )
 
@@ -176,6 +147,54 @@ class AppliedDomainsTest(unittest.TestCase):
         self.assertEqual(paths.json_path.name, "arxiv_applied_domain.json")
         self.assertEqual(len(fetched_urls), len(DEFAULT_APPLIED_DOMAIN_PRESETS))
         self.assertEqual([candidate["paper_id"] for candidate in candidates], ["arxiv-2605.11111"])
+        self.assertEqual(candidates[0]["applied_domain_presets"], ["bio_medicine", "scientific_discovery"])
+        self.assertNotIn("applied_domain_score_by_preset", candidates[0])
+
+    def test_fetch_applied_domain_portfolio_keeps_candidates_per_preset_for_triage(self):
+        atoms = [
+            atom_with_categories(
+                "2605.30001",
+                "Clinical Workflow Candidate",
+                "2026-05-20T00:00:00Z",
+                ["q-bio.QM", "cs.CL"],
+            ),
+            atom_with_categories(
+                "2605.30002",
+                "Materials Workflow Candidate",
+                "2026-05-20T00:00:00Z",
+                ["cond-mat.mtrl-sci", "cs.LG"],
+            ),
+            atom_with_categories(
+                "2605.30003",
+                "Finance Workflow Candidate",
+                "2026-05-20T00:00:00Z",
+                ["q-fin.CP", "cs.AI"],
+            ),
+            atom_with_categories(
+                "2605.30004",
+                "Scientific Discovery Candidate",
+                "2026-05-20T00:00:00Z",
+                ["astro-ph.CO", "cs.IR"],
+            ),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            with patch("paper_radio.discovery.applied_domains.fetch_text", side_effect=atoms):
+                paths = fetch_applied_domain_portfolio_candidates(
+                    root,
+                    preset_names=None,
+                    max_results=10,
+                    keep_results=1,
+                    run_date="2026-05-20",
+                )
+
+            candidates = json.loads(paths.json_path.read_text(encoding="utf-8"))
+
+        self.assertEqual(len(candidates), len(DEFAULT_APPLIED_DOMAIN_PRESETS))
+        self.assertCountEqual(
+            [candidate["paper_id"] for candidate in candidates],
+            ["arxiv-2605.30001", "arxiv-2605.30002", "arxiv-2605.30003", "arxiv-2605.30004"],
+        )
 
 
 if __name__ == "__main__":

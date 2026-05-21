@@ -30,12 +30,14 @@ def _render_candidate_markdown(source: str, run_date: str, candidates: list[dict
     for candidate in candidates:
         affiliations = ", ".join(candidate.get("author_affiliations", []))
         trusted_orgs = ", ".join(candidate.get("trusted_orgs", []))
-        applied_domain = str(candidate.get("applied_domain_label", ""))
-        applied_score = candidate.get("applied_domain_score")
-        matched_keywords = ", ".join(candidate.get("matched_applied_keywords", []))
-        matched_workflow_terms = ", ".join(candidate.get("matched_workflow_terms", []))
-        matched_required_terms = ", ".join(candidate.get("matched_required_terms", []))
-        matched_model_terms = ", ".join(candidate.get("matched_model_terms", []))
+        applied_presets = ", ".join(candidate.get("applied_domain_presets", []))
+        applied_labels = ", ".join(candidate.get("applied_domain_labels", [])) or str(
+            candidate.get("applied_domain_label", "")
+        )
+        selection_policy = str(candidate.get("applied_domain_selection_policy", ""))
+        source_query_categories = ", ".join(candidate.get("source_query_categories", []))
+        source_query_domain_categories = ", ".join(candidate.get("source_query_domain_categories", []))
+        source_query_ai_categories = ", ".join(candidate.get("source_query_ai_categories", []))
         lines.extend(
             [
                 f"## {candidate['paper_id']}: {candidate['title']}",
@@ -46,14 +48,14 @@ def _render_candidate_markdown(source: str, run_date: str, candidates: list[dict
                 f"- Trusted org matches: {trusted_orgs or 'none'}",
                 *(
                     [
-                        f"- Applied domain: {applied_domain}",
-                        f"- Applied-domain score: {applied_score}",
-                        f"- Matched required domain terms: {matched_required_terms or 'none'}",
-                        f"- Matched model terms: {matched_model_terms or 'none'}",
-                        f"- Matched LLM/domain keywords: {matched_keywords or 'none'}",
-                        f"- Matched workflow terms: {matched_workflow_terms or 'none'}",
+                        f"- Applied query presets: {applied_presets or candidate.get('applied_domain', '')}",
+                        f"- Applied query labels: {applied_labels}",
+                        f"- Applied selection policy: {selection_policy}",
+                        f"- Source domain categories: {source_query_domain_categories}",
+                        f"- Source AI/ML categories: {source_query_ai_categories}",
+                        f"- Source query categories: {source_query_categories}",
                     ]
-                    if applied_domain
+                    if applied_presets
                     else []
                 ),
                 f"- Abstract URL: {candidate['abs_url']}",
