@@ -153,7 +153,7 @@ def run_daily(
         run_job(root / "jobs" / "triage.jsonl", job_id, agent, root=root)
         triage_job_ids_run.append(job_id)
 
-    promotion = promote_triage_results(root, paper_ids=paper_ids)
+    promotion = promote_triage_results(root, paper_ids=paper_ids, exclude_episode_path=episode_path)
     if not promotion.promoted_paper_ids:
         raise RuntimeError(f"No papers were promoted for daily run {run_date}")
 

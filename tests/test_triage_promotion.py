@@ -99,6 +99,7 @@ class TriagePromotionTest(unittest.TestCase):
             self.assertEqual(result.promoted_paper_ids, ["arxiv-2605.10912"])
             self.assertEqual(result.skipped_paper_ids, ["arxiv-2605.10916"])
             self.assertEqual(result.unrecognized_paper_ids, [])
+            self.assertEqual(result.duplicate_paper_ids, [])
             selected_json = root / "data" / "papers" / "arxiv-2605.10912.json"
             skipped_json = root / "data" / "papers" / "arxiv-2605.10916.json"
             data = json.loads(selected_json.read_text(encoding="utf-8"))
@@ -175,8 +176,97 @@ class TriagePromotionTest(unittest.TestCase):
             result = promote_triage_results(root, paper_ids=["arxiv-2605.10912"])
 
             self.assertEqual(result.promoted_paper_ids, ["arxiv-2605.10912"])
+            self.assertEqual(result.duplicate_paper_ids, [])
             self.assertTrue((root / "data" / "papers" / "arxiv-2605.10912.json").exists())
             self.assertFalse((root / "data" / "papers" / "arxiv-2605.10933.json").exists())
+
+    def test_promote_triage_results_skips_papers_used_in_previous_episodes(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            duplicate = candidate_record(
+                "arxiv-2605.20176",
+                "2605.20176",
+                "ClinSeekAgent",
+            )
+            write_json(
+                root / "episodes" / "2026-05-20" / "01_frontier_ml_roundup" / "manifest.json",
+                {
+                    "episode_id": "episode-2026-05-20-01-frontier-ml-roundup",
+                    "paper_ids": ["arxiv-2605.20176"],
+                },
+            )
+            write_jsonl(
+                root / "jobs" / "triage.jsonl",
+                [
+                    {
+                        "job_id": "triage-arxiv-2605.20176",
+                        "kind": "triage",
+                        "paper_id": "arxiv-2605.20176",
+                        "candidate": duplicate,
+                    },
+                ],
+            )
+            write_json(
+                root / "data" / "triage" / "arxiv-2605.20176.json",
+                {
+                    "paper_id": "arxiv-2605.20176",
+                    "title": duplicate["title"],
+                    "triage_rationale": "Looks relevant, but it already ran.",
+                    "decision": "advance_to_review",
+                },
+            )
+
+            result = promote_triage_results(root, paper_ids=["arxiv-2605.20176"])
+
+            self.assertEqual(result.promoted_paper_ids, [])
+            self.assertEqual(result.duplicate_paper_ids, ["arxiv-2605.20176"])
+            self.assertFalse((root / "data" / "papers" / "arxiv-2605.20176.json").exists())
+
+    def test_promote_triage_results_can_exclude_current_episode_from_duplicate_check(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paper = candidate_record(
+                "arxiv-2605.20176",
+                "2605.20176",
+                "ClinSeekAgent",
+            )
+            write_json(
+                root / "episodes" / "2026-05-20" / "02_applied_domain_llm_roundup" / "manifest.json",
+                {
+                    "episode_id": "episode-2026-05-20-02-applied-domain-llm-roundup",
+                    "paper_ids": ["arxiv-2605.20176"],
+                },
+            )
+            write_jsonl(
+                root / "jobs" / "triage.jsonl",
+                [
+                    {
+                        "job_id": "triage-arxiv-2605.20176",
+                        "kind": "triage",
+                        "paper_id": "arxiv-2605.20176",
+                        "candidate": paper,
+                    },
+                ],
+            )
+            write_json(
+                root / "data" / "triage" / "arxiv-2605.20176.json",
+                {
+                    "paper_id": "arxiv-2605.20176",
+                    "title": paper["title"],
+                    "triage_rationale": "Regenerating the same episode.",
+                    "decision": "advance_to_review",
+                },
+            )
+
+            result = promote_triage_results(
+                root,
+                paper_ids=["arxiv-2605.20176"],
+                exclude_episode_path=Path("episodes/2026-05-20/02_applied_domain_llm_roundup"),
+            )
+
+            self.assertEqual(result.promoted_paper_ids, ["arxiv-2605.20176"])
+            self.assertEqual(result.duplicate_paper_ids, [])
+            self.assertTrue((root / "data" / "papers" / "arxiv-2605.20176.json").exists())
 
 
 if __name__ == "__main__":
