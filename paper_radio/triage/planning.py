@@ -2,8 +2,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from paper_radio.io import read_json, upsert_jsonl_by_key
-from paper_radio.paths import project_relative, resolve_project_path
+from paper_radio.core.io import read_json, upsert_jsonl_by_key
+from paper_radio.core.paths import project_relative, resolve_project_path
 
 
 @dataclass(frozen=True)

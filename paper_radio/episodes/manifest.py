@@ -3,8 +3,8 @@ import re
 from pathlib import Path
 from typing import Any
 
-from paper_radio.episode_history import find_episode_paper_usage
-from paper_radio.papers import load_paper_record, paper_markdown_path
+from paper_radio.episodes.history import find_episode_paper_usage
+from paper_radio.records.papers import load_paper_record, paper_markdown_path
 
 MIN_REPEAT_REASON_CHARS = 24
 

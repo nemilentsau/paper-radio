@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from paper_radio.papers import PaperRecord
+from paper_radio.records.papers import PaperRecord
 
 
 @dataclass(frozen=True)

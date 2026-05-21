@@ -2,10 +2,10 @@ import argparse
 from pathlib import Path
 from typing import Any
 
-from paper_radio.agent_runner import run_job
-from paper_radio.config import PROJECT_ROOT
-from paper_radio.io import read_json
-from paper_radio.output_validation import OutputValidationError, validate_review_file
+from paper_radio.agents.runner import run_job
+from paper_radio.core.config import PROJECT_ROOT
+from paper_radio.core.io import read_json
+from paper_radio.validation.outputs import OutputValidationError, validate_review_file
 
 
 class ReviewReadinessError(OutputValidationError):

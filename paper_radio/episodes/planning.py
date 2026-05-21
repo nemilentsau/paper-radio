@@ -2,11 +2,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from paper_radio.io import read_json, upsert_jsonl_by_key
+from paper_radio.core.io import read_json, upsert_jsonl_by_key
+from paper_radio.core.paths import project_relative
+from paper_radio.discovery.source_fetch import validate_full_text_source
 from paper_radio.memory.cards import ensure_memory_scaffold, memory_cards_dir
-from paper_radio.papers import load_paper_record
-from paper_radio.paths import project_relative
-from paper_radio.source_fetch import validate_full_text_source
+from paper_radio.records.papers import load_paper_record
 
 
 @dataclass(frozen=True)

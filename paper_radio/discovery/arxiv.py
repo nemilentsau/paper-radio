@@ -4,9 +4,14 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
-from paper_radio.candidates import CandidatePaths, write_candidate_batch
-from paper_radio.org_signals import annotate_trusted_orgs, load_trusted_orgs
-from paper_radio.papers import PaperRecord, normalize_arxiv_paper_id, normalize_arxiv_source_id, write_paper_record
+from paper_radio.discovery.org_signals import annotate_trusted_orgs, load_trusted_orgs
+from paper_radio.records.candidates import CandidatePaths, write_candidate_batch
+from paper_radio.records.papers import (
+    PaperRecord,
+    normalize_arxiv_paper_id,
+    normalize_arxiv_source_id,
+    write_paper_record,
+)
 
 ARXIV_API_URL = "https://export.arxiv.org/api/query"
 ATOM_NS = {"atom": "http://www.w3.org/2005/Atom", "arxiv": "http://arxiv.org/schemas/atom"}

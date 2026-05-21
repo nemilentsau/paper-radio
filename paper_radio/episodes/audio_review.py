@@ -2,9 +2,9 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
-from paper_radio.io import read_json, write_json
-from paper_radio.notebooklm_handoff import NOTEBOOKLM_FORMAT, NOTEBOOKLM_LENGTH
-from paper_radio.paths import display_path, resolve_project_path
+from paper_radio.core.io import read_json, write_json
+from paper_radio.core.paths import display_path, resolve_project_path
+from paper_radio.episodes.notebooklm_handoff import NOTEBOOKLM_FORMAT, NOTEBOOKLM_LENGTH
 
 AUDIO_REVIEW_FILENAME = "audio_review.json"
 AUDIO_REVIEW_STATUSES = frozenset(("needs_review", "accepted", "revise_sources", "regenerate_audio"))

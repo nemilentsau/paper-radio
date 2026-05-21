@@ -5,9 +5,9 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
-from paper_radio.episode_history import find_episode_paper_usage
-from paper_radio.io import load_jsonl
-from paper_radio.papers import PaperRecord, write_paper_record
+from paper_radio.core.io import load_jsonl
+from paper_radio.episodes.history import find_episode_paper_usage
+from paper_radio.records.papers import PaperRecord, write_paper_record
 
 SELECTED_TRIAGE_DECISIONS = frozenset(("advance_to_review", "queue_for_review"))
 

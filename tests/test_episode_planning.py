@@ -3,8 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from paper_radio.episode_planning import write_episode_job_manifests
-from paper_radio.papers import PaperRecord, write_paper_record
+from paper_radio.episodes.planning import write_episode_job_manifests
+from paper_radio.records.papers import PaperRecord, write_paper_record
 
 
 def read_jsonl(path: Path) -> list[dict[str, object]]:

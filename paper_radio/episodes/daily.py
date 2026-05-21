@@ -3,19 +3,19 @@ import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
-from paper_radio.agent_jobs import find_job
-from paper_radio.agent_runner import run_job
-from paper_radio.applied_domains import fetch_applied_domain_candidates
-from paper_radio.arxiv import fetch_recent_candidates
-from paper_radio.config import PROJECT_ROOT
-from paper_radio.episode_manifest import create_episode_manifest
-from paper_radio.episode_planning import write_episode_job_manifests
-from paper_radio.episode_runner import run_episode
-from paper_radio.papers import load_paper_record
-from paper_radio.paths import resolve_project_path
-from paper_radio.source_fetch import SourceFetchError, fetch_paper_source, validate_full_text_source
-from paper_radio.triage_planning import write_triage_job_manifest
-from paper_radio.triage_promotion import promote_triage_results
+from paper_radio.agents.jobs import find_job
+from paper_radio.agents.runner import run_job
+from paper_radio.core.config import PROJECT_ROOT
+from paper_radio.core.paths import resolve_project_path
+from paper_radio.discovery.applied_domains import fetch_applied_domain_candidates
+from paper_radio.discovery.arxiv import fetch_recent_candidates
+from paper_radio.discovery.source_fetch import SourceFetchError, fetch_paper_source, validate_full_text_source
+from paper_radio.episodes.manifest import create_episode_manifest
+from paper_radio.episodes.planning import write_episode_job_manifests
+from paper_radio.episodes.runner import run_episode
+from paper_radio.records.papers import load_paper_record
+from paper_radio.triage.planning import write_triage_job_manifest
+from paper_radio.triage.promotion import promote_triage_results
 
 DEFAULT_DAILY_CATEGORIES = ("cs.LG", "cs.CL", "cs.AI")
 DEFAULT_DAILY_MAX_RESULTS = 10

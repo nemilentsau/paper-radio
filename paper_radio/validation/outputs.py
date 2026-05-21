@@ -4,8 +4,8 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any
 
+from paper_radio.episodes.notebooklm_handoff import validate_notebooklm_handoff
 from paper_radio.memory.cards import MemoryValidationError, validate_memory_update_record
-from paper_radio.notebooklm_handoff import validate_notebooklm_handoff
 
 REVIEW_STRING_FIELDS = (
     "one_line_claim",

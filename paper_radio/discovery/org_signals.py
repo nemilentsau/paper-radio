@@ -2,7 +2,7 @@ import json
 from dataclasses import dataclass, replace
 from pathlib import Path
 
-from paper_radio.papers import PaperRecord
+from paper_radio.records.papers import PaperRecord
 
 
 @dataclass(frozen=True)

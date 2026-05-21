@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from paper_radio.agent_runner import (
+from paper_radio.agents.runner import (
     build_claude_command,
     build_codex_command,
     check_agent_available,
@@ -101,7 +101,7 @@ class AgentRunnerTest(unittest.TestCase):
         self.assertIn('model_reasoning_effort="low"', command)
         self.assertIn("data/triage/arxiv-2604.01694.json", command)
 
-    @patch("paper_radio.agent_runner.subprocess.run")
+    @patch("paper_radio.agents.runner.subprocess.run")
     def test_run_codex_job_creates_output_parent_before_running_agent(self, run):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -172,7 +172,7 @@ class AgentRunnerTest(unittest.TestCase):
             self.assertIn("--json-schema", command)
             self.assertIn(json.dumps(schema), command)
 
-    @patch("paper_radio.agent_runner.subprocess.run")
+    @patch("paper_radio.agents.runner.subprocess.run")
     def test_run_claude_source_dossier_job_writes_json_and_notebooklm_bundle(self, run):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -261,7 +261,7 @@ class AgentRunnerTest(unittest.TestCase):
             self.assertIn("research_dossier.md", handoff)
             self.assertIn("data/reviews/arxiv-2604.01694.json", handoff)
 
-    @patch("paper_radio.agent_runner.subprocess.run")
+    @patch("paper_radio.agents.runner.subprocess.run")
     def test_run_claude_source_dossier_job_rejects_thin_dossier(self, run):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -330,7 +330,7 @@ class AgentRunnerTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "source dossier output"):
                 run_job(manifest_path, "episode-2026-05-12-01-dossier", "claude", root=root)
 
-    @patch("paper_radio.agent_runner.subprocess.run")
+    @patch("paper_radio.agents.runner.subprocess.run")
     def test_check_agent_available_reports_broken_cli_stderr(self, run):
         run.return_value = subprocess.CompletedProcess(
             args=["codex", "--version"],
@@ -342,7 +342,7 @@ class AgentRunnerTest(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "codex CLI is not usable"):
             check_agent_available("codex")
 
-    @patch("paper_radio.agent_runner.subprocess.run")
+    @patch("paper_radio.agents.runner.subprocess.run")
     def test_run_review_job_rejects_manifest_without_full_text_source(self, run):
         run.side_effect = AssertionError("subprocess should not run when review sources are invalid")
         with tempfile.TemporaryDirectory() as tmp:

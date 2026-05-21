@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from paper_radio.agent_jobs import (
+from paper_radio.agents.jobs import (
     MEMORY_UPDATE_SCHEMA,
     REVIEW_RECORD_SCHEMA,
     SOURCE_DOSSIER_SCHEMA,

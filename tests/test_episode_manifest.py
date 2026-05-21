@@ -3,8 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from paper_radio.episode_manifest import create_episode_manifest
-from paper_radio.papers import PaperRecord, write_paper_record
+from paper_radio.episodes.manifest import create_episode_manifest
+from paper_radio.records.papers import PaperRecord, write_paper_record
 
 
 class EpisodeManifestTest(unittest.TestCase):

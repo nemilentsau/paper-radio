@@ -7,7 +7,7 @@ from urllib.request import Request, urlopen
 
 from pypdf import PdfReader
 
-from paper_radio.papers import PaperRecord, load_paper_record, write_paper_record
+from paper_radio.records.papers import PaperRecord, load_paper_record, write_paper_record
 
 MIN_FULL_TEXT_CHARS = 1000
 

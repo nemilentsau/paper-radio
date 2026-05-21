@@ -1,6 +1,6 @@
 import unittest
 
-from paper_radio.config import (
+from paper_radio.core.config import (
     AUDIO_FORMAT,
     AUDIO_LANGUAGE,
     AUDIO_LENGTH,

@@ -2,8 +2,13 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from paper_radio.papers import PaperRecord, load_paper_record, write_paper_record
-from paper_radio.source_fetch import SourceFetchError, fetch_paper_source, paper_full_text_path, paper_pdf_path
+from paper_radio.discovery.source_fetch import (
+    SourceFetchError,
+    fetch_paper_source,
+    paper_full_text_path,
+    paper_pdf_path,
+)
+from paper_radio.records.papers import PaperRecord, load_paper_record, write_paper_record
 
 
 def make_paper() -> PaperRecord:

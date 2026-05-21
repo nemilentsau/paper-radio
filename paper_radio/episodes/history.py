@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Any
 
-from paper_radio.io import read_json
+from paper_radio.core.io import read_json
 
 
 def _resolve(root: Path, path: Path) -> Path:

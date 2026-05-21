@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Any
 
-from paper_radio.io import load_jsonl, write_json
+from paper_radio.core.io import load_jsonl, write_json
 from paper_radio.memory.cards import ALLOWED_CARD_TYPES
 from paper_radio.prompts import (
     build_job_prompt,

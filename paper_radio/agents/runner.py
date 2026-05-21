@@ -5,17 +5,17 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from paper_radio.agent_jobs import build_job_prompt, find_job
-from paper_radio.config import PROJECT_ROOT
+from paper_radio.agents.jobs import build_job_prompt, find_job
+from paper_radio.core.config import PROJECT_ROOT
+from paper_radio.discovery.source_fetch import validate_review_job_sources
+from paper_radio.episodes.notebooklm_handoff import handoff_path_for_bundle, render_notebooklm_handoff
 from paper_radio.memory.cards import apply_memory_update_file
 from paper_radio.memory.notes import write_memory_note
-from paper_radio.notebooklm_handoff import handoff_path_for_bundle, render_notebooklm_handoff
-from paper_radio.output_validation import (
+from paper_radio.validation.outputs import (
     OutputValidationError,
     validate_job_output,
     validate_source_dossier_record,
 )
-from paper_radio.source_fetch import validate_review_job_sources
 
 
 def check_agent_available(agent: str) -> None:

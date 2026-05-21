@@ -3,10 +3,10 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from paper_radio.arxiv import build_arxiv_query_url, fetch_text, parse_arxiv_atom
-from paper_radio.candidates import CandidatePaths, write_candidate_batch
-from paper_radio.org_signals import annotate_trusted_orgs, load_trusted_orgs
-from paper_radio.papers import PaperRecord
+from paper_radio.discovery.arxiv import build_arxiv_query_url, fetch_text, parse_arxiv_atom
+from paper_radio.discovery.org_signals import annotate_trusted_orgs, load_trusted_orgs
+from paper_radio.records.candidates import CandidatePaths, write_candidate_batch
+from paper_radio.records.papers import PaperRecord
 
 
 @dataclass(frozen=True)

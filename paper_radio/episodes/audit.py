@@ -2,12 +2,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from paper_radio.audio_review import validate_audio_review_file
-from paper_radio.episode_history import find_episode_paper_usage
-from paper_radio.episode_runner import validate_reviews_ready
-from paper_radio.io import load_jsonl, read_json
-from paper_radio.output_validation import OutputValidationError, validate_job_output
-from paper_radio.paths import display_path, resolve_project_path
+from paper_radio.core.io import load_jsonl, read_json
+from paper_radio.core.paths import display_path, resolve_project_path
+from paper_radio.episodes.audio_review import validate_audio_review_file
+from paper_radio.episodes.history import find_episode_paper_usage
+from paper_radio.episodes.runner import validate_reviews_ready
+from paper_radio.validation.outputs import OutputValidationError, validate_job_output
 
 
 @dataclass(frozen=True)

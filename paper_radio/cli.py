@@ -3,13 +3,15 @@ import json
 from datetime import date
 from pathlib import Path
 
-from paper_radio.agent_jobs import write_agent_job_artifacts
-from paper_radio.agent_runner import run_job
-from paper_radio.applied_domains import fetch_applied_domain_candidates
-from paper_radio.arxiv import fetch_recent_candidates, ingest_arxiv_ids
-from paper_radio.audio_review import write_audio_review_template
-from paper_radio.config import PROJECT_ROOT
-from paper_radio.daily_run import (
+from paper_radio.agents.jobs import write_agent_job_artifacts
+from paper_radio.agents.runner import run_job
+from paper_radio.core.config import PROJECT_ROOT
+from paper_radio.discovery.applied_domains import fetch_applied_domain_candidates
+from paper_radio.discovery.arxiv import fetch_recent_candidates, ingest_arxiv_ids
+from paper_radio.discovery.source_fetch import fetch_paper_source
+from paper_radio.episodes.audio_review import write_audio_review_template
+from paper_radio.episodes.audit import audit_episodes, validate_episode_artifacts
+from paper_radio.episodes.daily import (
     DEFAULT_APPLIED_DOMAIN_PRESET,
     DEFAULT_APPLIED_KEEP_RESULTS,
     DEFAULT_APPLIED_MIN_SCORE,
@@ -20,13 +22,11 @@ from paper_radio.daily_run import (
     default_daily_title,
     run_daily,
 )
-from paper_radio.episode_audit import audit_episodes, validate_episode_artifacts
-from paper_radio.episode_manifest import create_episode_manifest
-from paper_radio.episode_planning import write_episode_job_manifests
-from paper_radio.episode_runner import run_episode
-from paper_radio.source_fetch import fetch_paper_source
-from paper_radio.triage_planning import write_triage_job_manifest
-from paper_radio.triage_promotion import promote_triage_results
+from paper_radio.episodes.manifest import create_episode_manifest
+from paper_radio.episodes.planning import write_episode_job_manifests
+from paper_radio.episodes.runner import run_episode
+from paper_radio.triage.planning import write_triage_job_manifest
+from paper_radio.triage.promotion import promote_triage_results
 
 
 def cmd_init(args: argparse.Namespace) -> None:

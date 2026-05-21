@@ -4,12 +4,12 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from paper_radio.candidates import CandidatePaths
-from paper_radio.daily_run import run_daily
-from paper_radio.episode_planning import EpisodeJobPlan
-from paper_radio.papers import PaperRecord, write_paper_record
-from paper_radio.triage_planning import TriageJobPlan
-from paper_radio.triage_promotion import TriagePromotionResult
+from paper_radio.episodes.daily import run_daily
+from paper_radio.episodes.planning import EpisodeJobPlan
+from paper_radio.records.candidates import CandidatePaths
+from paper_radio.records.papers import PaperRecord, write_paper_record
+from paper_radio.triage.planning import TriageJobPlan
+from paper_radio.triage.promotion import TriagePromotionResult
 
 
 def make_paper(paper_id: str) -> PaperRecord:
@@ -107,13 +107,13 @@ class DailyRunTest(unittest.TestCase):
                 return [["episode"]]
 
             with (
-                patch("paper_radio.daily_run.fetch_recent_candidates", side_effect=fail_fetch_candidates),
-                patch("paper_radio.daily_run.write_triage_job_manifest") as plan_triage,
-                patch("paper_radio.daily_run.run_job"),
-                patch("paper_radio.daily_run.promote_triage_results", side_effect=fake_promote),
-                patch("paper_radio.daily_run.fetch_paper_source", side_effect=fake_fetch),
-                patch("paper_radio.daily_run.write_episode_job_manifests") as plan_episode,
-                patch("paper_radio.daily_run.run_episode", side_effect=fake_run_episode),
+                patch("paper_radio.episodes.daily.fetch_recent_candidates", side_effect=fail_fetch_candidates),
+                patch("paper_radio.episodes.daily.write_triage_job_manifest") as plan_triage,
+                patch("paper_radio.episodes.daily.run_job"),
+                patch("paper_radio.episodes.daily.promote_triage_results", side_effect=fake_promote),
+                patch("paper_radio.episodes.daily.fetch_paper_source", side_effect=fake_fetch),
+                patch("paper_radio.episodes.daily.write_episode_job_manifests") as plan_episode,
+                patch("paper_radio.episodes.daily.run_episode", side_effect=fake_run_episode),
             ):
                 plan_triage.return_value = TriageJobPlan(
                     job_ids=["triage-arxiv-2605.00001", "triage-arxiv-2605.00002"]
@@ -182,14 +182,14 @@ class DailyRunTest(unittest.TestCase):
                 raise AssertionError("arXiv recent fetch should not run for applied-domain source")
 
             with (
-                patch("paper_radio.daily_run.fetch_applied_domain_candidates", side_effect=fake_fetch_applied),
-                patch("paper_radio.daily_run.fetch_recent_candidates", side_effect=fail_fetch_recent),
-                patch("paper_radio.daily_run.write_triage_job_manifest") as plan_triage,
-                patch("paper_radio.daily_run.run_job"),
-                patch("paper_radio.daily_run.promote_triage_results", side_effect=fake_promote),
-                patch("paper_radio.daily_run.fetch_paper_source"),
-                patch("paper_radio.daily_run.write_episode_job_manifests") as plan_episode,
-                patch("paper_radio.daily_run.run_episode", return_value=[]),
+                patch("paper_radio.episodes.daily.fetch_applied_domain_candidates", side_effect=fake_fetch_applied),
+                patch("paper_radio.episodes.daily.fetch_recent_candidates", side_effect=fail_fetch_recent),
+                patch("paper_radio.episodes.daily.write_triage_job_manifest") as plan_triage,
+                patch("paper_radio.episodes.daily.run_job"),
+                patch("paper_radio.episodes.daily.promote_triage_results", side_effect=fake_promote),
+                patch("paper_radio.episodes.daily.fetch_paper_source"),
+                patch("paper_radio.episodes.daily.write_episode_job_manifests") as plan_episode,
+                patch("paper_radio.episodes.daily.run_episode", return_value=[]),
             ):
                 def fake_plan_triage(root: Path, candidate_path: Path):
                     self.write_triage_manifest(root, ["arxiv-2605.00003"])
@@ -247,13 +247,13 @@ class DailyRunTest(unittest.TestCase):
                 )
 
             with (
-                patch("paper_radio.daily_run.fetch_recent_candidates", side_effect=fake_fetch_candidates),
-                patch("paper_radio.daily_run.write_triage_job_manifest") as plan_triage,
-                patch("paper_radio.daily_run.run_job"),
-                patch("paper_radio.daily_run.promote_triage_results", side_effect=fake_promote),
-                patch("paper_radio.daily_run.fetch_paper_source"),
-                patch("paper_radio.daily_run.write_episode_job_manifests") as plan_episode,
-                patch("paper_radio.daily_run.run_episode", return_value=[]),
+                patch("paper_radio.episodes.daily.fetch_recent_candidates", side_effect=fake_fetch_candidates),
+                patch("paper_radio.episodes.daily.write_triage_job_manifest") as plan_triage,
+                patch("paper_radio.episodes.daily.run_job"),
+                patch("paper_radio.episodes.daily.promote_triage_results", side_effect=fake_promote),
+                patch("paper_radio.episodes.daily.fetch_paper_source"),
+                patch("paper_radio.episodes.daily.write_episode_job_manifests") as plan_episode,
+                patch("paper_radio.episodes.daily.run_episode", return_value=[]),
             ):
                 def fake_plan_triage(root: Path, candidate_path: Path):
                     self.write_triage_manifest(root, ["arxiv-2605.00001"])

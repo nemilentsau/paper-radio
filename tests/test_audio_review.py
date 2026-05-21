@@ -1,6 +1,6 @@
 import unittest
 
-from paper_radio.audio_review import validate_audio_review_record
+from paper_radio.episodes.audio_review import validate_audio_review_record
 
 
 def valid_record() -> dict[str, object]:

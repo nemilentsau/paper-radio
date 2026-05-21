@@ -4,9 +4,9 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from paper_radio.audio_review import write_audio_review_template
-from paper_radio.episode_audit import validate_episode_artifacts
-from paper_radio.notebooklm_handoff import render_notebooklm_handoff
+from paper_radio.episodes.audio_review import write_audio_review_template
+from paper_radio.episodes.audit import validate_episode_artifacts
+from paper_radio.episodes.notebooklm_handoff import render_notebooklm_handoff
 
 DOSSIER = """## Episode Metadata
 

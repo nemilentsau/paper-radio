@@ -3,8 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from paper_radio.candidates import write_candidate_batch
-from paper_radio.papers import PaperRecord
+from paper_radio.records.candidates import write_candidate_batch
+from paper_radio.records.papers import PaperRecord
 
 
 def make_paper(paper_id: str = "arxiv-2604.01694") -> PaperRecord:

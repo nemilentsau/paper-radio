@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from paper_radio.triage_promotion import normalize_triage_decision, promote_triage_results
+from paper_radio.triage.promotion import normalize_triage_decision, promote_triage_results
 
 
 def write_json(path: Path, data: object) -> None:

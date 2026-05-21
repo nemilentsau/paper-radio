@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from paper_radio.triage_planning import write_triage_job_manifest
+from paper_radio.triage.planning import write_triage_job_manifest
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:

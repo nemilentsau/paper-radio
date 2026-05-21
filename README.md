@@ -279,8 +279,8 @@ schema-shaped so runs can be validated, resumed, and handed off cleanly.
 
 Before expanding source lanes further, keep the structure pass narrow:
 
-- shared JSON/JSONL helpers live in `paper_radio/io.py`
-- project path helpers live in `paper_radio/paths.py`
+- shared JSON/JSONL helpers live in `paper_radio/core/io.py`
+- project path helpers live in `paper_radio/core/paths.py`
 - job prompt text lives in `paper_radio/prompts/`
 - keep `paper_radio/memory/` focused on notes, cards, retrieval, and validation
 - keep the production runner explicit and ordered

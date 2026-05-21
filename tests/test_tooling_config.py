@@ -2,7 +2,7 @@ import os
 import tomllib
 import unittest
 
-from paper_radio.config import PROJECT_ROOT
+from paper_radio.core.config import PROJECT_ROOT
 
 
 class ToolingConfigTest(unittest.TestCase):

@@ -6,6 +6,10 @@ The current package works, but the root `paper_radio/` directory has become too 
 
 This refactor should make the codebase easier to navigate without changing the production behavior.
 
+## Implementation Status
+
+Implemented. The root package now keeps `paper_radio.cli` as the public entry point and moves the former root-level implementation modules into the package groups below. No compatibility shim modules were added.
+
 ## Non-Goals
 
 - Do not redesign schemas.
