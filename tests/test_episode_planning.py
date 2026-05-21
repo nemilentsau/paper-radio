@@ -78,7 +78,7 @@ class EpisodePlanningTest(unittest.TestCase):
                 ["data/papers/arxiv-2604.01694.md", "data/papers/fulltext/arxiv-2604.01694.txt"],
             )
             self.assertEqual(review_jobs[0]["output_path"], "data/reviews/arxiv-2604.01694.json")
-            self.assertEqual(review_jobs[0]["schema_path"], "agent_jobs/schemas/review-record.schema.json")
+            self.assertNotIn("schema_path", review_jobs[0])
 
             self.assertEqual(len(source_jobs), 1)
             self.assertEqual(source_jobs[0]["kind"], "source_dossier")
@@ -93,12 +93,14 @@ class EpisodePlanningTest(unittest.TestCase):
                 "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
             )
             self.assertEqual(source_jobs[0]["memory_note_path"], "episodes/2026-05-12/01_peft/memory_note.md")
+            self.assertNotIn("schema_path", source_jobs[0])
 
             self.assertEqual(len(memory_jobs), 1)
             self.assertEqual(memory_jobs[0]["kind"], "promote_memory")
             self.assertEqual(memory_jobs[0]["job_id"], "episode-2026-05-12-01-promote-memory")
             self.assertEqual(memory_jobs[0]["memory_note_path"], "episodes/2026-05-12/01_peft/memory_note.md")
             self.assertEqual(memory_jobs[0]["vocab_path"], "data/memory/vocab.json")
+            self.assertNotIn("schema_path", memory_jobs[0])
             self.assertTrue((root / "data" / "memory" / "vocab.json").exists())
 
     def test_write_episode_job_manifests_upserts_existing_jobs(self):

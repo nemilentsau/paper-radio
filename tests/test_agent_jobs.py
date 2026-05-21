@@ -4,8 +4,9 @@ import unittest
 from pathlib import Path
 from typing import Any
 
+from paper_radio.agents.contracts import schema_for_kind, schema_path_for_job, schema_path_for_kind
 from paper_radio.agents.jobs import write_agent_job_artifacts
-from paper_radio.core.config import MEMORY_UPDATE_SCHEMA_PATH, PROJECT_ROOT, SOURCE_DOSSIER_SCHEMA_PATH
+from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.prompts import build_job_prompt, build_source_dossier_prompt
 
 
@@ -13,11 +14,17 @@ class AgentJobsTest(unittest.TestCase):
     def _schema(self, schema_path: str) -> dict[str, Any]:
         return json.loads((PROJECT_ROOT / schema_path).read_text(encoding="utf-8"))
 
+    def test_contract_registry_maps_kinds_to_schema_paths_and_objects(self):
+        self.assertEqual(schema_path_for_kind("triage"), "agent_jobs/schemas/triage-record.schema.json")
+        self.assertEqual(schema_path_for_job({"kind": "review"}), "agent_jobs/schemas/review-record.schema.json")
+        self.assertIn("research_dossier_markdown", schema_for_kind("source_dossier")["required"])
+        self.assertEqual(schema_for_kind("source_dossier"), self._schema(schema_path_for_kind("source_dossier")))
+
     def test_schemas_define_standalone_paper_radio_records(self):
-        triage_schema = self._schema("agent_jobs/schemas/triage-record.schema.json")
-        review_schema = self._schema("agent_jobs/schemas/review-record.schema.json")
-        source_schema = self._schema(SOURCE_DOSSIER_SCHEMA_PATH)
-        memory_schema = self._schema(MEMORY_UPDATE_SCHEMA_PATH)
+        triage_schema = self._schema(schema_path_for_kind("triage"))
+        review_schema = self._schema(schema_path_for_kind("review"))
+        source_schema = self._schema(schema_path_for_kind("source_dossier"))
+        memory_schema = self._schema(schema_path_for_kind("promote_memory"))
 
         self.assertIn("paper_id", triage_schema["required"])
         self.assertIn("triage_rationale", triage_schema["required"])
@@ -36,6 +43,20 @@ class AgentJobsTest(unittest.TestCase):
     def test_write_agent_job_artifacts_creates_schema_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
+            manifest = root / "agent_jobs" / "manifests" / "triage.jsonl"
+            manifest.parent.mkdir(parents=True)
+            manifest.write_text(
+                json.dumps(
+                    {
+                        "job_id": "triage-arxiv-2604.01694",
+                        "kind": "triage",
+                        "output_path": "data/triage/arxiv-2604.01694.json",
+                        "schema_path": "agent_jobs/schemas/triage-record.schema.json",
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
 
             write_agent_job_artifacts(root)
 
@@ -46,8 +67,10 @@ class AgentJobsTest(unittest.TestCase):
             self.assertTrue((root / "agent_jobs" / "README.md").exists())
 
             source_schema = json.loads((root / "agent_jobs" / "schemas" / "source-dossier.schema.json").read_text())
+            cleaned_manifest = [json.loads(line) for line in manifest.read_text(encoding="utf-8").splitlines()]
             self.assertIn("research_dossier_markdown", source_schema["required"])
             self.assertIn("recommended_upload_sources", source_schema["required"])
+            self.assertNotIn("schema_path", cleaned_manifest[0])
 
     def test_source_dossier_prompt_embeds_review_records_without_citation_noise(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -66,13 +89,13 @@ class AgentJobsTest(unittest.TestCase):
             )
             job = {
                 "job_id": "episode-2026-05-12-01-dossier",
+                "kind": "source_dossier",
                 "episode_id": "episode-2026-05-12-01",
                 "title": "PEFT papers with stale baselines",
                 "episode_type": "comparison",
                 "paper_ids": ["arxiv-2604.01694"],
                 "review_paths": ["data/reviews/arxiv-2604.01694.json"],
                 "bundle_output_path": "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
-                "schema_path": "agent_jobs/schemas/source-dossier.schema.json",
             }
 
             prompt = build_source_dossier_prompt(job, root=root)
@@ -99,7 +122,6 @@ class AgentJobsTest(unittest.TestCase):
             "candidate": candidate,
             "input_paths": ["data/candidates/2026-05-12/arxiv.json"],
             "output_path": "data/triage/arxiv-2604.01694.json",
-            "schema_path": "agent_jobs/schemas/triage-record.schema.json",
         }
 
         prompt = build_job_prompt(job)
@@ -127,7 +149,6 @@ class AgentJobsTest(unittest.TestCase):
                 "kind": "promote_memory",
                 "episode_id": "episode-2026-05-12-01",
                 "output_path": "episodes/2026-05-12/01_peft/memory_update.json",
-                "schema_path": "agent_jobs/schemas/memory-update.schema.json",
                 "memory_note_path": "episodes/2026-05-12/01_peft/memory_note.md",
                 "bundle_output_path": "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
                 "vocab_path": "data/memory/vocab.json",

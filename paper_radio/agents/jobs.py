@@ -1,17 +1,13 @@
 from pathlib import Path
 from typing import Any
 
+from paper_radio.agents.contracts import JOB_CONTRACTS, write_job_schemas
 from paper_radio.core.config import (
     AGENT_JOBS_DIRNAME,
     JOB_MANIFESTS_DIRNAME,
     JOB_SCHEMAS_DIRNAME,
-    MEMORY_UPDATE_SCHEMA_PATH,
-    PROJECT_ROOT,
-    REVIEW_SCHEMA_PATH,
-    SOURCE_DOSSIER_SCHEMA_PATH,
-    TRIAGE_SCHEMA_PATH,
 )
-from paper_radio.core.io import load_jsonl
+from paper_radio.core.io import load_jsonl, write_jsonl
 
 
 def review_job_id(paper_id: str) -> str:
@@ -26,25 +22,38 @@ def promote_memory_job_id(episode_id: str) -> str:
     return f"{episode_id}-promote-memory"
 
 
-SCHEMA_PATHS = (
-    TRIAGE_SCHEMA_PATH,
-    REVIEW_SCHEMA_PATH,
-    SOURCE_DOSSIER_SCHEMA_PATH,
-    MEMORY_UPDATE_SCHEMA_PATH,
-)
-
 JOBS_README = """# Paper Radio Agent Jobs
 
-This directory holds the contracts for headless Codex or Claude Code runs.
+This generated directory holds the contracts for headless Codex or Claude Code runs.
 
 - `manifests/triage.jsonl`: fast paper triage jobs
 - `manifests/reviews.jsonl`: full paper review jobs
 - `manifests/source-dossiers.jsonl`: episode-level NotebookLM source dossier jobs
 - `manifests/memory-updates.jsonl`: post-dossier durable memory promotion jobs
-- `schemas/*.schema.json`: structured output contracts passed to headless agents
+- `schemas/*.schema.json`: generated structured output contracts passed to headless agents
 
 Use `scripts/run_episode` for production episode runs so review readiness is checked before a source dossier is created.
 """
+
+
+def _strip_generated_schema_paths(root: Path) -> None:
+    for contract in JOB_CONTRACTS:
+        manifest_path = root / JOB_MANIFESTS_DIRNAME / contract.manifest_name
+        rows = load_jsonl(manifest_path)
+        if not rows:
+            continue
+        cleaned: list[dict[str, Any]] = []
+        changed = False
+        for row in rows:
+            if "schema_path" in row:
+                updated = dict(row)
+                updated.pop("schema_path", None)
+                cleaned.append(updated)
+                changed = True
+            else:
+                cleaned.append(row)
+        if changed:
+            write_jsonl(manifest_path, cleaned)
 
 
 def write_agent_job_artifacts(root: Path) -> None:
@@ -53,11 +62,8 @@ def write_agent_job_artifacts(root: Path) -> None:
     manifests_dir = root / JOB_MANIFESTS_DIRNAME
     schemas_dir.mkdir(parents=True, exist_ok=True)
     manifests_dir.mkdir(parents=True, exist_ok=True)
-    for schema_path in SCHEMA_PATHS:
-        source_path = PROJECT_ROOT / schema_path
-        target_path = root / schema_path
-        if source_path.resolve() != target_path.resolve():
-            target_path.write_text(source_path.read_text(encoding="utf-8"), encoding="utf-8")
+    write_job_schemas(schemas_dir)
+    _strip_generated_schema_paths(root)
     (agent_jobs_dir / "README.md").write_text(JOBS_README, encoding="utf-8")
 
 

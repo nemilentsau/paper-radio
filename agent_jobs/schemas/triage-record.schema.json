@@ -1,43 +1,43 @@
 {
-  "type": "object",
+  "additionalProperties": false,
   "properties": {
-    "paper_id": {
-      "type": "string"
-    },
-    "title": {
-      "type": "string"
-    },
     "core_claim": {
       "type": "string"
     },
-    "triage_rationale": {
-      "type": "string"
-    },
-    "topic_tags": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "likely_red_flags": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "research_score_estimate": {
-      "type": "number"
-    },
-    "podcast_score_estimate": {
-      "type": "number"
-    },
     "decision": {
-      "type": "string",
       "enum": [
         "advance_to_review",
         "queue_for_review",
         "skip"
-      ]
+      ],
+      "type": "string"
+    },
+    "likely_red_flags": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "paper_id": {
+      "type": "string"
+    },
+    "podcast_score_estimate": {
+      "type": "number"
+    },
+    "research_score_estimate": {
+      "type": "number"
+    },
+    "title": {
+      "type": "string"
+    },
+    "topic_tags": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "triage_rationale": {
+      "type": "string"
     }
   },
   "required": [
@@ -51,5 +51,5 @@
     "podcast_score_estimate",
     "decision"
   ],
-  "additionalProperties": false
+  "type": "object"
 }

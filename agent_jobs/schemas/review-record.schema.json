@@ -1,65 +1,65 @@
 {
-  "type": "object",
+  "additionalProperties": false,
   "properties": {
-    "paper_id": {
-      "type": "string"
+    "citations": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "missing_ablations": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "missing_baselines": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
     },
     "one_line_claim": {
       "type": "string"
     },
-    "what_they_tested": {
+    "overclaim_score": {
+      "type": "number"
+    },
+    "paper_id": {
       "type": "string"
     },
+    "podcast_score": {
+      "type": "number"
+    },
+    "positive_signals": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "red_flags": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "replication_interest": {
+      "type": "number"
+    },
+    "research_score": {
+      "type": "number"
+    },
     "strongest_point": {
+      "type": "string"
+    },
+    "verdict": {
       "type": "string"
     },
     "weakest_point": {
       "type": "string"
     },
-    "missing_baselines": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "missing_ablations": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "red_flags": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "positive_signals": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
-    },
-    "research_score": {
-      "type": "number"
-    },
-    "podcast_score": {
-      "type": "number"
-    },
-    "overclaim_score": {
-      "type": "number"
-    },
-    "replication_interest": {
-      "type": "number"
-    },
-    "verdict": {
+    "what_they_tested": {
       "type": "string"
-    },
-    "citations": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
     }
   },
   "required": [
@@ -79,5 +79,5 @@
     "verdict",
     "citations"
   ],
-  "additionalProperties": false
+  "type": "object"
 }

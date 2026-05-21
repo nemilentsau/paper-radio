@@ -1,38 +1,42 @@
 {
-  "type": "object",
+  "additionalProperties": false,
   "properties": {
-    "episode_id": {
-      "type": "string"
+    "citations": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
     },
-    "title": {
+    "episode_id": {
       "type": "string"
     },
     "episode_type": {
       "type": "string"
     },
-    "research_dossier_markdown": {
-      "type": "string"
+    "missing_inputs": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
     },
     "recommended_upload_sources": {
-      "type": "array",
-      "maxItems": 2,
       "items": {
-        "type": "object",
+        "additionalProperties": false,
         "properties": {
           "paper_id": {
+            "type": "string"
+          },
+          "rationale": {
             "type": "string"
           },
           "source_path": {
             "type": "string"
           },
           "source_type": {
-            "type": "string",
             "enum": [
               "paper_pdf",
               "paper_markdown"
-            ]
-          },
-          "rationale": {
+            ],
             "type": "string"
           }
         },
@@ -42,20 +46,16 @@
           "source_type",
           "rationale"
         ],
-        "additionalProperties": false
-      }
+        "type": "object"
+      },
+      "maxItems": 2,
+      "type": "array"
     },
-    "citations": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
+    "research_dossier_markdown": {
+      "type": "string"
     },
-    "missing_inputs": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
+    "title": {
+      "type": "string"
     }
   },
   "required": [
@@ -67,5 +67,5 @@
     "citations",
     "missing_inputs"
   ],
-  "additionalProperties": false
+  "type": "object"
 }

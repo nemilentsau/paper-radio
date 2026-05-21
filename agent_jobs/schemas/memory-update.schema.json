@@ -1,27 +1,68 @@
 {
-  "type": "object",
+  "additionalProperties": false,
   "properties": {
+    "citations": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
     "episode_id": {
       "type": "string"
     },
-    "updates": {
-      "type": "array",
-      "maxItems": 3,
+    "no_update_reason": {
+      "type": "string"
+    },
+    "proposed_new_tags": {
       "items": {
-        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "aliases": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "tag": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tag",
+          "aliases",
+          "rationale"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "updates": {
+      "items": {
+        "additionalProperties": false,
         "properties": {
           "action": {
-            "type": "string",
             "enum": [
               "create",
               "update"
-            ]
+            ],
+            "type": "string"
+          },
+          "aliases": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "body_markdown": {
+            "type": "string"
           },
           "card_path": {
             "type": "string"
           },
           "card_type": {
-            "type": "string",
             "enum": [
               "benchmark",
               "domain",
@@ -29,33 +70,25 @@
               "method",
               "red-flag",
               "topic"
-            ]
-          },
-          "tags": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "aliases": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "evidence": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "updated_at": {
-            "type": "string"
-          },
-          "body_markdown": {
+            ],
             "type": "string"
           },
           "changelog_entry": {
+            "type": "string"
+          },
+          "evidence": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "updated_at": {
             "type": "string"
           }
         },
@@ -70,43 +103,10 @@
           "body_markdown",
           "changelog_entry"
         ],
-        "additionalProperties": false
-      }
-    },
-    "proposed_new_tags": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "tag": {
-            "type": "string"
-          },
-          "aliases": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "rationale": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "tag",
-          "aliases",
-          "rationale"
-        ],
-        "additionalProperties": false
-      }
-    },
-    "no_update_reason": {
-      "type": "string"
-    },
-    "citations": {
-      "type": "array",
-      "items": {
-        "type": "string"
-      }
+        "type": "object"
+      },
+      "maxItems": 3,
+      "type": "array"
     }
   },
   "required": [
@@ -116,5 +116,5 @@
     "no_update_reason",
     "citations"
   ],
-  "additionalProperties": false
+  "type": "object"
 }

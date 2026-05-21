@@ -253,8 +253,8 @@ not in a separate debate-format audio mode.
 paper_radio/      Python package
 scripts/          thin production command wrappers
 agent_jobs/       headless agent manifests and output schemas
-  manifests/      JSONL manifests for headless agent jobs
-  schemas/        JSON schemas for generated records
+  manifests/      generated JSONL manifests for headless agent jobs
+  schemas/        generated JSON schemas for generated records
 config/           source-signal configuration
 data/             generated candidates, papers, reviews, and triage records
 episodes/         dated episode manifests, dossiers, bundles, and artifacts
@@ -264,6 +264,8 @@ tests/            unit tests
 
 Generated `data/` and `episodes/` artifacts are provenance. They should stay
 schema-shaped so runs can be validated, resumed, and handed off cleanly.
+Generated job manifests should not carry schema paths; the runner derives them
+from `paper_radio.agents.contracts`.
 
 ## Design Principles
 

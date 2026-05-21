@@ -45,7 +45,7 @@ class TriagePlanningTest(unittest.TestCase):
             )
             self.assertEqual(jobs[0]["input_paths"], ["data/candidates/2026-05-12/arxiv.json"])
             self.assertEqual(jobs[0]["output_path"], "data/triage/arxiv-2604.01694.json")
-            self.assertEqual(jobs[0]["schema_path"], "agent_jobs/schemas/triage-record.schema.json")
+            self.assertNotIn("schema_path", jobs[0])
 
 
 if __name__ == "__main__":
