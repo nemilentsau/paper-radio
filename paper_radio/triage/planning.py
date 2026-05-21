@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from paper_radio.core.config import JOB_MANIFESTS_DIRNAME, TRIAGE_SCHEMA_PATH
+from paper_radio.agents.contracts import manifest_path_for_kind
 from paper_radio.core.io import read_json, upsert_jsonl_by_key
 from paper_radio.core.paths import project_relative, resolve_project_path
 
@@ -30,8 +30,7 @@ def write_triage_job_manifest(root: Path, candidate_path: Path) -> TriageJobPlan
                 "candidate": candidate,
                 "input_paths": [relative_candidate_path],
                 "output_path": f"data/triage/{candidate['paper_id']}.json",
-                "schema_path": TRIAGE_SCHEMA_PATH,
             }
         )
-    upsert_jsonl_by_key(root / JOB_MANIFESTS_DIRNAME / "triage.jsonl", jobs)
+    upsert_jsonl_by_key(manifest_path_for_kind(root, "triage"), jobs)
     return TriageJobPlan(job_ids=[str(job["job_id"]) for job in jobs])

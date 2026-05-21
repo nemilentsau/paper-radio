@@ -1,12 +1,13 @@
-import argparse
 import json
 import subprocess
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+from paper_radio.agents.contracts import job_contract
 from paper_radio.agents.jobs import find_job
 from paper_radio.core.config import PROJECT_ROOT
+from paper_radio.core.io import write_json
 from paper_radio.core.paths import resolve_project_path
 from paper_radio.discovery.source_fetch import validate_review_job_sources
 from paper_radio.episodes.notebooklm_handoff import handoff_path_for_bundle, render_notebooklm_handoff
@@ -35,30 +36,34 @@ def check_agent_available(agent: str) -> None:
 
 
 def build_codex_command(job: Mapping[str, object], prompt: str) -> list[str]:
+    contract = job_contract(job["kind"])
     command = [
         "codex",
         "exec",
-        "--sandbox",
-        "workspace-write",
-        "--output-schema",
-        str(job["schema_path"]),
-        "-o",
-        str(job["output_path"]),
-        prompt,
     ]
-    if job.get("kind") == "triage":
-        command[2:2] = [
-            "--ignore-user-config",
-            "--model",
-            "gpt-5.4-mini",
-            "-c",
-            'model_reasoning_effort="low"',
+    if contract.codex_ignore_user_config:
+        command.append("--ignore-user-config")
+    if contract.codex_model:
+        command.extend(["--model", contract.codex_model])
+    if contract.codex_reasoning_effort:
+        command.extend(["-c", f'model_reasoning_effort="{contract.codex_reasoning_effort}"'])
+    command.extend(
+        [
+            "--sandbox",
+            "workspace-write",
+            "--output-schema",
+            contract.schema_path,
+            "-o",
+            str(job["output_path"]),
+            prompt,
         ]
+    )
     return command
 
 
 def build_claude_command(job: Mapping[str, object], prompt: str, root: Path = PROJECT_ROOT) -> list[str]:
-    schema = (root / str(job["schema_path"])).read_text(encoding="utf-8")
+    contract = job_contract(job["kind"])
+    schema = json.dumps(contract.schema, ensure_ascii=False)
     return [
         "claude",
         "-p",
@@ -68,6 +73,18 @@ def build_claude_command(job: Mapping[str, object], prompt: str, root: Path = PR
         "--json-schema",
         schema,
     ]
+
+
+_WRITTEN_SCHEMAS: set[Path] = set()
+
+
+def _write_schema_for_job(job: Mapping[str, object], root: Path) -> None:
+    contract = job_contract(job["kind"])
+    schema_path = resolve_project_path(root, contract.schema_path)
+    if schema_path in _WRITTEN_SCHEMAS:
+        return
+    write_json(schema_path, contract.schema, sort_keys=True)
+    _WRITTEN_SCHEMAS.add(schema_path)
 
 
 def _normalize_source_dossier_output(job: Mapping[str, object], output: Any) -> Any:
@@ -193,6 +210,7 @@ def run_job(
     job = find_job(manifest_path, job_id)
     validate_review_job_sources(root, job)
     if not dry_run:
+        _write_schema_for_job(job, root)
         check_agent_available(agent)
     prompt = build_job_prompt(job, root=root)
     if agent == "codex":
@@ -222,24 +240,3 @@ def run_job(
         _validate_written_job_output(job, root)
         _apply_valid_job_side_effects(job, root)
     return command
-
-
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Run Codex CLI or Claude Code headless Paper Radio jobs")
-    parser.add_argument("--manifest", required=True, type=Path, help="JSONL job manifest path")
-    parser.add_argument("--job-id", required=True, help="Job id from the manifest")
-    parser.add_argument("--agent", required=True, choices=("codex", "claude"), help="Headless agent backend")
-    parser.add_argument("--dry-run", action="store_true", help="Print the command without executing it")
-    return parser
-
-
-def main() -> None:
-    args = build_parser().parse_args()
-    manifest = args.manifest if args.manifest.is_absolute() else PROJECT_ROOT / args.manifest
-    command = run_job(manifest, args.job_id, args.agent, dry_run=args.dry_run)
-    if args.dry_run:
-        print(json.dumps(command, indent=2))
-
-
-if __name__ == "__main__":
-    main()

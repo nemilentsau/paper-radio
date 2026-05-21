@@ -8,11 +8,19 @@ This refactor should make the codebase easier to navigate without changing the p
 
 ## Implementation Status
 
-Implemented. The root package now keeps `paper_radio.cli` as the public entry point and moves the former root-level implementation modules into the package groups below. No compatibility shim modules were added.
+Implemented. The root package now keeps `paper_radio.cli` as the public entry point and moves the former root-level implementation modules into package groups. No compatibility shim modules were added.
+
+Follow-up contract cleanup is also implemented:
+
+- schema definitions live in `paper_radio/contracts/schemas.py`
+- job kind metadata lives in `paper_radio/agents/contracts.py`
+- generated job rows do not carry `schema_path`
+- `agent_jobs/schemas/*.schema.json` is generated from the registry
+- `paper_radio.agents.runner` and `paper_radio.episodes.runner` no longer expose separate parsers; CLI routing stays in `paper_radio.cli`
 
 ## Non-Goals
 
-- Do not redesign schemas.
+- Do not broaden schemas outside explicit contract changes. Schema source objects live in `paper_radio/contracts/schemas.py`.
 - Do not rewrite prompts.
 - Do not change the production episode order.
 - Do not add a database, framework, plugin layer, or runtime dependency.
@@ -28,7 +36,7 @@ Keep these stable:
 - `paper-radio` console entry point
 - `scripts/run_episode`
 - documented CLI commands and flags
-- generated artifact schemas under `agent_jobs/schemas/`
+- generated artifact schemas under `agent_jobs/schemas/`, written from `paper_radio.agents.contracts`
 
 Everything else inside `paper_radio/` can move if tests and commands are updated.
 
@@ -74,8 +82,13 @@ paper_radio/
 
   agents/
     __init__.py
+    contracts.py
     jobs.py
     runner.py
+
+  contracts/
+    __init__.py
+    schemas.py
 
   validation/
     __init__.py
@@ -129,6 +142,7 @@ Keep imports flowing in this direction:
 
 ```text
 core
+  -> contracts
   -> records
   -> discovery
   -> triage
@@ -145,6 +159,7 @@ This is not a rigid architecture diagram. It is a guardrail. The important rule 
 Expected boundaries:
 
 - `core` imports only standard-library code.
+- `contracts.schemas` imports only standard-library typing helpers.
 - `records` can use `core`.
 - `discovery` can use `core` and `records`.
 - `triage` can use `core`, `records`, and `episodes.history`.
@@ -190,6 +205,16 @@ If it still feels too large after the package move, split command handlers into 
 
 Update docs only where module paths are mentioned. CLI examples should remain unchanged.
 
+### Phase 4b: Contract Registry Cleanup
+
+Done. Keep job contracts narrow and centralized:
+
+- add or edit schema objects in `paper_radio/contracts/schemas.py`
+- register job kinds in `paper_radio/agents/contracts.py`
+- derive manifest paths, schema paths, schema objects, and agent defaults from the registry
+- keep generated job rows limited to `kind`, `job_id`, input/output paths, and domain fields
+- regenerate artifacts with `uv run python -m paper_radio.cli init`, then rerun relevant planning commands
+
 ### Phase 5: Validation
 
 Run:
@@ -205,6 +230,8 @@ uv run python -m paper_radio.cli audit-episodes
 
 - Root `paper_radio/` contains only `__init__.py`, `cli.py`, and package directories.
 - No internal imports use old root-level module paths.
+- Prompt builders and runners derive schema paths from `paper_radio.agents.contracts`.
+- Generated job manifests under `agent_jobs/manifests/` do not include `schema_path`.
 - All tests pass.
 - `audit-episodes` passes.
 - Existing documented CLI workflows still work.

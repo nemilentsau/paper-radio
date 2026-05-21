@@ -52,7 +52,6 @@ class DailyRunTest(unittest.TestCase):
                 "candidate": make_paper(paper_id).to_dict(),
                 "input_paths": ["data/candidates/2026-05-13/arxiv.json"],
                 "output_path": f"data/triage/{paper_id}.json",
-                "schema_path": "agent_jobs/schemas/triage-record.schema.json",
             }
             for paper_id in paper_ids
         ]

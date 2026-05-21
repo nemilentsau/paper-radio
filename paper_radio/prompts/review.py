@@ -1,5 +1,6 @@
 from typing import Any
 
+from paper_radio.agents.contracts import schema_path_for_kind
 from paper_radio.prompts.common import prompt_text
 
 
@@ -10,7 +11,7 @@ def build_review_prompt(job: dict[str, Any]) -> str:
 Job ID: {job["job_id"]}
 Paper ID: {job["paper_id"]}
 Output path: {job["output_path"]}
-Required schema: {job["schema_path"]}
+Required schema: {schema_path_for_kind(job["kind"])}
 
 Paper inputs to read:
 {input_paths}

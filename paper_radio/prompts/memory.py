@@ -1,6 +1,7 @@
 from pathlib import Path
 from typing import Any
 
+from paper_radio.agents.contracts import schema_path_for_kind
 from paper_radio.prompts.common import embedded_file
 
 
@@ -17,7 +18,7 @@ def build_promote_memory_prompt(job: dict[str, Any], root: Path | None = None) -
 Job ID: {job["job_id"]}
 Episode ID: {job["episode_id"]}
 Output path: {job["output_path"]}
-Required schema: {job["schema_path"]}
+Required schema: {schema_path_for_kind(job["kind"])}
 
 Durable memory cards are curated compression for future episodes. They are not episode summaries.
 Most episodes should create zero or one updates. Use no updates when the observation is too paper-specific.

@@ -172,7 +172,7 @@ Potential intake sources:
 - SSRN or working-paper feeds for finance/econ/legal applications
 - Semantic Scholar or OpenAlex as cross-domain discovery indexes
 
-The first version should not try to cover all domains daily. Start with explicit applied-domain runs, then later use rotating domain days:
+The first arXiv-only version now exists as explicit applied-domain runs. It should still avoid trying to cover all domains daily; use targeted runs first, then later consider rotating domain days:
 
 - Monday: core ML systems/evals
 - Tuesday: bio/medicine

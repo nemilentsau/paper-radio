@@ -1,11 +1,11 @@
 # Paper Radio Agent Jobs
 
-This directory holds the contracts for headless Codex or Claude Code runs.
+This generated directory holds the contracts for headless Codex or Claude Code runs.
 
 - `manifests/triage.jsonl`: fast paper triage jobs
 - `manifests/reviews.jsonl`: full paper review jobs
 - `manifests/source-dossiers.jsonl`: episode-level NotebookLM source dossier jobs
 - `manifests/memory-updates.jsonl`: post-dossier durable memory promotion jobs
-- `schemas/*.schema.json`: structured output contracts passed to headless agents
+- `schemas/*.schema.json`: generated structured output contracts passed to headless agents
 
 Use `scripts/run_episode` for production episode runs so review readiness is checked before a source dossier is created.

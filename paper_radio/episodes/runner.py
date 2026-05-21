@@ -1,11 +1,10 @@
-import argparse
-import json
 from pathlib import Path
 from typing import Any
 
+from paper_radio.agents.contracts import manifest_path_for_kind
 from paper_radio.agents.jobs import promote_memory_job_id, review_job_id, source_dossier_job_id
 from paper_radio.agents.runner import run_job
-from paper_radio.core.config import JOB_MANIFESTS_DIRNAME, PROJECT_ROOT
+from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.core.io import read_json
 from paper_radio.validation.outputs import OutputValidationError, validate_review_file
 
@@ -19,15 +18,15 @@ def _manifest_path(root: Path, episode_path: str) -> Path:
 
 
 def _review_manifest_path(root: Path) -> Path:
-    return root / JOB_MANIFESTS_DIRNAME / "reviews.jsonl"
+    return manifest_path_for_kind(root, "review")
 
 
 def _source_dossier_manifest_path(root: Path) -> Path:
-    return root / JOB_MANIFESTS_DIRNAME / "source-dossiers.jsonl"
+    return manifest_path_for_kind(root, "source_dossier")
 
 
 def _memory_update_manifest_path(root: Path) -> Path:
-    return root / JOB_MANIFESTS_DIRNAME / "memory-updates.jsonl"
+    return manifest_path_for_kind(root, "promote_memory")
 
 
 def _paper_ids(manifest: dict[str, Any]) -> list[str]:
@@ -103,22 +102,3 @@ def run_episode(
     commands.append(run_job(_source_dossier_manifest_path(root), _source_dossier_job_id(manifest), agent, root=root))
     commands.append(run_job(_memory_update_manifest_path(root), promote_memory_job_id(episode_id), agent, root=root))
     return commands
-
-
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="Run one Paper Radio episode through the required production order")
-    parser.add_argument("--episode-path", required=True, help="Episode dir, e.g. episodes/2026-05-12/01_peft")
-    parser.add_argument("--agent", required=True, choices=("codex", "claude"), help="Headless agent backend")
-    parser.add_argument("--dry-run", action="store_true", help="Print the job order without executing jobs")
-    return parser
-
-
-def main() -> None:
-    args = build_parser().parse_args()
-    result = run_episode(args.episode_path, args.agent, dry_run=args.dry_run)
-    if args.dry_run:
-        print(json.dumps(result, indent=2))
-
-
-if __name__ == "__main__":
-    main()

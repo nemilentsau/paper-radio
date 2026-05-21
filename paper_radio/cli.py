@@ -3,9 +3,10 @@ import json
 from datetime import date
 from pathlib import Path
 
+from paper_radio.agents.contracts import AGENT_CHOICES, job_contract
 from paper_radio.agents.jobs import write_agent_job_artifacts
 from paper_radio.agents.runner import run_job
-from paper_radio.core.config import JOB_MANIFESTS_DIRNAME, PROJECT_ROOT
+from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.discovery.applied_domains import fetch_applied_domain_candidates
 from paper_radio.discovery.arxiv import fetch_recent_candidates, ingest_arxiv_ids
 from paper_radio.discovery.source_fetch import fetch_paper_source
@@ -203,7 +204,7 @@ def build_parser() -> argparse.ArgumentParser:
     run_job_parser = subparsers.add_parser("run-job")
     run_job_parser.add_argument("--manifest", required=True, help="JSONL job manifest path")
     run_job_parser.add_argument("--job-id", required=True, help="Job id from the manifest")
-    run_job_parser.add_argument("--agent", required=True, choices=("codex", "claude"), help="Headless agent backend")
+    run_job_parser.add_argument("--agent", required=True, choices=AGENT_CHOICES, help="Headless agent backend")
     run_job_parser.add_argument("--dry-run", action="store_true", help="Print the command without executing it")
     run_job_parser.set_defaults(func=cmd_run_job)
 
@@ -265,7 +266,9 @@ def build_parser() -> argparse.ArgumentParser:
     promote_triage_parser = subparsers.add_parser("promote-triage")
     promote_triage_parser.add_argument("--triage-dir", default="data/triage", help="Directory of triage JSON records")
     promote_triage_parser.add_argument(
-        "--manifest", default=f"{JOB_MANIFESTS_DIRNAME}/triage.jsonl", help="Triage job manifest path"
+        "--manifest",
+        default=job_contract("triage").manifest_relpath,
+        help="Triage job manifest path",
     )
     promote_triage_parser.add_argument(
         "--paper-id",
@@ -307,7 +310,7 @@ def build_parser() -> argparse.ArgumentParser:
     run_episode_parser = subparsers.add_parser("run-episode")
     run_episode_parser.add_argument("--episode-path", required=True, help="Episode dir")
     run_episode_parser.add_argument(
-        "--agent", required=True, choices=("codex", "claude"), help="Headless agent backend"
+        "--agent", required=True, choices=AGENT_CHOICES, help="Headless agent backend"
     )
     run_episode_parser.add_argument("--dry-run", action="store_true", help="Print ordered jobs without executing them")
     run_episode_parser.set_defaults(func=cmd_run_episode)
@@ -342,7 +345,7 @@ def build_parser() -> argparse.ArgumentParser:
         help=f"Episode title, defaults to '{default_daily_title('YYYY-MM-DD')}'",
     )
     daily_run_parser.add_argument("--episode-type", default=DEFAULT_EPISODE_TYPE, help="Episode type")
-    daily_run_parser.add_argument("--agent", required=True, choices=("codex", "claude"), help="Headless agent backend")
+    daily_run_parser.add_argument("--agent", required=True, choices=AGENT_CHOICES, help="Headless agent backend")
     daily_run_parser.add_argument(
         "--fresh",
         action="store_true",
