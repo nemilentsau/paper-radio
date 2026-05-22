@@ -14,4 +14,5 @@ data/papers/
 data/reviews/
 data/triage/
 episodes/**/script.json
+episodes/**/memory_update.json
 episodes/**/notebooklm_audio/
