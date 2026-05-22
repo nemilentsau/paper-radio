@@ -7,6 +7,64 @@
       },
       "type": "array"
     },
+    "episode_angle": {
+      "additionalProperties": false,
+      "properties": {
+        "angle_reuse_decision": {
+          "enum": [
+            "reuse",
+            "extend",
+            "rotate",
+            "hybrid"
+          ],
+          "type": "string"
+        },
+        "brief_summary": {
+          "type": "string"
+        },
+        "lead_angle": {
+          "type": "string"
+        },
+        "prior_episode_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "secondary_angles": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "selection_rationale": {
+          "type": "string"
+        },
+        "supporting_papers": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "what_to_vary_next_time": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "lead_angle",
+        "brief_summary",
+        "secondary_angles",
+        "angle_reuse_decision",
+        "prior_episode_ids",
+        "selection_rationale",
+        "supporting_papers",
+        "what_to_vary_next_time"
+      ],
+      "type": "object"
+    },
     "episode_id": {
       "type": "string"
     },
@@ -62,6 +120,7 @@
     "episode_id",
     "title",
     "episode_type",
+    "episode_angle",
     "research_dossier_markdown",
     "recommended_upload_sources",
     "citations",

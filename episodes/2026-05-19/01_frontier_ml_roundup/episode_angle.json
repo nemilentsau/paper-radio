@@ -1,0 +1,27 @@
+{
+  "episode_id": "episode-2026-05-19-01-frontier-ml-roundup",
+  "title": "Frontier ML roundup for 2026-05-19",
+  "episode_type": "frontier_ml_roundup",
+  "episode_path": "episodes/2026-05-19/01_frontier_ml_roundup",
+  "dossier_path": "episodes/2026-05-19/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md",
+  "lead_angle": "Evidence, state, and runtime bottlenecks beyond benchmark accuracy",
+  "brief_summary": "This episode frames frontier progress around the surrounding systems that make model claims usable: evidence seeking, embodied state, clinical values, adaptive attention, confabulation pressure, and runtime readiness.",
+  "secondary_angles": [
+    "evidence acquisition",
+    "system scaffolding",
+    "representation boundaries",
+    "baseline pressure"
+  ],
+  "angle_reuse_decision": "rotate",
+  "prior_episode_ids": [],
+  "selection_rationale": "The batch is too heterogeneous for a single leaderboard story, but several reviews converge on the same question: what supporting interface or runtime condition must work before the headline model result matters?",
+  "supporting_papers": [
+    "arxiv-2605.18746",
+    "arxiv-2605.18740",
+    "arxiv-2605.18750",
+    "arxiv-2605.18753"
+  ],
+  "what_to_vary_next_time": [
+    "Look for whether future frontier batches deepen evidence acquisition or expose a different failure surface."
+  ]
+}

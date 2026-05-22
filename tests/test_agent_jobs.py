@@ -17,6 +17,7 @@ class AgentJobsTest(unittest.TestCase):
     def test_contract_registry_maps_kinds_to_schema_paths_and_objects(self):
         self.assertEqual(schema_path_for_kind("triage"), "agent_jobs/schemas/triage-record.schema.json")
         self.assertEqual(schema_path_for_kind("review"), "agent_jobs/schemas/review-record.schema.json")
+        self.assertIn("episode_angle", schema_for_kind("source_dossier")["required"])
         self.assertIn("research_dossier_markdown", schema_for_kind("source_dossier")["required"])
         self.assertEqual(schema_for_kind("source_dossier"), self._schema(schema_path_for_kind("source_dossier")))
 
@@ -34,8 +35,13 @@ class AgentJobsTest(unittest.TestCase):
         )
         self.assertIn("research_score", review_schema["properties"])
         self.assertIn("podcast_score", review_schema["properties"])
+        self.assertIn("episode_angle", source_schema["required"])
         self.assertIn("research_dossier_markdown", source_schema["required"])
         self.assertIn("recommended_upload_sources", source_schema["required"])
+        self.assertEqual(
+            source_schema["properties"]["episode_angle"]["properties"]["angle_reuse_decision"]["enum"],
+            ["reuse", "extend", "rotate", "hybrid"],
+        )
         self.assertEqual(source_schema["properties"]["recommended_upload_sources"]["maxItems"], 2)
         self.assertIn("updates", memory_schema["required"])
         self.assertEqual(memory_schema["properties"]["updates"]["maxItems"], 3)
@@ -68,6 +74,7 @@ class AgentJobsTest(unittest.TestCase):
 
             source_schema = json.loads((root / "agent_jobs" / "schemas" / "source-dossier.schema.json").read_text())
             cleaned_manifest = [json.loads(line) for line in manifest.read_text(encoding="utf-8").splitlines()]
+            self.assertIn("episode_angle", source_schema["required"])
             self.assertIn("research_dossier_markdown", source_schema["required"])
             self.assertIn("recommended_upload_sources", source_schema["required"])
             self.assertNotIn("schema_path", cleaned_manifest[0])
@@ -85,6 +92,25 @@ class AgentJobsTest(unittest.TestCase):
                         "citations": ["Noisy local citation that should not be embedded in the prompt block."],
                     }
                 ),
+                encoding="utf-8",
+            )
+            angle_index_path = root / "data" / "series" / "episode_angles.jsonl"
+            angle_index_path.parent.mkdir(parents=True)
+            angle_index_path.write_text(
+                json.dumps(
+                    {
+                        "episode_id": "episode-2026-05-10-01",
+                        "episode_type": "comparison",
+                        "episode_path": "episodes/2026-05-10/01_prior",
+                        "lead_angle": "Prior interface angle",
+                        "brief_summary": "Prior episode used system interfaces as the lead framing.",
+                        "secondary_angles": ["baseline pressure"],
+                        "angle_reuse_decision": "rotate",
+                        "prior_episode_ids": [],
+                        "what_to_vary_next_time": ["Do not force novelty when continuity is stronger."],
+                    }
+                )
+                + "\n",
                 encoding="utf-8",
             )
             job = {
@@ -105,6 +131,9 @@ class AgentJobsTest(unittest.TestCase):
         self.assertNotIn("Noisy local citation", prompt)
         self.assertIn("agent_jobs/schemas/source-dossier.schema.json", prompt)
         self.assertIn("episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md", prompt)
+        self.assertIn("Series angle history", prompt)
+        self.assertIn("Prior interface angle", prompt)
+        self.assertIn("Reusing, extending, rotating, or hybridizing", prompt)
 
     def test_triage_prompt_embeds_candidate_json_and_output_contract(self):
         candidate = {

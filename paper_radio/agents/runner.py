@@ -10,6 +10,11 @@ from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.core.io import write_json
 from paper_radio.core.paths import resolve_project_path
 from paper_radio.discovery.source_fetch import validate_review_job_sources
+from paper_radio.episodes.angles import (
+    episode_angle_path,
+    upsert_episode_angle_index,
+    write_episode_angle_file,
+)
 from paper_radio.episodes.notebooklm_handoff import handoff_path_for_bundle, render_notebooklm_handoff
 from paper_radio.memory.cards import apply_memory_update_file
 from paper_radio.memory.notes import write_memory_note
@@ -140,6 +145,7 @@ def _write_source_dossier_bundle(job: Mapping[str, object], output: Any, root: P
     dossier_path.write_text(dossier, encoding="utf-8")
     handoff_path = handoff_path_for_bundle(dossier_path)
     handoff_path.write_text(render_notebooklm_handoff(job, output), encoding="utf-8")
+    write_episode_angle_file(root, job, output)
 
 
 def _write_structured_output(job: Mapping[str, object], output: Any, root: Path) -> None:
@@ -173,6 +179,7 @@ def _remove_invalid_outputs(job: Mapping[str, object], root: Path) -> None:
         bundle_output_path = job.get("bundle_output_path")
         if bundle_output_path:
             paths.append(handoff_path_for_bundle(resolve_project_path(root, bundle_output_path)))
+        paths.append(episode_angle_path(root, job))
     for path in paths:
         if not path:
             continue
@@ -195,6 +202,7 @@ def _apply_valid_job_side_effects(job: Mapping[str, object], root: Path) -> None
         output_path = resolve_project_path(root, job["output_path"])
         output = json.loads(output_path.read_text(encoding="utf-8"))
         if isinstance(output, Mapping):
+            upsert_episode_angle_index(root, job, output)
             write_memory_note(root, job, output)
     elif kind == "promote_memory":
         apply_memory_update_file(root, job)

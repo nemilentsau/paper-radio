@@ -50,6 +50,23 @@ NotebookLM should generate a Deep Dive discussion from factual notes, not a stag
 - data/reviews/arxiv-2604.01694.json
 """ + ("Additional factual dossier sentence. " * 40)
 
+ANGLE = {
+    "lead_angle": "Baseline freshness for PEFT claims",
+    "brief_summary": (
+        "This episode frames the roundup around whether adaptation papers earn their claims through fresh, "
+        "budget-matched baselines rather than broad language about compact updates."
+    ),
+    "secondary_angles": ["claim versus evidence"],
+    "angle_reuse_decision": "rotate",
+    "prior_episode_ids": [],
+    "selection_rationale": (
+        "The current batch is best organized around baseline freshness because the reviews focus on comparison "
+        "quality and ablations rather than a repeated generic workflow-proxy frame."
+    ),
+    "supporting_papers": ["arxiv-2604.01694"],
+    "what_to_vary_next_time": ["Revisit this angle only when the candidate set is comparison-heavy."],
+}
+
 
 class NotebookLMHandoffTest(unittest.TestCase):
     def test_render_handoff_uses_llm_recommended_upload_sources(self):
@@ -63,6 +80,7 @@ class NotebookLMHandoffTest(unittest.TestCase):
             "bundle_output_path": "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
         }
         output = {
+            "episode_angle": ANGLE,
             "recommended_upload_sources": [
                 {
                     "paper_id": "arxiv-2604.01694",
@@ -77,6 +95,8 @@ class NotebookLMHandoffTest(unittest.TestCase):
         handoff = render_notebooklm_handoff(job, output)
 
         self.assertIn("## Recommended NotebookLM Upload Set", handoff)
+        self.assertIn("## Episode Angle", handoff)
+        self.assertIn("Baseline freshness for PEFT claims", handoff)
         self.assertIn("episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md", handoff)
         self.assertIn("data/papers/pdfs/arxiv-2604.01694.pdf", handoff)
         self.assertIn("## LLM Upload Decision", handoff)
@@ -99,6 +119,7 @@ class NotebookLMHandoffTest(unittest.TestCase):
                 "episode_id": "episode-2026-05-12-01",
                 "title": "PEFT papers with stale baselines",
                 "episode_type": "paper_roundup",
+                "episode_angle": ANGLE,
                 "research_dossier_markdown": SUBSTANTIVE_DOSSIER,
                 "recommended_upload_sources": [],
                 "citations": ["data/reviews/arxiv-2604.01694.json"],
@@ -106,6 +127,22 @@ class NotebookLMHandoffTest(unittest.TestCase):
             }
             output_path.write_text(json.dumps(output), encoding="utf-8")
             bundle_output_path.write_text(SUBSTANTIVE_DOSSIER, encoding="utf-8")
+            angle_path = root / "episodes" / "2026-05-12" / "01_peft" / "episode_angle.json"
+            angle_path.write_text(
+                json.dumps(
+                    {
+                        "episode_id": "episode-2026-05-12-01",
+                        "title": "PEFT papers with stale baselines",
+                        "episode_type": "paper_roundup",
+                        "episode_path": "episodes/2026-05-12/01_peft",
+                        "dossier_path": "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
+                        **ANGLE,
+                    },
+                    indent=2,
+                )
+                + "\n",
+                encoding="utf-8",
+            )
             job = {
                 "episode_id": "episode-2026-05-12-01",
                 "title": "PEFT papers with stale baselines",

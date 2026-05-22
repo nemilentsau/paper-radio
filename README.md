@@ -13,7 +13,7 @@ The current system can:
 3. Triage them into a small episode set.
 4. Fetch PDFs and extracted full text.
 5. Generate compact paper review records with separate research and podcast scores.
-6. Build one episode-level factual source dossier.
+6. Build one episode-level factual source dossier and compact editorial angle record.
 7. Prepare a NotebookLM handoff bundle.
 
 The current memory layer is intentionally lightweight: each completed source
@@ -269,6 +269,11 @@ Key files:
 - `research_dossier.md`: the main factual source for NotebookLM
 - `HANDOFF.md`: upload instructions, recommended sources, custom prompt, and checklist
 
+Each completed episode also keeps `episode_angle.json` next to `manifest.json`.
+The series-wide compact index lives at `data/series/episode_angles.jsonl`.
+These files let future source-dossier prompts compare the current batch against
+prior lead angles without rereading every full dossier.
+
 NotebookLM settings:
 
 - format: Deep Dive
@@ -296,7 +301,8 @@ tests/            unit tests
 ## Artifact Policy
 
 Keep shareable episode outputs in Git, especially episode manifests, memory notes,
-and `notebooklm_bundle/*.md`. Keep durable curated memory under `data/memory/`.
+`episode_angle.json`, and `notebooklm_bundle/*.md`. Keep durable curated memory
+under `data/memory/`, and keep the compact angle index under `data/series/`.
 
 Do not commit raw or easily reproduced pipeline caches: arXiv PDFs, extracted
 paper fulltext, candidate batches, triage records, review JSON, generated job

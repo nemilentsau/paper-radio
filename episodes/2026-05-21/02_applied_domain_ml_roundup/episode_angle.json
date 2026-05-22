@@ -1,0 +1,27 @@
+{
+  "episode_id": "episode-2026-05-21-02-applied-domain-ml-roundup",
+  "title": "Applied-domain ML roundup",
+  "episode_type": "applied_domain_ml_roundup",
+  "episode_path": "episodes/2026-05-21/02_applied_domain_ml_roundup",
+  "dossier_path": "episodes/2026-05-21/02_applied_domain_ml_roundup/notebooklm_bundle/research_dossier.md",
+  "lead_angle": "Proxy-to-workflow gaps in applied autonomous systems",
+  "brief_summary": "This applied ML episode treats Qumus, MAD, and graph-volatility forecasting as workflow instruments, while asking whether their proxies reach trusted device provenance, PCM qualification, or portfolio risk decisions.",
+  "secondary_angles": [
+    "autonomous lab validation",
+    "decision-metric mismatch",
+    "applied-domain baselines"
+  ],
+  "angle_reuse_decision": "extend",
+  "prior_episode_ids": [
+    "episode-2026-05-20-02-applied-domain-llm-roundup"
+  ],
+  "selection_rationale": "The applied papers make the proxy-to-workflow gap unusually concrete across lab automation, materials discovery, and finance. Reusing the broader applied theme is appropriate because this batch sharpens it into domain decisions.",
+  "supporting_papers": [
+    "arxiv-2605.18407",
+    "arxiv-2605.18033",
+    "arxiv-2605.19278"
+  ],
+  "what_to_vary_next_time": [
+    "For the next applied episode, look for a positive validation story if the batch supports one."
+  ]
+}

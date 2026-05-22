@@ -12,6 +12,12 @@
 - Title: Frontier ML roundup for 2026-05-22
 - Episode type: frontier_ml_roundup
 
+## Episode Angle
+
+- Lead angle: Hidden interfaces around frontier ML systems
+- Brief summary: This episode rotates from a generic proxy-gap lead toward the interfaces where frontier claims now succeed or fail: retrieval, citations, KV caches, recurrent state, self-rewriting harnesses, reward vectors, tokenizers, and elasticities.
+- Selection rationale: The proxy-gap theme remains present, but the more specific and fresh lead is that failure surfaces have moved into interfaces around the model. A hybrid decision preserves continuity without making the series sound stuck.
+
 ## Papers
 
 - `arxiv-2605.22785`
@@ -84,6 +90,7 @@ provenance. Important review details should be synthesized into `research_dossie
 ```text
 Use the uploaded research dossier as the controlling factual source material for a NotebookLM Deep Dive.
 Keep the tone analytical and concrete.
+Use this lead angle as the organizing frame: Hidden interfaces around frontier ML systems
 Preserve critique, uncertainty, and paper-to-paper comparisons.
 Discuss both research quality and podcast value.
 If one or two original paper sources are also uploaded, use them only to sharpen details about those anchor papers.

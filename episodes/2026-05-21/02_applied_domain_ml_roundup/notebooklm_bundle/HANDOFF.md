@@ -12,6 +12,12 @@
 - Title: Applied-domain ML roundup
 - Episode type: applied_domain_ml_roundup
 
+## Episode Angle
+
+- Lead angle: Proxy-to-workflow gaps in applied autonomous systems
+- Brief summary: This applied ML episode treats Qumus, MAD, and graph-volatility forecasting as workflow instruments, while asking whether their proxies reach trusted device provenance, PCM qualification, or portfolio risk decisions.
+- Selection rationale: The applied papers make the proxy-to-workflow gap unusually concrete across lab automation, materials discovery, and finance. Reusing the broader applied theme is appropriate because this batch sharpens it into domain decisions.
+
 ## Papers
 
 - `arxiv-2605.18407`
@@ -63,6 +69,7 @@ provenance. Important review details should be synthesized into `research_dossie
 ```text
 Use the uploaded research dossier as the controlling factual source material for a NotebookLM Deep Dive.
 Keep the tone analytical and concrete.
+Use this lead angle as the organizing frame: Proxy-to-workflow gaps in applied autonomous systems
 Preserve critique, uncertainty, and paper-to-paper comparisons.
 Discuss both research quality and podcast value.
 If one or two original paper sources are also uploaded, use them only to sharpen details about those anchor papers.
