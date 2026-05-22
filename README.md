@@ -9,7 +9,7 @@ critique, and dossier writing. NotebookLM is only the final audio renderer.
 The current system can:
 
 1. Pull recent arXiv candidates.
-2. Pull applied-domain arXiv candidates with lightweight keyword/workflow scoring.
+2. Pull applied-domain arXiv candidates from category-bounded presets for agent triage.
 3. Triage them into a small episode set.
 4. Fetch PDFs and extracted full text.
 5. Generate compact paper review records with separate research and podcast scores.
@@ -95,8 +95,7 @@ For applied-domain episodes, use the applied source directly:
 uv run python -m paper_radio.cli daily-run \
   --run-date 2026-05-21 \
   --source applied-domain \
-  --applied-preset bio_medicine \
-  --max-results 100 \
+  --max-results 25 \
   --keep-results 10 \
   --episode-slug 01_applied_domain_llm_roundup \
   --title "Applied-domain LLM roundup" \
@@ -104,12 +103,45 @@ uv run python -m paper_radio.cli daily-run \
   --agent codex
 ```
 
+Use conservative applied-domain fetch sizes. The arXiv Export API is a legacy
+API with strict shared limits; Paper Radio serializes those requests and spaces
+them by at least three seconds. If a candidate fetch returns HTTP 429 or times
+out, stop the run and retry later or reuse a cached candidate batch.
+
+By default, applied-domain discovery uses a four-preset portfolio:
+`bio_medicine`, `chemistry_materials`, `finance_modeling`, and
+`scientific_discovery`. Repeat `--applied-preset` only when intentionally
+narrowing the portfolio. In applied-domain mode, `--max-results` is per preset.
+`--keep-results` is also per preset before cross-preset dedupe, so the default
+portfolio is not reduced to one globally freshest category slice.
+Each preset queries arXiv with Boolean `AND` between a non-AI domain category
+group and an AI/ML category group. The candidate pull does not hard-filter
+abstracts with keyword rules; Codex or Claude triage decides which
+category-pulled papers are actually applied ML.
+
+All candidate lanes exclude papers that already appear in prior episode
+manifests before writing `data/candidates/...`. This applies to core CS pulls
+and applied-domain pulls alike; intentional repeats must be handled later with
+the episode repeat-paper policy.
+
+For broader applied-domain discovery, fetch candidates in smaller pages first,
+then run the episode from the cached candidate file:
+
+```bash
+uv run python -m paper_radio.cli candidate-applied-domain \
+  --max-results 100 \
+  --page-size 20 \
+  --page-delay 5 \
+  --keep-results 10 \
+  --run-date 2026-05-21
+```
+
 You can also reuse an existing candidate batch:
 
 ```bash
 uv run python -m paper_radio.cli daily-run \
   --run-date 2026-05-21 \
-  --candidate-path data/candidates/2026-05-21/arxiv_applied_bio_medicine.json \
+  --candidate-path data/candidates/2026-05-21/arxiv_applied_domain.json \
   --episode-slug 01_applied_domain_llm_roundup \
   --title "Applied-domain LLM roundup" \
   --episode-type applied_domain_llm_roundup \
@@ -168,7 +200,6 @@ Discover applied-domain LLM/foundation-model candidates:
 
 ```bash
 uv run python -m paper_radio.cli candidate-applied-domain \
-  --preset bio_medicine \
   --max-results 100 \
   --keep-results 10 \
   --run-date 2026-05-20

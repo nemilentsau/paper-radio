@@ -1,0 +1,138 @@
+# Human-in-the-loop Review
+
+Paper Radio should treat automation as a candidate generator and evidence
+processor, not as the final editor. The human-in-the-loop layer is where we
+decide what is worth an episode, what deserves full review, and what should be
+remembered for future runs.
+
+## Goals
+
+- Let a human inspect candidate papers before PDFs and full reviews are fetched.
+- Make selection decisions fast: advance, queue, skip, or mark as critique-only.
+- Preserve durable decisions and notes separately from generated intermediate
+  artifacts.
+- Keep the pipeline reproducible: every saved decision should point back to
+  candidate, triage, review, source, and episode records.
+- Support both core CS and applied-domain runs with the same review surface.
+
+## Current Manual Cut
+
+For the 2026-05-21 applied-domain run, use a simple rule:
+
+- sort fresh triage records by `podcast_score_estimate`
+- exclude papers already used in prior episode manifests
+- use human preference to break close ties
+- keep the top three for in-depth review
+
+Selected papers:
+
+- `arxiv-2605.18407`: Qumus: Realization of An Embodied AI Quantum Material Experimentalist
+- `arxiv-2605.18033`: Real-time Multi-instrument Autonomous Discovery of Novel Phase-change Memory Materials
+- `arxiv-2605.19278`: Do Better Volatility Forecasts Lead to Better Portfolios?
+
+The volatility-forecasts paper wins the 7.5-score tie for this run because it
+has a strong applied-finance question: whether better predictive accuracy
+actually improves portfolio decisions.
+
+## Proposed React Frontend
+
+Build the first frontend as a local editorial console, not a public app.
+
+Primary screens:
+
+- Candidate inbox: table of fresh candidates with title, source, categories,
+  applied presets, research score, podcast score, decision, and duplicate status.
+- Paper drawer: abstract, source metadata, triage rationale, red flags, links to
+  arXiv, local paper record, review record, and episode usage.
+- Selection board: ranked shortlist with drag/drop ordering, score filters, and
+  explicit "keep for review" / "skip" actions.
+- Review workspace: full review JSON rendered as readable sections, with human
+  notes, verdict override, and "include in episode" decision.
+- Episode builder: selected papers, episode title/type, source readiness, review
+  status, dossier status, and NotebookLM bundle status.
+- Memory curation: proposed memory cards/tags from an episode with accept/edit/reject.
+
+Useful controls:
+
+- score sliders or numeric filters for research and podcast scores
+- segmented controls for source lane: CS, applied, all
+- checkboxes for `advance_to_review`, `queue_for_review`, `skip`
+- buttons for promote, fetch sources, create episode, plan episode, run episode
+- side-by-side compare for two or three papers competing for one slot
+
+## Durable Data
+
+Generated artifacts should stay reproducible and mostly ignored by Git:
+
+- `data/candidates/...`
+- `data/triage/...`
+- `data/reviews/...`
+- `agent_jobs/manifests/...`
+- PDF and extracted full-text sources
+
+Human decisions should be durable and reviewable. A future frontend can write
+small curated records such as:
+
+- `selection_sessions/<date>/<run>.json`
+- `episodes/<date>/<slug>/selection.md`
+- `data/memory/cards/...`
+
+Suggested selection-session shape:
+
+```json
+{
+  "run_date": "2026-05-21",
+  "candidate_path": "data/candidates/2026-05-21/arxiv_applied_domain.json",
+  "selection_policy": "top_podcast_score_with_human_tiebreak",
+  "selected_paper_ids": [
+    "arxiv-2605.18407",
+    "arxiv-2605.18033",
+    "arxiv-2605.19278"
+  ],
+  "notes_by_paper_id": {
+    "arxiv-2605.19278": "Keep: interesting finance question about forecast accuracy versus portfolio utility."
+  }
+}
+```
+
+## Backend Shape
+
+The React app should call a small local API or CLI-backed service that exposes
+existing pipeline operations without requiring shell use from the UI.
+
+Initial endpoints or service commands:
+
+- list candidate batches
+- list candidates with joined triage/review/episode-usage status
+- save human selection notes
+- promote selected triage records
+- fetch sources for selected papers
+- create episode manifest
+- plan episode jobs
+- run production episode wrapper
+- validate episode artifacts
+
+The API should derive schema paths and job contracts from
+`paper_radio.agents.contracts`, not from generated rows.
+
+## Open Decisions
+
+- Whether human selection sessions should be committed, ignored, or exported into
+  episode folders only after an episode is created.
+- Whether the frontend writes directly to repo files or talks to a local service
+  that owns all writes.
+- Whether scores remain agent-produced fields or become editable human fields
+  with provenance.
+- Whether "critique-only" should be a first-class decision separate from
+  `queue_for_review`.
+- Whether episode selection should cap by domain lane, topic diversity, or only
+  podcast score.
+
+## Near-term Path
+
+1. Keep using CLI artifacts as the backend source of truth.
+2. Add a small selection record once the first repeated manual workflow is clear.
+3. Build a read-only React candidate inbox from existing JSON files.
+4. Add human notes and selection persistence.
+5. Add safe buttons that call existing CLI commands.
+6. Only then add richer review editing and memory curation.

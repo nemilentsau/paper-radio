@@ -134,7 +134,7 @@ Do not let lab blogs dominate. They are often important, but they are not neutra
 
 This is the most interesting expansion, and it should be handled as a separate "applied frontier" lane rather than mixed blindly into the ML feed.
 
-This should be the next expansion before Hugging Face trends, lab blogs, or multi-source portfolio selection. The first version can stay arXiv-only and reuse the existing pipeline: pull domain-category candidates, filter for LLM/foundation-model use, triage cheaply, then review only the selected episode set.
+This should be the next expansion before Hugging Face trends, lab blogs, or multi-source portfolio selection. The first version can stay arXiv-only and reuse the existing pipeline: pull candidates with a non-AI domain category plus an AI/ML category, triage cheaply for LLM/foundation-model use, then review only the selected episode set.
 
 Target domains:
 
@@ -503,8 +503,8 @@ Do not upload raw review JSON unless debugging. The dossier should synthesize th
 Memory-aware daily runs are now in place. The next small step is an applied-domain LLM lane that still uses the current production flow after candidate selection.
 
 1. Define an `applied_domain_llm_roundup` episode type.
-2. Add domain-category arXiv query presets.
-3. Add LLM/foundation-model keyword filtering or scoring.
+2. Add domain-category arXiv query presets with Boolean `AND` between non-AI domain categories and AI/ML categories.
+3. Let agent triage decide applied ML relevance from title, abstract, categories, and source metadata.
 4. Add domain-use-case criteria to triage/review prompts.
 5. Run one explicit applied-domain episode before adding more source systems.
 
@@ -548,10 +548,10 @@ Goal: find practical LLM/foundation-model applications outside core ML without a
 Work:
 
 - define domain presets and tags
-- implement arXiv domain category queries
-- add LLM/foundation-model keyword filtering
+- implement arXiv domain category queries with non-AI domain category AND AI/ML category groups
+- add agent triage for LLM/foundation-model relevance
 - add applied-domain triage criteria
-- test one domain run, probably bio/medicine or robotics first
+- test one four-preset portfolio run, narrowing only when needed
 - keep review count around 10 papers
 
 ### Milestone 3: Wider Candidate Funnel
@@ -563,7 +563,7 @@ Work:
 - add candidate source type field beyond arXiv
 - implement HF trending ingest
 - implement lab blog ingest
-- merge/dedupe candidate batches
+- merge/dedupe candidate batches, including prior-episode paper exclusion
 - add source-signal-aware triage prompt
 
 ### Milestone 4: Portfolio Selection

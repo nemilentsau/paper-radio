@@ -7,15 +7,17 @@ from paper_radio.agents.contracts import AGENT_CHOICES, job_contract
 from paper_radio.agents.jobs import write_agent_job_artifacts
 from paper_radio.agents.runner import run_job
 from paper_radio.core.config import PROJECT_ROOT
-from paper_radio.discovery.applied_domains import fetch_applied_domain_candidates
-from paper_radio.discovery.arxiv import fetch_recent_candidates, ingest_arxiv_ids
+from paper_radio.discovery.applied_domains import fetch_applied_domain_portfolio_candidates
+from paper_radio.discovery.arxiv import ArxivApiError, ArxivThrottleError, fetch_recent_candidates, ingest_arxiv_ids
+from paper_radio.discovery.candidate_sources import CANDIDATE_SOURCE_CHOICES
 from paper_radio.discovery.source_fetch import fetch_paper_source
 from paper_radio.episodes.audio_review import write_audio_review_template
 from paper_radio.episodes.audit import audit_episodes, validate_episode_artifacts
 from paper_radio.episodes.daily import (
-    DEFAULT_APPLIED_DOMAIN_PRESET,
+    DEFAULT_APPLIED_DOMAIN_PRESETS,
     DEFAULT_APPLIED_KEEP_RESULTS,
-    DEFAULT_APPLIED_MIN_SCORE,
+    DEFAULT_APPLIED_PAGE_DELAY_SECONDS,
+    DEFAULT_APPLIED_PAGE_SIZE,
     DEFAULT_CANDIDATE_SOURCE,
     DEFAULT_DAILY_MAX_RESULTS,
     DEFAULT_EPISODE_SLUG,
@@ -55,13 +57,14 @@ def cmd_candidate_arxiv(args: argparse.Namespace) -> None:
 
 
 def cmd_candidate_applied_domain(args: argparse.Namespace) -> None:
-    paths = fetch_applied_domain_candidates(
+    paths = fetch_applied_domain_portfolio_candidates(
         PROJECT_ROOT,
-        preset_name=args.preset,
+        preset_names=args.preset,
         max_results=args.max_results,
         keep_results=args.keep_results,
-        min_score=args.min_score,
         run_date=args.run_date or date.today().isoformat(),
+        page_size=args.page_size,
+        page_delay_seconds=args.page_delay,
     )
     print(json.dumps({"json_path": str(paths.json_path), "markdown_path": str(paths.markdown_path)}, indent=2))
 
@@ -163,9 +166,10 @@ def cmd_daily_run(args: argparse.Namespace) -> None:
         fresh=args.fresh,
         candidate_source=args.source,
         candidate_path=Path(args.candidate_path) if args.candidate_path else None,
-        applied_preset=args.applied_preset,
+        applied_presets=args.applied_preset,
         applied_keep_results=args.keep_results,
-        applied_min_score=args.min_score,
+        applied_page_size=args.page_size,
+        applied_page_delay_seconds=args.page_delay,
     )
     print(json.dumps(report.to_dict(), indent=2))
 
@@ -222,26 +226,39 @@ def build_parser() -> argparse.ArgumentParser:
     candidate_applied_parser = subparsers.add_parser("candidate-applied-domain")
     candidate_applied_parser.add_argument(
         "--preset",
-        default="bio_medicine",
-        help="Applied-domain preset: bio_medicine, chemistry_materials, finance_modeling, scientific_discovery",
+        action="append",
+        default=None,
+        help=(
+            "Applied-domain preset. Repeat to choose a subset. Defaults to "
+            f"{', '.join(DEFAULT_APPLIED_DOMAIN_PRESETS)}."
+        ),
     )
     candidate_applied_parser.add_argument(
         "--max-results",
         type=int,
         default=100,
-        help="Maximum arXiv results to fetch before filtering",
+        help="Maximum arXiv results to fetch per applied preset before agent triage",
     )
     candidate_applied_parser.add_argument(
         "--keep-results",
         type=int,
         default=10,
-        help="Maximum filtered candidates to keep for triage",
+        help=(
+            "Maximum category candidates to keep per applied preset for agent triage; "
+            "<=0 keeps all fetched candidates"
+        ),
     )
     candidate_applied_parser.add_argument(
-        "--min-score",
+        "--page-size",
         type=int,
-        default=2,
-        help="Minimum applied-domain keyword score to keep",
+        default=0,
+        help="Fetch applied candidates in pages of this size; 0 means one request",
+    )
+    candidate_applied_parser.add_argument(
+        "--page-delay",
+        type=float,
+        default=0.0,
+        help="Extra seconds to wait between applied candidate pages",
     )
     candidate_applied_parser.add_argument("--run-date", help="Candidate batch date, defaults to today")
     candidate_applied_parser.set_defaults(func=cmd_candidate_applied_domain)
@@ -319,7 +336,7 @@ def build_parser() -> argparse.ArgumentParser:
     daily_run_parser.add_argument("--run-date", help="Run date, defaults to today")
     daily_run_parser.add_argument(
         "--source",
-        choices=("arxiv", "applied-domain"),
+        choices=CANDIDATE_SOURCE_CHOICES,
         default=DEFAULT_CANDIDATE_SOURCE,
         help="Candidate source mode",
     )
@@ -336,7 +353,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--max-results",
         type=int,
         default=DEFAULT_DAILY_MAX_RESULTS,
-        help="Maximum arXiv results to fetch",
+        help="Maximum arXiv results to fetch; per preset for applied-domain runs",
     )
     daily_run_parser.add_argument("--episode-slug", default=DEFAULT_EPISODE_SLUG, help="Episode directory slug")
     daily_run_parser.add_argument(
@@ -353,20 +370,33 @@ def build_parser() -> argparse.ArgumentParser:
     )
     daily_run_parser.add_argument(
         "--applied-preset",
-        default=DEFAULT_APPLIED_DOMAIN_PRESET,
-        help="Applied-domain preset when --source applied-domain is used",
+        action="append",
+        default=None,
+        help=(
+            "Applied-domain preset when --source applied-domain is used. Repeat to choose a subset. Defaults to "
+            f"{', '.join(DEFAULT_APPLIED_DOMAIN_PRESETS)}."
+        ),
     )
     daily_run_parser.add_argument(
         "--keep-results",
         type=int,
         default=DEFAULT_APPLIED_KEEP_RESULTS,
-        help="Applied-domain candidates to keep before triage",
+        help=(
+            "Applied-domain category candidates to keep per preset before agent triage; "
+            "<=0 keeps all fetched candidates"
+        ),
     )
     daily_run_parser.add_argument(
-        "--min-score",
+        "--page-size",
         type=int,
-        default=DEFAULT_APPLIED_MIN_SCORE,
-        help="Minimum applied-domain keyword score when --source applied-domain is used",
+        default=DEFAULT_APPLIED_PAGE_SIZE,
+        help="Applied-domain fetch page size when --source applied-domain is used; 0 means one request",
+    )
+    daily_run_parser.add_argument(
+        "--page-delay",
+        type=float,
+        default=DEFAULT_APPLIED_PAGE_DELAY_SECONDS,
+        help="Extra seconds to wait between applied-domain candidate pages",
     )
     daily_run_parser.set_defaults(func=cmd_daily_run)
 
@@ -400,6 +430,10 @@ def main() -> None:
     args = parser.parse_args()
     try:
         args.func(args)
+    except ArxivThrottleError as error:
+        raise SystemExit(str(error)) from error
+    except ArxivApiError as error:
+        raise SystemExit(str(error)) from error
     except RuntimeError as error:
         raise SystemExit(str(error)) from error
 

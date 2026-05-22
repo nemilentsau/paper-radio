@@ -1,0 +1,21 @@
+{
+  "episode_id": "episode-2026-05-21-02-applied-domain-ml-roundup",
+  "title": "Applied-domain ML roundup",
+  "episode_type": "applied_domain_ml_roundup",
+  "paper_ids": [
+    "arxiv-2605.18407",
+    "arxiv-2605.18033",
+    "arxiv-2605.19278"
+  ],
+  "paper_titles": {
+    "arxiv-2605.18407": "Qumus: Realization of An Embodied AI Quantum Material Experimentalist",
+    "arxiv-2605.18033": "Real-time Multi-instrument Autonomous Discovery of Novel Phase-change Memory Materials",
+    "arxiv-2605.19278": "Do Better Volatility Forecasts Lead to Better Portfolios? Evidence from Graph Neural Networks"
+  },
+  "paper_paths": {
+    "arxiv-2605.18407": "data/papers/arxiv-2605.18407.md",
+    "arxiv-2605.18033": "data/papers/arxiv-2605.18033.md",
+    "arxiv-2605.19278": "data/papers/arxiv-2605.19278.md"
+  },
+  "script_job_id": "episode-2026-05-21-02-applied-domain-ml-roundup-dossier"
+}

@@ -7,8 +7,12 @@ from paper_radio.agents.runner import run_job
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.core.io import load_jsonl, read_json
 from paper_radio.core.paths import resolve_project_path
-from paper_radio.discovery.applied_domains import fetch_applied_domain_candidates
-from paper_radio.discovery.arxiv import fetch_recent_candidates
+from paper_radio.discovery.applied_domains import DEFAULT_APPLIED_DOMAIN_PRESETS
+from paper_radio.discovery.candidate_sources import (
+    CandidateSourceRequest,
+    candidate_path_for_source,
+    fetch_candidate_source,
+)
 from paper_radio.discovery.source_fetch import SourceFetchError, fetch_paper_source, validate_full_text_source
 from paper_radio.episodes.manifest import create_episode_manifest
 from paper_radio.episodes.planning import write_episode_job_manifests
@@ -22,9 +26,9 @@ DEFAULT_DAILY_MAX_RESULTS = 10
 DEFAULT_EPISODE_SLUG = "01_frontier_ml_roundup"
 DEFAULT_EPISODE_TYPE = "frontier_ml_roundup"
 DEFAULT_CANDIDATE_SOURCE = "arxiv"
-DEFAULT_APPLIED_DOMAIN_PRESET = "bio_medicine"
 DEFAULT_APPLIED_KEEP_RESULTS = 10
-DEFAULT_APPLIED_MIN_SCORE = 2
+DEFAULT_APPLIED_PAGE_SIZE = 0
+DEFAULT_APPLIED_PAGE_DELAY_SECONDS = 0.0
 
 
 @dataclass(frozen=True)
@@ -78,14 +82,6 @@ def _remove_path(path: Path) -> None:
         path.unlink()
 
 
-def _candidate_json_path(root: Path, run_date: str) -> Path:
-    return root / "data" / "candidates" / run_date / "arxiv.json"
-
-
-def _applied_candidate_json_path(root: Path, run_date: str, preset_name: str) -> Path:
-    return root / "data" / "candidates" / run_date / f"arxiv_applied_{preset_name}.json"
-
-
 def _candidate_paper_ids(candidate_path: Path) -> list[str]:
     return [str(candidate["paper_id"]) for candidate in read_json(candidate_path)]
 
@@ -110,41 +106,6 @@ def _triage_output_paths(root: Path) -> dict[str, Path]:
     }
 
 
-def _ensure_arxiv_candidate_batch(
-    root: Path,
-    run_date: str,
-    categories: list[str],
-    max_results: int,
-    fresh: bool,
-) -> Path:
-    candidate_path = _candidate_json_path(root, run_date)
-    if candidate_path.exists() and not fresh:
-        return candidate_path
-    return fetch_recent_candidates(root, categories=categories, max_results=max_results, run_date=run_date).json_path
-
-
-def _ensure_applied_candidate_batch(
-    root: Path,
-    run_date: str,
-    preset_name: str,
-    max_results: int,
-    keep_results: int,
-    min_score: int,
-    fresh: bool,
-) -> Path:
-    candidate_path = _applied_candidate_json_path(root, run_date, preset_name)
-    if candidate_path.exists() and not fresh:
-        return candidate_path
-    return fetch_applied_domain_candidates(
-        root,
-        preset_name=preset_name,
-        max_results=max_results,
-        keep_results=keep_results,
-        min_score=min_score,
-        run_date=run_date,
-    ).json_path
-
-
 def _ensure_candidate_batch(
     root: Path,
     run_date: str,
@@ -152,26 +113,28 @@ def _ensure_candidate_batch(
     max_results: int,
     fresh: bool,
     candidate_source: str,
-    applied_preset: str,
+    applied_presets: list[str],
     applied_keep_results: int,
-    applied_min_score: int,
+    applied_page_size: int,
+    applied_page_delay_seconds: float,
     candidate_path: Path | None,
 ) -> Path:
     if candidate_path is not None:
         return resolve_project_path(root, candidate_path)
-    if candidate_source == "arxiv":
-        return _ensure_arxiv_candidate_batch(root, run_date, categories, max_results, fresh)
-    if candidate_source == "applied-domain":
-        return _ensure_applied_candidate_batch(
-            root,
-            run_date,
-            preset_name=applied_preset,
-            max_results=max_results,
-            keep_results=applied_keep_results,
-            min_score=applied_min_score,
-            fresh=fresh,
-        )
-    raise ValueError("candidate_source must be 'arxiv' or 'applied-domain'")
+    request = CandidateSourceRequest(
+        root=root,
+        run_date=run_date,
+        categories=tuple(categories),
+        max_results=max_results,
+        applied_presets=tuple(applied_presets),
+        applied_keep_results=applied_keep_results,
+        applied_page_size=applied_page_size,
+        applied_page_delay_seconds=applied_page_delay_seconds,
+    )
+    resolved_candidate_path = candidate_path_for_source(candidate_source, request)
+    if resolved_candidate_path.exists() and not fresh:
+        return resolved_candidate_path
+    return fetch_candidate_source(candidate_source, request).json_path
 
 
 def _ensure_sources(root: Path, paper_ids: list[str]) -> list[str]:
@@ -198,13 +161,15 @@ def run_daily(
     fresh: bool = False,
     candidate_source: str = DEFAULT_CANDIDATE_SOURCE,
     candidate_path: Path | None = None,
-    applied_preset: str = DEFAULT_APPLIED_DOMAIN_PRESET,
+    applied_presets: list[str] | None = None,
     applied_keep_results: int = DEFAULT_APPLIED_KEEP_RESULTS,
-    applied_min_score: int = DEFAULT_APPLIED_MIN_SCORE,
+    applied_page_size: int = DEFAULT_APPLIED_PAGE_SIZE,
+    applied_page_delay_seconds: float = DEFAULT_APPLIED_PAGE_DELAY_SECONDS,
 ) -> DailyRunReport:
     if not run_date:
         raise ValueError("run_date is required")
     selected_categories = list(categories or DEFAULT_DAILY_CATEGORIES)
+    selected_applied_presets = list(applied_presets or DEFAULT_APPLIED_DOMAIN_PRESETS)
     episode_path = Path("episodes") / run_date / episode_slug
 
     if fresh and candidate_path is None:
@@ -219,9 +184,10 @@ def run_daily(
         max_results=max_results,
         fresh=fresh,
         candidate_source=candidate_source,
-        applied_preset=applied_preset,
+        applied_presets=selected_applied_presets,
         applied_keep_results=applied_keep_results,
-        applied_min_score=applied_min_score,
+        applied_page_size=applied_page_size,
+        applied_page_delay_seconds=applied_page_delay_seconds,
         candidate_path=candidate_path,
     )
     paper_ids = _candidate_paper_ids(resolved_candidate_path)

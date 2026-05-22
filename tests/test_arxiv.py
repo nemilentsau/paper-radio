@@ -1,7 +1,23 @@
+import io
+import tempfile
 import unittest
+from email.message import Message
+from pathlib import Path
+from unittest.mock import patch
+from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
+from urllib.request import Request
 
-from paper_radio.discovery.arxiv import build_arxiv_query_url, parse_arxiv_atom
+from paper_radio.discovery.arxiv import (
+    ARXIV_REQUEST_TIMEOUT_SECONDS,
+    ArxivApiError,
+    ArxivThrottleError,
+    build_arxiv_query_url,
+    build_arxiv_search_query_url,
+    fetch_arxiv_records,
+    fetch_text,
+    parse_arxiv_atom,
+)
 
 SAMPLE_ATOM = """<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom" xmlns:arxiv="http://arxiv.org/schemas/atom">
@@ -38,6 +54,20 @@ SAMPLE_ATOM = """<?xml version="1.0" encoding="UTF-8"?>
 """
 
 
+class FakeResponse:
+    def __init__(self, body: bytes) -> None:
+        self.body = body
+
+    def __enter__(self) -> "FakeResponse":
+        return self
+
+    def __exit__(self, exc_type: object, exc_value: object, traceback: object) -> None:
+        return None
+
+    def read(self) -> bytes:
+        return self.body
+
+
 class ArxivTest(unittest.TestCase):
     def test_build_arxiv_query_url_uses_categories_and_submitted_date_sort(self):
         url = build_arxiv_query_url(categories=["cs.LG", "cs.CL"], max_results=50)
@@ -49,6 +79,16 @@ class ArxivTest(unittest.TestCase):
         self.assertEqual(query["max_results"], ["50"])
         self.assertEqual(query["sortBy"], ["submittedDate"])
         self.assertEqual(query["sortOrder"], ["descending"])
+
+    def test_build_arxiv_search_query_url_preserves_grouped_boolean_query(self):
+        search_query = "(cat:q-bio.QM OR cat:q-bio.GN) AND (cat:cs.AI OR cat:stat.ML)"
+        url = build_arxiv_search_query_url(search_query=search_query, max_results=25, start=10)
+        parsed = urlparse(url)
+        query = parse_qs(parsed.query)
+
+        self.assertEqual(query["search_query"], [search_query])
+        self.assertEqual(query["start"], ["10"])
+        self.assertEqual(query["max_results"], ["25"])
 
     def test_parse_arxiv_atom_returns_paper_records(self):
         papers = parse_arxiv_atom(SAMPLE_ATOM, source_type="arxiv_recent")
@@ -62,6 +102,118 @@ class ArxivTest(unittest.TestCase):
         self.assertEqual(papers[0].abs_url, "https://arxiv.org/abs/2604.01694")
         self.assertEqual(papers[0].source_types, ("arxiv_recent",))
         self.assertEqual(papers[0].status, "candidate")
+
+    def test_fetch_arxiv_records_skips_request_when_max_results_is_zero(self):
+        with patch("paper_radio.discovery.arxiv.fetch_text", side_effect=AssertionError("should not fetch")):
+            papers = fetch_arxiv_records("cat:cs.LG", source_type="arxiv_recent", max_results=0)
+
+        self.assertEqual(papers, [])
+
+    def test_fetch_text_waits_between_legacy_api_requests_and_records_completion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "arxiv.state"
+            state_path.write_text("100.0\n", encoding="utf-8")
+            sleep_calls: list[float] = []
+            clock_values = iter([101.0, 104.25])
+            requests: list[tuple[str, float]] = []
+
+            def fake_urlopen(request: Request, timeout: float) -> FakeResponse:
+                requests.append((request.full_url, timeout))
+                return FakeResponse(b"<feed />")
+
+            text = fetch_text(
+                "https://export.arxiv.org/api/query?max_results=1",
+                open_url=fake_urlopen,
+                rate_state_path=state_path,
+                now=lambda: next(clock_values),
+                sleep=sleep_calls.append,
+            )
+
+            self.assertEqual(text, "<feed />")
+            self.assertEqual(sleep_calls, [2.0])
+            self.assertEqual(
+                requests,
+                [("https://export.arxiv.org/api/query?max_results=1", ARXIV_REQUEST_TIMEOUT_SECONDS)],
+            )
+            self.assertEqual(state_path.read_text(encoding="utf-8"), "104.250000\n")
+
+    def test_fetch_text_raises_throttle_error_for_429_and_records_attempt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "arxiv.state"
+
+            def fail_with_429(request: Request, timeout: float) -> FakeResponse:
+                raise HTTPError(
+                    request.full_url,
+                    429,
+                    "Unknown Error",
+                    hdrs=Message(),
+                    fp=io.BytesIO(b"Rate exceeded."),
+                )
+
+            with self.assertRaisesRegex(ArxivThrottleError, "HTTP 429.*Rate exceeded"):
+                fetch_text(
+                    "https://export.arxiv.org/api/query?max_results=1",
+                    open_url=fail_with_429,
+                    rate_state_path=state_path,
+                    now=lambda: 200.0,
+                    sleep=lambda seconds: None,
+                )
+
+            self.assertEqual(state_path.read_text(encoding="utf-8"), "200.000000\n")
+
+    def test_fetch_text_wraps_non_throttle_http_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "arxiv.state"
+
+            def fail_with_503(request: Request, timeout: float) -> FakeResponse:
+                raise HTTPError(
+                    request.full_url,
+                    503,
+                    "Service Unavailable",
+                    hdrs=Message(),
+                    fp=io.BytesIO(b"maintenance"),
+                )
+
+            with self.assertRaisesRegex(ArxivApiError, "HTTP 503.*maintenance"):
+                fetch_text(
+                    "https://export.arxiv.org/api/query?max_results=1",
+                    open_url=fail_with_503,
+                    rate_state_path=state_path,
+                    now=lambda: 300.0,
+                    sleep=lambda seconds: None,
+                )
+
+    def test_fetch_text_wraps_url_errors(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "arxiv.state"
+
+            def fail_with_url_error(request: Request, timeout: float) -> FakeResponse:
+                raise URLError("temporary DNS failure")
+
+            with self.assertRaisesRegex(ArxivApiError, "temporary DNS failure"):
+                fetch_text(
+                    "https://export.arxiv.org/api/query?max_results=1",
+                    open_url=fail_with_url_error,
+                    rate_state_path=state_path,
+                    now=lambda: 400.0,
+                    sleep=lambda seconds: None,
+                )
+
+    def test_fetch_text_wraps_socket_timeouts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "arxiv.state"
+
+            def fail_with_timeout(request: Request, timeout: float) -> FakeResponse:
+                raise TimeoutError("The read operation timed out")
+
+            with self.assertRaisesRegex(ArxivApiError, "timed out"):
+                fetch_text(
+                    "https://export.arxiv.org/api/query?max_results=1",
+                    open_url=fail_with_timeout,
+                    rate_state_path=state_path,
+                    now=lambda: 500.0,
+                    sleep=lambda seconds: None,
+                )
 
 
 if __name__ == "__main__":

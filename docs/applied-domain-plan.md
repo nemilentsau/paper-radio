@@ -24,18 +24,10 @@ Use a new episode type:
 applied_domain_llm_roundup
 ```
 
-The first applied episode should probably focus on one broad domain family:
-
-```text
-bio / medicine / scientific workflows
-```
-
-Reasons:
-
-- lots of current LLM activity
-- concrete stakes and failure modes
-- natural link to the existing `active-evidence-acquisition` memory card
-- useful distinction between benchmark gains and workflow usefulness
+Default discovery now uses a four-preset portfolio and narrows only when a run
+explicitly asks for one subset.
+Each preset queries arXiv as `(non-AI domain categories) AND (AI/ML
+categories)`, then leaves the actual applied-ML judgment to agent triage.
 
 ## Core Selection Question
 
@@ -67,7 +59,7 @@ Weak candidates often look like:
 
 ## Initial Domain Buckets
 
-Start with one or two buckets, not all of them.
+The default portfolio uses these four buckets.
 
 ### Bio, Medicine, Clinical
 
@@ -79,20 +71,8 @@ Candidate categories:
 - `cs.CV`
 - `stat.ML`
 
-Useful keywords:
-
-- `large language model`
-- `LLM`
-- `clinical`
-- `EHR`
-- `medical`
-- `radiology`
-- `biomedical`
-- `agent`
-- `RAG`
-- `retrieval`
-- `foundation model`
-- `multimodal`
+Selection is handled by agent triage over title, abstract, categories, and
+source metadata. Do not hard-filter this bucket with fixed abstract keywords.
 
 ### Chemistry And Materials
 
@@ -103,18 +83,8 @@ Candidate categories:
 - `cs.LG`
 - `stat.ML`
 
-Useful keywords:
-
-- `large language model`
-- `LLM`
-- `molecule`
-- `materials`
-- `chemistry`
-- `reaction`
-- `synthesis`
-- `lab`
-- `agent`
-- `foundation model`
+Selection is handled by agent triage over title, abstract, categories, and
+source metadata. Do not hard-filter this bucket with fixed abstract keywords.
 
 ### Finance And Economic Modeling
 
@@ -125,20 +95,8 @@ Candidate categories:
 - `cs.AI`
 - `stat.ML`
 
-Useful keywords:
-
-- `large language model`
-- `LLM`
-- `financial`
-- `finance`
-- `forecasting`
-- `portfolio`
-- `risk`
-- `market`
-- `backtesting`
-- `economic`
-- `econometric`
-- `agent`
+Selection is handled by agent triage over title, abstract, categories, and
+source metadata. Do not hard-filter this bucket with fixed abstract keywords.
 
 ### Scientific Literature And Discovery
 
@@ -150,29 +108,20 @@ Candidate categories:
 - `stat.ML`
 - `q-bio.QM`
 
-Useful keywords:
-
-- `large language model`
-- `LLM`
-- `scientific discovery`
-- `literature review`
-- `hypothesis generation`
-- `evidence synthesis`
-- `knowledge discovery`
-- `research agent`
-- `retrieval`
-- `RAG`
+Selection is handled by agent triage over title, abstract, categories, and
+source metadata. Do not hard-filter this bucket with fixed abstract keywords.
 
 ## V1 Discovery Strategy
 
 Keep discovery simple.
 
 1. Pull a larger arXiv candidate batch from selected domain categories.
-2. Apply LLM/foundation-model keyword scoring.
-3. Keep the top candidate pool for triage.
-4. Triage cheaply from title, abstract, category, source signals, and memory overlap.
-5. Promote around 10 papers into one episode.
-6. Run the existing production pipeline unchanged:
+2. Require both a non-AI domain category and an AI/ML category for the preset.
+3. Keep a bounded recent category pool per preset, then dedupe across presets.
+4. Let Codex or Claude triage decide whether the paper is actually applied ML.
+5. Triage cheaply from title, abstract, category, source signals, and memory overlap.
+6. Promote around 10 papers into one episode.
+7. Run the existing production pipeline unchanged:
    - fetch sources
    - review records
    - dossier
@@ -259,16 +208,16 @@ Do not promote one-off domain facts unless they change how future papers should 
 Status: first slice implemented and wired into `daily-run`.
 
 1. Add a documented applied-domain preset. Done: four presets are available.
-2. Add or reuse CLI flags for domain categories and keyword filters. Done via `candidate-applied-domain`.
+2. Add or reuse CLI flags for domain categories and preset selection. Done via `candidate-applied-domain`.
 3. Add applied-domain triage prompt guidance. Done.
 4. Add applied-domain review prompt guidance. Done.
-5. Add tests for candidate filtering/scoring if new code is introduced. Done.
+5. Add tests that category-pulled jobs do not include stale deterministic filter fields. Done.
 
 Next implementation step:
 
 6. Run more explicit applied-domain episodes through `daily-run --source applied-domain`.
-7. Inspect whether selected papers are actually domain-useful, not just domain-word matches.
-8. Adjust categories, keywords, presets, triage guidance, and review prompts before adding new sources.
+7. Inspect whether selected papers are actually domain-useful, not just category matches.
+8. Adjust categories, presets, triage guidance, and review prompts before adding new sources.
 
 ## Deferred
 
