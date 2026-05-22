@@ -19,7 +19,7 @@ from paper_radio.episodes.planning import write_episode_job_manifests
 from paper_radio.episodes.runner import run_episode
 from paper_radio.records.papers import load_paper_record
 from paper_radio.triage.planning import write_triage_job_manifest
-from paper_radio.triage.promotion import promote_triage_results
+from paper_radio.triage.promotion import SELECTED_TRIAGE_DECISIONS, normalize_triage_decision, promote_triage_results
 
 DEFAULT_DAILY_CATEGORIES = ("cs.LG", "cs.CL", "cs.AI")
 DEFAULT_DAILY_MAX_RESULTS = 10
@@ -29,6 +29,7 @@ DEFAULT_CANDIDATE_SOURCE = "arxiv"
 DEFAULT_APPLIED_KEEP_RESULTS = 10
 DEFAULT_APPLIED_PAGE_SIZE = 0
 DEFAULT_APPLIED_PAGE_DELAY_SECONDS = 0.0
+DEFAULT_APPLIED_EPISODE_PAPER_LIMIT = 3
 
 
 @dataclass(frozen=True)
@@ -149,6 +150,39 @@ def _ensure_sources(root: Path, paper_ids: list[str]) -> list[str]:
     return fetched_paper_ids
 
 
+def _triage_score(value: object) -> float:
+    if isinstance(value, int | float):
+        return float(value)
+    if isinstance(value, str):
+        try:
+            return float(value)
+        except ValueError:
+            return -1.0
+    return -1.0
+
+
+def _limit_episode_paper_ids(root: Path, paper_ids: list[str], limit: int) -> list[str]:
+    if limit <= 0 or len(paper_ids) <= limit:
+        return paper_ids
+    ranked: list[tuple[float, float, int, str]] = []
+    for index, paper_id in enumerate(paper_ids):
+        triage_path = root / "data" / "triage" / f"{paper_id}.json"
+        triage = read_json(triage_path)
+        decision = normalize_triage_decision(triage.get("decision", ""))
+        if decision not in SELECTED_TRIAGE_DECISIONS:
+            continue
+        ranked.append(
+            (
+                _triage_score(triage.get("podcast_score_estimate")),
+                _triage_score(triage.get("research_score_estimate")),
+                -index,
+                paper_id,
+            )
+        )
+    ranked.sort(reverse=True)
+    return [item[3] for item in ranked[:limit]]
+
+
 def run_daily(
     root: Path = PROJECT_ROOT,
     run_date: str = "",
@@ -165,6 +199,7 @@ def run_daily(
     applied_keep_results: int = DEFAULT_APPLIED_KEEP_RESULTS,
     applied_page_size: int = DEFAULT_APPLIED_PAGE_SIZE,
     applied_page_delay_seconds: float = DEFAULT_APPLIED_PAGE_DELAY_SECONDS,
+    episode_paper_limit: int | None = None,
 ) -> DailyRunReport:
     if not run_date:
         raise ValueError("run_date is required")
@@ -204,7 +239,13 @@ def run_daily(
         run_job(manifest_path_for_kind(root, "triage"), job_id, agent, root=root)
         triage_job_ids_run.append(job_id)
 
-    promotion = promote_triage_results(root, paper_ids=paper_ids, exclude_episode_path=episode_path)
+    resolved_episode_paper_limit = (
+        DEFAULT_APPLIED_EPISODE_PAPER_LIMIT
+        if episode_paper_limit is None and candidate_source == "applied-domain"
+        else (episode_paper_limit or 0)
+    )
+    selected_episode_paper_ids = _limit_episode_paper_ids(root, paper_ids, resolved_episode_paper_limit)
+    promotion = promote_triage_results(root, paper_ids=selected_episode_paper_ids, exclude_episode_path=episode_path)
     if not promotion.promoted_paper_ids:
         raise RuntimeError(f"No papers were promoted for daily run {run_date}")
 
