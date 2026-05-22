@@ -60,7 +60,7 @@ class AppliedDomainsTest(unittest.TestCase):
     def test_fetch_applied_domain_candidates_keeps_raw_category_batch_for_agent_triage(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            with patch("paper_radio.discovery.applied_domains.fetch_text", return_value=SAMPLE_APPLIED_ATOM):
+            with patch("paper_radio.discovery.arxiv.fetch_text", return_value=SAMPLE_APPLIED_ATOM):
                 paths = fetch_applied_domain_candidates(
                     root,
                     preset_name="bio_medicine",
@@ -96,7 +96,7 @@ class AppliedDomainsTest(unittest.TestCase):
                 fetched_urls.append(url)
                 return SAMPLE_APPLIED_ATOM
 
-            with patch("paper_radio.discovery.applied_domains.fetch_text", side_effect=fake_fetch_text):
+            with patch("paper_radio.discovery.arxiv.fetch_text", side_effect=fake_fetch_text):
                 paths = fetch_applied_domain_candidates(
                     root,
                     preset_name="bio_medicine",
@@ -158,7 +158,7 @@ class AppliedDomainsTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            with patch("paper_radio.discovery.applied_domains.fetch_text", return_value=duplicate_first_atom):
+            with patch("paper_radio.discovery.arxiv.fetch_text", return_value=duplicate_first_atom):
                 paths = fetch_applied_domain_candidates(
                     root,
                     preset_name="bio_medicine",
@@ -180,7 +180,7 @@ class AppliedDomainsTest(unittest.TestCase):
                 fetched_urls.append(url)
                 return SAMPLE_APPLIED_ATOM
 
-            with patch("paper_radio.discovery.applied_domains.fetch_text", side_effect=fake_fetch_text):
+            with patch("paper_radio.discovery.arxiv.fetch_text", side_effect=fake_fetch_text):
                 paths = fetch_applied_domain_portfolio_candidates(
                     root,
                     preset_names=None,
@@ -226,7 +226,7 @@ class AppliedDomainsTest(unittest.TestCase):
         ]
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            with patch("paper_radio.discovery.applied_domains.fetch_text", side_effect=atoms):
+            with patch("paper_radio.discovery.arxiv.fetch_text", side_effect=atoms):
                 paths = fetch_applied_domain_portfolio_candidates(
                     root,
                     preset_names=None,

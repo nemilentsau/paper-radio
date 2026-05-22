@@ -2,7 +2,7 @@ import fcntl
 import os
 import tempfile
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Collection, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
 from pathlib import Path
@@ -221,14 +221,64 @@ def parse_arxiv_atom(xml_text: str, source_type: str) -> list[PaperRecord]:
     return papers
 
 
-def fetch_recent_candidates(root: Path, categories: list[str], max_results: int, run_date: str) -> CandidatePaths:
-    xml_text = fetch_text(build_arxiv_query_url(categories=categories, max_results=max_results))
+def fetch_arxiv_records(
+    search_query: str,
+    source_type: str,
+    max_results: int,
+    page_size: int | None = None,
+    page_delay_seconds: float = 0.0,
+    sleep: Callable[[float], None] = time.sleep,
+) -> list[PaperRecord]:
+    if max_results <= 0:
+        return []
+    resolved_page_size = max_results if page_size is None or page_size <= 0 else page_size
+    starts = list(range(0, max_results, resolved_page_size))
+    papers_by_id: dict[str, PaperRecord] = {}
+    for index, start in enumerate(starts):
+        current_page_size = min(resolved_page_size, max_results - start)
+        xml_text = fetch_text(
+            build_arxiv_search_query_url(
+                search_query=search_query,
+                max_results=current_page_size,
+                start=start,
+            )
+        )
+        for paper in parse_arxiv_atom(xml_text, source_type=source_type):
+            papers_by_id.setdefault(paper.paper_id, paper)
+        if page_delay_seconds > 0 and index < len(starts) - 1:
+            sleep(page_delay_seconds)
+    return list(papers_by_id.values())
+
+
+def fetch_recent_candidates(
+    root: Path,
+    categories: list[str],
+    max_results: int,
+    run_date: str,
+    page_size: int | None = None,
+    page_delay_seconds: float = 0.0,
+    sleep: Callable[[float], None] = time.sleep,
+    processed_paper_ids: Collection[str] | None = None,
+) -> CandidatePaths:
     trusted_orgs = load_trusted_orgs(root)
     papers = [
         annotate_trusted_orgs(paper, trusted_orgs)
-        for paper in parse_arxiv_atom(xml_text, source_type="arxiv_recent")
+        for paper in fetch_arxiv_records(
+            search_query=" OR ".join(f"cat:{category}" for category in categories),
+            source_type="arxiv_recent",
+            max_results=max_results,
+            page_size=page_size,
+            page_delay_seconds=page_delay_seconds,
+            sleep=sleep,
+        )
     ]
-    return write_candidate_batch(root, run_date=run_date, source="arxiv", papers=papers)
+    return write_candidate_batch(
+        root,
+        run_date=run_date,
+        source="arxiv",
+        papers=papers,
+        processed_paper_ids=processed_paper_ids,
+    )
 
 
 def ingest_arxiv_ids(root: Path, arxiv_ids: list[str]) -> list[PaperRecord]:

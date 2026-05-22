@@ -7,11 +7,12 @@ from paper_radio.agents.runner import run_job
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.core.io import load_jsonl, read_json
 from paper_radio.core.paths import resolve_project_path
-from paper_radio.discovery.applied_domains import (
-    DEFAULT_APPLIED_DOMAIN_PRESETS,
-    fetch_applied_domain_portfolio_candidates,
+from paper_radio.discovery.applied_domains import DEFAULT_APPLIED_DOMAIN_PRESETS
+from paper_radio.discovery.candidate_sources import (
+    CandidateSourceRequest,
+    candidate_path_for_source,
+    fetch_candidate_source,
 )
-from paper_radio.discovery.arxiv import fetch_recent_candidates
 from paper_radio.discovery.source_fetch import SourceFetchError, fetch_paper_source, validate_full_text_source
 from paper_radio.episodes.manifest import create_episode_manifest
 from paper_radio.episodes.planning import write_episode_job_manifests
@@ -81,15 +82,6 @@ def _remove_path(path: Path) -> None:
         path.unlink()
 
 
-def _candidate_json_path(root: Path, run_date: str) -> Path:
-    return root / "data" / "candidates" / run_date / "arxiv.json"
-
-
-def _applied_candidate_json_path(root: Path, run_date: str, preset_names: list[str]) -> Path:
-    filename = f"arxiv_applied_{preset_names[0]}.json" if len(preset_names) == 1 else "arxiv_applied_domain.json"
-    return root / "data" / "candidates" / run_date / filename
-
-
 def _candidate_paper_ids(candidate_path: Path) -> list[str]:
     return [str(candidate["paper_id"]) for candidate in read_json(candidate_path)]
 
@@ -114,43 +106,6 @@ def _triage_output_paths(root: Path) -> dict[str, Path]:
     }
 
 
-def _ensure_arxiv_candidate_batch(
-    root: Path,
-    run_date: str,
-    categories: list[str],
-    max_results: int,
-    fresh: bool,
-) -> Path:
-    candidate_path = _candidate_json_path(root, run_date)
-    if candidate_path.exists() and not fresh:
-        return candidate_path
-    return fetch_recent_candidates(root, categories=categories, max_results=max_results, run_date=run_date).json_path
-
-
-def _ensure_applied_candidate_batch(
-    root: Path,
-    run_date: str,
-    preset_names: list[str],
-    max_results: int,
-    keep_results: int,
-    page_size: int,
-    page_delay_seconds: float,
-    fresh: bool,
-) -> Path:
-    candidate_path = _applied_candidate_json_path(root, run_date, preset_names)
-    if candidate_path.exists() and not fresh:
-        return candidate_path
-    return fetch_applied_domain_portfolio_candidates(
-        root,
-        preset_names=preset_names,
-        max_results=max_results,
-        keep_results=keep_results,
-        run_date=run_date,
-        page_size=page_size,
-        page_delay_seconds=page_delay_seconds,
-    ).json_path
-
-
 def _ensure_candidate_batch(
     root: Path,
     run_date: str,
@@ -166,20 +121,20 @@ def _ensure_candidate_batch(
 ) -> Path:
     if candidate_path is not None:
         return resolve_project_path(root, candidate_path)
-    if candidate_source == "arxiv":
-        return _ensure_arxiv_candidate_batch(root, run_date, categories, max_results, fresh)
-    if candidate_source == "applied-domain":
-        return _ensure_applied_candidate_batch(
-            root,
-            run_date,
-            preset_names=applied_presets,
-            max_results=max_results,
-            keep_results=applied_keep_results,
-            page_size=applied_page_size,
-            page_delay_seconds=applied_page_delay_seconds,
-            fresh=fresh,
-        )
-    raise ValueError("candidate_source must be 'arxiv' or 'applied-domain'")
+    request = CandidateSourceRequest(
+        root=root,
+        run_date=run_date,
+        categories=tuple(categories),
+        max_results=max_results,
+        applied_presets=tuple(applied_presets),
+        applied_keep_results=applied_keep_results,
+        applied_page_size=applied_page_size,
+        applied_page_delay_seconds=applied_page_delay_seconds,
+    )
+    resolved_candidate_path = candidate_path_for_source(candidate_source, request)
+    if resolved_candidate_path.exists() and not fresh:
+        return resolved_candidate_path
+    return fetch_candidate_source(candidate_source, request).json_path
 
 
 def _ensure_sources(root: Path, paper_ids: list[str]) -> list[str]:

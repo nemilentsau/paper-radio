@@ -74,6 +74,47 @@ class CandidateTest(unittest.TestCase):
         self.assertNotIn("arxiv-2604.01694", markdown)
         self.assertIn("arxiv-2604.09999", markdown)
 
+    def test_write_candidate_batch_can_filter_with_supplied_processed_ids(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            paths = write_candidate_batch(
+                root,
+                run_date="2026-05-12",
+                source="arxiv",
+                papers=[
+                    make_paper("arxiv-2604.01694"),
+                    make_paper("arxiv-2604.09999"),
+                ],
+                processed_paper_ids={"arxiv-2604.01694"},
+            )
+
+            candidates = json.loads(paths.json_path.read_text(encoding="utf-8"))
+
+        self.assertEqual([candidate["paper_id"] for candidate in candidates], ["arxiv-2604.09999"])
+
+    def test_write_candidate_batch_renders_source_specific_markdown_without_json_bloat(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            paths = write_candidate_batch(
+                root,
+                run_date="2026-05-12",
+                source="arxiv_applied_domain",
+                papers=[make_paper()],
+                metadata_by_paper_id={"arxiv-2604.01694": {"applied_domain": "bio_medicine"}},
+                metadata_lines_by_paper_id={
+                    "arxiv-2604.01694": ["- Applied selection policy: category_pull_for_agent_triage"]
+                },
+            )
+
+            candidates = json.loads(paths.json_path.read_text(encoding="utf-8"))
+            markdown = paths.markdown_path.read_text(encoding="utf-8")
+
+        self.assertEqual(candidates[0]["applied_domain"], "bio_medicine")
+        self.assertNotIn("Applied selection policy", json.dumps(candidates))
+        self.assertIn("Applied selection policy", markdown)
+
 
 if __name__ == "__main__":
     unittest.main()

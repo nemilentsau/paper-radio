@@ -106,7 +106,10 @@ class DailyRunTest(unittest.TestCase):
                 return [["episode"]]
 
             with (
-                patch("paper_radio.episodes.daily.fetch_recent_candidates", side_effect=fail_fetch_candidates),
+                patch(
+                    "paper_radio.discovery.candidate_sources.fetch_recent_candidates",
+                    side_effect=fail_fetch_candidates,
+                ),
                 patch("paper_radio.episodes.daily.write_triage_job_manifest") as plan_triage,
                 patch("paper_radio.episodes.daily.run_job"),
                 patch("paper_radio.episodes.daily.promote_triage_results", side_effect=fake_promote),
@@ -187,10 +190,10 @@ class DailyRunTest(unittest.TestCase):
 
             with (
                 patch(
-                    "paper_radio.episodes.daily.fetch_applied_domain_portfolio_candidates",
+                    "paper_radio.discovery.candidate_sources.fetch_applied_domain_portfolio_candidates",
                     side_effect=fake_fetch_applied,
                 ),
-                patch("paper_radio.episodes.daily.fetch_recent_candidates", side_effect=fail_fetch_recent),
+                patch("paper_radio.discovery.candidate_sources.fetch_recent_candidates", side_effect=fail_fetch_recent),
                 patch("paper_radio.episodes.daily.write_triage_job_manifest") as plan_triage,
                 patch("paper_radio.episodes.daily.run_job"),
                 patch("paper_radio.episodes.daily.promote_triage_results", side_effect=fake_promote),
@@ -252,7 +255,10 @@ class DailyRunTest(unittest.TestCase):
                 )
 
             with (
-                patch("paper_radio.episodes.daily.fetch_recent_candidates", side_effect=fake_fetch_candidates),
+                patch(
+                    "paper_radio.discovery.candidate_sources.fetch_recent_candidates",
+                    side_effect=fake_fetch_candidates,
+                ),
                 patch("paper_radio.episodes.daily.write_triage_job_manifest") as plan_triage,
                 patch("paper_radio.episodes.daily.run_job"),
                 patch("paper_radio.episodes.daily.promote_triage_results", side_effect=fake_promote),

@@ -9,6 +9,7 @@ from paper_radio.agents.runner import run_job
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.discovery.applied_domains import fetch_applied_domain_portfolio_candidates
 from paper_radio.discovery.arxiv import ArxivApiError, ArxivThrottleError, fetch_recent_candidates, ingest_arxiv_ids
+from paper_radio.discovery.candidate_sources import CANDIDATE_SOURCE_CHOICES
 from paper_radio.discovery.source_fetch import fetch_paper_source
 from paper_radio.episodes.audio_review import write_audio_review_template
 from paper_radio.episodes.audit import audit_episodes, validate_episode_artifacts
@@ -335,7 +336,7 @@ def build_parser() -> argparse.ArgumentParser:
     daily_run_parser.add_argument("--run-date", help="Run date, defaults to today")
     daily_run_parser.add_argument(
         "--source",
-        choices=("arxiv", "applied-domain"),
+        choices=CANDIDATE_SOURCE_CHOICES,
         default=DEFAULT_CANDIDATE_SOURCE,
         help="Candidate source mode",
     )

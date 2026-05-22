@@ -3,6 +3,7 @@ import tempfile
 import unittest
 from email.message import Message
 from pathlib import Path
+from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
 from urllib.request import Request
@@ -13,6 +14,7 @@ from paper_radio.discovery.arxiv import (
     ArxivThrottleError,
     build_arxiv_query_url,
     build_arxiv_search_query_url,
+    fetch_arxiv_records,
     fetch_text,
     parse_arxiv_atom,
 )
@@ -100,6 +102,12 @@ class ArxivTest(unittest.TestCase):
         self.assertEqual(papers[0].abs_url, "https://arxiv.org/abs/2604.01694")
         self.assertEqual(papers[0].source_types, ("arxiv_recent",))
         self.assertEqual(papers[0].status, "candidate")
+
+    def test_fetch_arxiv_records_skips_request_when_max_results_is_zero(self):
+        with patch("paper_radio.discovery.arxiv.fetch_text", side_effect=AssertionError("should not fetch")):
+            papers = fetch_arxiv_records("cat:cs.LG", source_type="arxiv_recent", max_results=0)
+
+        self.assertEqual(papers, [])
 
     def test_fetch_text_waits_between_legacy_api_requests_and_records_completion(self):
         with tempfile.TemporaryDirectory() as tmp:
