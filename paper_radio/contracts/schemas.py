@@ -78,15 +78,15 @@ SOURCE_DOSSIER_SCHEMA: dict[str, Any] = {
         "episode_angle": {
             "type": "object",
             "properties": {
-                "lead_angle": {"type": "string"},
-                "brief_summary": {"type": "string"},
+                "lead_angle": {"type": "string", "minLength": 12},
+                "brief_summary": {"type": "string", "minLength": 80},
                 "secondary_angles": {"type": "array", "items": {"type": "string"}},
                 "angle_reuse_decision": {
                     "type": "string",
                     "enum": ["reuse", "extend", "rotate", "hybrid"],
                 },
                 "prior_episode_ids": {"type": "array", "items": {"type": "string"}},
-                "selection_rationale": {"type": "string"},
+                "selection_rationale": {"type": "string", "minLength": 80},
                 "supporting_papers": {"type": "array", "minItems": 1, "items": {"type": "string"}},
                 "what_to_vary_next_time": {"type": "array", "minItems": 1, "items": {"type": "string"}},
             },

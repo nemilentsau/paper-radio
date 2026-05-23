@@ -101,6 +101,8 @@ class NotebookLMHandoffTest(unittest.TestCase):
         self.assertIn("## Recommended NotebookLM Upload Set", handoff)
         self.assertIn("## Episode Angle", handoff)
         self.assertIn("Baseline freshness for PEFT claims", handoff)
+        self.assertIn("Reuse decision: rotate", handoff)
+        self.assertIn("Respect this editorial continuity decision: rotate", handoff)
         self.assertIn("episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md", handoff)
         self.assertIn("data/papers/pdfs/arxiv-2604.01694.pdf", handoff)
         self.assertIn("## LLM Upload Decision", handoff)
@@ -180,6 +182,28 @@ class NotebookLMHandoffTest(unittest.TestCase):
         }
 
         with self.assertRaisesRegex(OutputValidationError, "what_to_vary_next_time must not be empty"):
+            validate_source_dossier_record(job, output, root=Path("."))
+
+    def test_validate_source_dossier_angle_requires_explicit_reuse_decision(self):
+        output = {
+            "episode_id": "episode-2026-05-12-01",
+            "title": "PEFT papers with stale baselines",
+            "episode_type": "paper_roundup",
+            "episode_angle": {**ANGLE, "angle_reuse_decision": ""},
+            "research_dossier_markdown": SUBSTANTIVE_DOSSIER,
+            "recommended_upload_sources": [],
+            "citations": ["data/reviews/arxiv-2604.01694.json"],
+            "missing_inputs": [],
+        }
+        job = {
+            "episode_id": "episode-2026-05-12-01",
+            "title": "PEFT papers with stale baselines",
+            "episode_type": "paper_roundup",
+            "paper_ids": ["arxiv-2604.01694"],
+            "review_paths": ["data/reviews/arxiv-2604.01694.json"],
+        }
+
+        with self.assertRaisesRegex(OutputValidationError, "angle_reuse_decision is invalid"):
             validate_source_dossier_record(job, output, root=Path("."))
 
     def test_validate_source_dossier_supporting_papers_accepts_short_known_ids(self):

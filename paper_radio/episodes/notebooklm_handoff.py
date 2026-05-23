@@ -42,6 +42,7 @@ def render_notebooklm_handoff(job: Mapping[str, object], output: Mapping[str, An
         angle = {}
     lead_angle = str(angle.get("lead_angle", "")).strip() or "No lead angle recorded."
     brief_summary = str(angle.get("brief_summary", "")).strip() or "No angle summary recorded."
+    angle_reuse_decision = str(angle.get("angle_reuse_decision", "")).strip() or "No reuse decision recorded."
     angle_rationale = str(angle.get("selection_rationale", "")).strip() or "No angle rationale recorded."
     provenance_paths = [output_path, *review_paths, *citations]
     deduped_provenance_paths = list(dict.fromkeys(provenance_paths))
@@ -79,6 +80,7 @@ def render_notebooklm_handoff(job: Mapping[str, object], output: Mapping[str, An
 ## Episode Angle
 
 - Lead angle: {lead_angle}
+- Reuse decision: {angle_reuse_decision}
 - Brief summary: {brief_summary}
 - Selection rationale: {angle_rationale}
 
@@ -124,6 +126,7 @@ provenance. Important review details should be synthesized into `research_dossie
 Use the uploaded research dossier as the controlling factual source material for a NotebookLM Deep Dive.
 Keep the tone analytical and concrete.
 Use this lead angle as the organizing frame: {lead_angle}
+Respect this editorial continuity decision: {angle_reuse_decision}
 Preserve critique, uncertainty, and paper-to-paper comparisons.
 Discuss both research quality and podcast value.
 If one or two original paper sources are also uploaded, use them only to sharpen details about those anchor papers.
@@ -155,6 +158,7 @@ def validate_notebooklm_handoff(root: Path, job: Mapping[str, object]) -> None:
         "research_dossier.md",
         "Recommended NotebookLM Upload Set",
         "Episode Angle",
+        "Reuse decision",
         "LLM Upload Decision",
         "Optional Focus Papers",
         "may recommend at most two original paper sources",
