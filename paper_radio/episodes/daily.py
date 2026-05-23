@@ -5,12 +5,13 @@ from pathlib import Path
 from paper_radio.agents.contracts import manifest_path_for_kind
 from paper_radio.agents.runner import run_job
 from paper_radio.core.config import PROJECT_ROOT
-from paper_radio.core.io import load_jsonl, read_json
+from paper_radio.core.io import read_json
 from paper_radio.core.paths import resolve_project_path
 from paper_radio.discovery.applied_domains import DEFAULT_APPLIED_DOMAIN_PRESETS
 from paper_radio.discovery.candidate_sources import (
     CandidateSourceRequest,
     candidate_path_for_source,
+    default_episode_paper_limit_for_source,
     fetch_candidate_source,
 )
 from paper_radio.discovery.source_fetch import SourceFetchError, fetch_paper_source, validate_full_text_source
@@ -18,7 +19,7 @@ from paper_radio.episodes.manifest import create_episode_manifest
 from paper_radio.episodes.planning import write_episode_job_manifests
 from paper_radio.episodes.runner import run_episode
 from paper_radio.records.papers import load_paper_record
-from paper_radio.triage.planning import write_triage_job_manifest
+from paper_radio.triage.planning import TriageJobPlan, write_triage_job_manifest
 from paper_radio.triage.promotion import SELECTED_TRIAGE_DECISIONS, normalize_triage_decision, promote_triage_results
 
 DEFAULT_DAILY_CATEGORIES = ("cs.LG", "cs.CL", "cs.AI")
@@ -29,7 +30,6 @@ DEFAULT_CANDIDATE_SOURCE = "arxiv"
 DEFAULT_APPLIED_KEEP_RESULTS = 10
 DEFAULT_APPLIED_PAGE_SIZE = 0
 DEFAULT_APPLIED_PAGE_DELAY_SECONDS = 0.0
-DEFAULT_APPLIED_EPISODE_PAPER_LIMIT = 3
 
 
 @dataclass(frozen=True)
@@ -100,10 +100,16 @@ def _remove_candidate_artifacts(root: Path, paper_ids: list[str]) -> None:
             _remove_path(path)
 
 
-def _triage_output_paths(root: Path) -> dict[str, Path]:
+def _triage_output_paths(root: Path, triage_plan: TriageJobPlan) -> dict[str, Path]:
+    if triage_plan.output_paths:
+        return {
+            job_id: resolve_project_path(root, output_path)
+            for job_id, output_path in triage_plan.output_paths.items()
+        }
     return {
-        str(job["job_id"]): resolve_project_path(root, job["output_path"])
-        for job in load_jsonl(manifest_path_for_kind(root, "triage"))
+        job_id: root / "data" / "triage" / f"{job_id.removeprefix('triage-')}.json"
+        for job_id in triage_plan.job_ids
+        if job_id.startswith("triage-")
     }
 
 
@@ -230,7 +236,7 @@ def run_daily(
         _remove_candidate_artifacts(root, paper_ids)
 
     triage_plan = write_triage_job_manifest(root, resolved_candidate_path)
-    triage_outputs = _triage_output_paths(root)
+    triage_outputs = _triage_output_paths(root, triage_plan)
     triage_job_ids_run: list[str] = []
     for job_id in triage_plan.job_ids:
         output_path = triage_outputs.get(job_id)
@@ -240,9 +246,9 @@ def run_daily(
         triage_job_ids_run.append(job_id)
 
     resolved_episode_paper_limit = (
-        DEFAULT_APPLIED_EPISODE_PAPER_LIMIT
-        if episode_paper_limit is None and candidate_source == "applied-domain"
-        else (episode_paper_limit or 0)
+        default_episode_paper_limit_for_source(candidate_source)
+        if episode_paper_limit is None
+        else episode_paper_limit
     )
     selected_episode_paper_ids = _limit_episode_paper_ids(root, paper_ids, resolved_episode_paper_limit)
     promotion = promote_triage_results(root, paper_ids=selected_episode_paper_ids, exclude_episode_path=episode_path)

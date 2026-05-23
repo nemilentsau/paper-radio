@@ -280,6 +280,124 @@ class EpisodeRunnerTest(unittest.TestCase):
                 ],
             )
 
+    def test_run_episode_resumes_by_skipping_existing_valid_episode_outputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            episode_dir = root / "episodes" / "2026-05-12" / "01_peft"
+            episode_dir.mkdir(parents=True)
+            (episode_dir / "manifest.json").write_text(
+                json.dumps(
+                    {
+                        "episode_id": "episode-2026-05-12-01",
+                        "paper_ids": ["arxiv-2604.01694"],
+                        "script_job_id": "episode-2026-05-12-01-dossier",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            self._write_substantive_review(root, "arxiv-2604.01694")
+            source_manifest = root / "agent_jobs" / "manifests" / "source-dossiers.jsonl"
+            memory_manifest = root / "agent_jobs" / "manifests" / "memory-updates.jsonl"
+            source_manifest.parent.mkdir(parents=True)
+            source_manifest.write_text(
+                json.dumps(
+                    {
+                        "job_id": "episode-2026-05-12-01-dossier",
+                        "kind": "source_dossier",
+                        "output_path": "episodes/2026-05-12/01_peft/script.json",
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            memory_manifest.write_text(
+                json.dumps(
+                    {
+                        "job_id": "episode-2026-05-12-01-promote-memory",
+                        "kind": "promote_memory",
+                        "output_path": "episodes/2026-05-12/01_peft/memory_update.json",
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+
+            def fake_validate_job_output(root: Path, job: dict[str, object]) -> None:
+                self.assertIn(job["kind"], {"source_dossier", "promote_memory"})
+
+            def fail_run_job(*args, **kwargs):
+                raise AssertionError("valid episode-level outputs should be reused")
+
+            with (
+                patch("paper_radio.episodes.runner.validate_job_output", side_effect=fake_validate_job_output),
+                patch("paper_radio.episodes.runner.run_job", side_effect=fail_run_job),
+            ):
+                commands = run_episode("episodes/2026-05-12/01_peft", "codex", root=root)
+
+            self.assertEqual(commands, [])
+
+    def test_run_episode_refreshes_episode_outputs_when_a_review_reruns(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            episode_dir = root / "episodes" / "2026-05-12" / "01_peft"
+            episode_dir.mkdir(parents=True)
+            (episode_dir / "manifest.json").write_text(
+                json.dumps(
+                    {
+                        "episode_id": "episode-2026-05-12-01",
+                        "paper_ids": ["arxiv-2604.01694", "arxiv-2604.09999"],
+                        "script_job_id": "episode-2026-05-12-01-dossier",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            self._write_substantive_review(root, "arxiv-2604.01694")
+            source_manifest = root / "agent_jobs" / "manifests" / "source-dossiers.jsonl"
+            memory_manifest = root / "agent_jobs" / "manifests" / "memory-updates.jsonl"
+            source_manifest.parent.mkdir(parents=True)
+            source_manifest.write_text(
+                json.dumps(
+                    {
+                        "job_id": "episode-2026-05-12-01-dossier",
+                        "kind": "source_dossier",
+                        "output_path": "episodes/2026-05-12/01_peft/script.json",
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            memory_manifest.write_text(
+                json.dumps(
+                    {
+                        "job_id": "episode-2026-05-12-01-promote-memory",
+                        "kind": "promote_memory",
+                        "output_path": "episodes/2026-05-12/01_peft/memory_update.json",
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+
+            def fake_run_job(manifest: Path, job_id: str, agent: str, *, root: Path) -> list[str]:
+                if job_id == "review-arxiv-2604.09999":
+                    self._write_substantive_review(root, "arxiv-2604.09999")
+                return [str(manifest), job_id, agent]
+
+            with (
+                patch("paper_radio.episodes.runner.validate_job_output"),
+                patch("paper_radio.episodes.runner.run_job", side_effect=fake_run_job),
+            ):
+                commands = run_episode("episodes/2026-05-12/01_peft", "codex", root=root)
+
+            self.assertEqual(
+                [command[1] for command in commands],
+                [
+                    "review-arxiv-2604.09999",
+                    "episode-2026-05-12-01-dossier",
+                    "episode-2026-05-12-01-promote-memory",
+                ],
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

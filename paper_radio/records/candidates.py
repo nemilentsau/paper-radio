@@ -64,11 +64,16 @@ def write_candidate_batch(
     metadata_by_paper_id: Mapping[str, Mapping[str, Any]] | None = None,
     metadata_lines_by_paper_id: Mapping[str, Sequence[str]] | None = None,
     processed_paper_ids: Collection[str] | None = None,
+    filter_processed: bool = True,
 ) -> CandidatePaths:
     output_dir = root / "data" / "candidates" / run_date
     json_path = output_dir / f"{source}.json"
     markdown_path = output_dir / f"{source}.md"
-    filtered_papers = filter_previously_processed_papers(root, papers, processed_paper_ids=processed_paper_ids)
+    filtered_papers = (
+        filter_previously_processed_papers(root, papers, processed_paper_ids=processed_paper_ids)
+        if filter_processed
+        else list(papers)
+    )
     candidates = [
         _candidate_record(paper, (metadata_by_paper_id or {}).get(paper.paper_id))
         for paper in filtered_papers

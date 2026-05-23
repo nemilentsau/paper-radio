@@ -74,6 +74,17 @@ def _candidate_to_triaged_paper(candidate: dict[str, Any], triage_record: dict[s
     )
 
 
+def _triage_paths(resolved_triage_dir: Path, paper_ids: Iterable[str] | None) -> list[Path]:
+    if paper_ids is None:
+        return sorted(resolved_triage_dir.glob("*.json"))
+    paths: list[Path] = []
+    for paper_id in paper_ids:
+        path = resolved_triage_dir / f"{paper_id}.json"
+        if path.exists():
+            paths.append(path)
+    return paths
+
+
 def promote_triage_results(
     root: Path,
     triage_dir: Path = Path("data/triage"),
@@ -84,14 +95,15 @@ def promote_triage_results(
     resolved_triage_dir = resolve_project_path(root, triage_dir)
     resolved_manifest_path = resolve_project_path(root, manifest_path)
     candidates_by_paper_id = _load_candidates_by_paper_id(resolved_manifest_path)
-    allowed_paper_ids = set(paper_ids) if paper_ids is not None else None
+    selected_paper_ids = list(paper_ids) if paper_ids is not None else None
+    allowed_paper_ids = set(selected_paper_ids) if selected_paper_ids is not None else None
     used_paper_ids = set(find_episode_paper_usage(root, exclude_episode_path=exclude_episode_path))
     promoted_paper_ids: list[str] = []
     skipped_paper_ids: list[str] = []
     unrecognized_paper_ids: list[str] = []
     duplicate_paper_ids: list[str] = []
 
-    for triage_path in sorted(resolved_triage_dir.glob("*.json")):
+    for triage_path in _triage_paths(resolved_triage_dir, selected_paper_ids):
         triage_record = json.loads(triage_path.read_text(encoding="utf-8"))
         paper_id = str(triage_record["paper_id"])
         if allowed_paper_ids is not None and paper_id not in allowed_paper_ids:

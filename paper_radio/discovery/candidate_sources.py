@@ -26,6 +26,7 @@ class CandidateSourceContract:
     name: str
     output_name: Callable[[CandidateSourceRequest], str]
     fetch: Callable[[CandidateSourceRequest], CandidatePaths]
+    default_episode_paper_limit: int = 0
 
     def candidate_path(self, request: CandidateSourceRequest) -> Path:
         return request.root / "data" / "candidates" / request.run_date / f"{self.output_name(request)}.json"
@@ -72,6 +73,7 @@ CANDIDATE_SOURCE_CONTRACTS: tuple[CandidateSourceContract, ...] = (
         name="applied-domain",
         output_name=_applied_output_name,
         fetch=_fetch_applied_candidates,
+        default_episode_paper_limit=3,
     ),
 )
 
@@ -94,3 +96,7 @@ def candidate_path_for_source(name: str, request: CandidateSourceRequest) -> Pat
 
 def fetch_candidate_source(name: str, request: CandidateSourceRequest) -> CandidatePaths:
     return candidate_source_contract(name).fetch(request)
+
+
+def default_episode_paper_limit_for_source(name: str) -> int:
+    return candidate_source_contract(name).default_episode_paper_limit

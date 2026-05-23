@@ -163,15 +163,9 @@ class TriagePromotionTest(unittest.TestCase):
                     "decision": "advance_to_review",
                 },
             )
-            write_json(
-                root / "data" / "triage" / "arxiv-2605.10933.json",
-                {
-                    "paper_id": "arxiv-2605.10933",
-                    "title": stale["title"],
-                    "triage_rationale": "Stale from another run.",
-                    "decision": "advance_to_review",
-                },
-            )
+            stale_triage_path = root / "data" / "triage" / "arxiv-2605.10933.json"
+            stale_triage_path.parent.mkdir(parents=True, exist_ok=True)
+            stale_triage_path.write_text("{not valid json", encoding="utf-8")
 
             result = promote_triage_results(root, paper_ids=["arxiv-2605.10912"])
 

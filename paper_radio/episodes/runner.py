@@ -2,11 +2,11 @@ from pathlib import Path
 from typing import Any
 
 from paper_radio.agents.contracts import manifest_path_for_kind
-from paper_radio.agents.jobs import promote_memory_job_id, review_job_id, source_dossier_job_id
+from paper_radio.agents.jobs import find_job, promote_memory_job_id, review_job_id, source_dossier_job_id
 from paper_radio.agents.runner import run_job
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.core.io import read_json
-from paper_radio.validation.outputs import OutputValidationError, validate_review_file
+from paper_radio.validation.outputs import OutputValidationError, validate_job_output, validate_review_file
 
 
 class ReviewReadinessError(OutputValidationError):
@@ -49,6 +49,15 @@ def validate_reviews_ready(root: Path, paper_ids: list[str]) -> None:
         raise ReviewReadinessError(f"Review records are not production-ready:\n- {detail}")
 
 
+def _job_output_is_valid(root: Path, manifest_path: Path, job_id: str) -> bool:
+    try:
+        job = find_job(manifest_path, job_id)
+        validate_job_output(root, job)
+    except (KeyError, OutputValidationError, RuntimeError):
+        return False
+    return True
+
+
 def plan_episode_jobs(episode_path: str, root: Path = PROJECT_ROOT) -> list[dict[str, str]]:
     manifest = read_json(_manifest_path(root, episode_path))
     if not isinstance(manifest, dict):
@@ -89,6 +98,7 @@ def run_episode(
 
     commands: list[list[str]] = []
     review_manifest = _review_manifest_path(root)
+    review_outputs_changed = False
     for paper_id in paper_ids:
         try:
             validate_review_file(root, paper_id)
@@ -96,9 +106,18 @@ def run_episode(
         except OutputValidationError:
             pass
         commands.append(run_job(review_manifest, review_job_id(paper_id), agent, root=root))
+        review_outputs_changed = True
 
     validate_reviews_ready(root, paper_ids)
     episode_id = str(manifest["episode_id"])
-    commands.append(run_job(_source_dossier_manifest_path(root), _source_dossier_job_id(manifest), agent, root=root))
-    commands.append(run_job(_memory_update_manifest_path(root), promote_memory_job_id(episode_id), agent, root=root))
+    source_manifest = _source_dossier_manifest_path(root)
+    source_job_id = _source_dossier_job_id(manifest)
+    source_output_changed = False
+    if review_outputs_changed or not _job_output_is_valid(root, source_manifest, source_job_id):
+        commands.append(run_job(source_manifest, source_job_id, agent, root=root))
+        source_output_changed = True
+    memory_manifest = _memory_update_manifest_path(root)
+    memory_job_id = promote_memory_job_id(episode_id)
+    if source_output_changed or not _job_output_is_valid(root, memory_manifest, memory_job_id):
+        commands.append(run_job(memory_manifest, memory_job_id, agent, root=root))
     return commands

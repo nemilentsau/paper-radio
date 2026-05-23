@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
@@ -10,6 +10,7 @@ from paper_radio.core.paths import project_relative, resolve_project_path
 @dataclass(frozen=True)
 class TriageJobPlan:
     job_ids: list[str]
+    output_paths: dict[str, str] = field(default_factory=dict)
 
 
 def write_triage_job_manifest(root: Path, candidate_path: Path) -> TriageJobPlan:
@@ -33,4 +34,7 @@ def write_triage_job_manifest(root: Path, candidate_path: Path) -> TriageJobPlan
             }
         )
     upsert_jsonl_by_key(manifest_path_for_kind(root, "triage"), jobs)
-    return TriageJobPlan(job_ids=[str(job["job_id"]) for job in jobs])
+    return TriageJobPlan(
+        job_ids=[str(job["job_id"]) for job in jobs],
+        output_paths={str(job["job_id"]): str(job["output_path"]) for job in jobs},
+    )

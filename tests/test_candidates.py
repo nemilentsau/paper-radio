@@ -93,6 +93,23 @@ class CandidateTest(unittest.TestCase):
 
         self.assertEqual([candidate["paper_id"] for candidate in candidates], ["arxiv-2604.09999"])
 
+    def test_write_candidate_batch_can_skip_processed_filter_after_upstream_selection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            paths = write_candidate_batch(
+                root,
+                run_date="2026-05-12",
+                source="arxiv",
+                papers=[make_paper("arxiv-2604.01694")],
+                processed_paper_ids={"arxiv-2604.01694"},
+                filter_processed=False,
+            )
+
+            candidates = json.loads(paths.json_path.read_text(encoding="utf-8"))
+
+        self.assertEqual([candidate["paper_id"] for candidate in candidates], ["arxiv-2604.01694"])
+
     def test_write_candidate_batch_renders_source_specific_markdown_without_json_bloat(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
