@@ -107,10 +107,15 @@ def _triage_output_paths(root: Path, triage_plan: TriageJobPlan) -> dict[str, Pa
             job_id: resolve_project_path(root, output_path)
             for job_id, output_path in triage_plan.output_paths.items()
         }
+    unsupported_job_ids = [job_id for job_id in triage_plan.job_ids if not job_id.startswith("triage-")]
+    if unsupported_job_ids:
+        raise RuntimeError(
+            "Cannot infer triage output paths for non-standard job IDs without output_paths: "
+            + ", ".join(unsupported_job_ids)
+        )
     return {
         job_id: root / "data" / "triage" / f"{job_id.removeprefix('triage-')}.json"
         for job_id in triage_plan.job_ids
-        if job_id.startswith("triage-")
     }
 
 

@@ -7,7 +7,7 @@ from paper_radio.core.io import read_json, upsert_jsonl_by_key
 from paper_radio.core.paths import project_relative, resolve_project_path
 
 
-@dataclass(frozen=True)
+@dataclass
 class TriageJobPlan:
     job_ids: list[str]
     output_paths: dict[str, str] = field(default_factory=dict)

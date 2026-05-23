@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -65,7 +66,11 @@ def _episode_sort_key(row: Mapping[str, Any]) -> tuple[str, str]:
     episode_path = str(row.get("episode_path", ""))
     date_part = ""
     for part in Path(episode_path).parts:
-        if len(part) == 10 and part[4] == "-" and part[7] == "-":
+        try:
+            date.fromisoformat(part)
+        except ValueError:
+            continue
+        else:
             date_part = part
             break
     return date_part, str(row.get("episode_id", ""))

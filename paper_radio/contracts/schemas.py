@@ -87,8 +87,8 @@ SOURCE_DOSSIER_SCHEMA: dict[str, Any] = {
                 },
                 "prior_episode_ids": {"type": "array", "items": {"type": "string"}},
                 "selection_rationale": {"type": "string"},
-                "supporting_papers": {"type": "array", "items": {"type": "string"}},
-                "what_to_vary_next_time": {"type": "array", "items": {"type": "string"}},
+                "supporting_papers": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+                "what_to_vary_next_time": {"type": "array", "minItems": 1, "items": {"type": "string"}},
             },
             "required": [
                 "lead_angle",

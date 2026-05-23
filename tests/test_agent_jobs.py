@@ -42,6 +42,11 @@ class AgentJobsTest(unittest.TestCase):
             source_schema["properties"]["episode_angle"]["properties"]["angle_reuse_decision"]["enum"],
             ["reuse", "extend", "rotate", "hybrid"],
         )
+        self.assertEqual(source_schema["properties"]["episode_angle"]["properties"]["supporting_papers"]["minItems"], 1)
+        self.assertEqual(
+            source_schema["properties"]["episode_angle"]["properties"]["what_to_vary_next_time"]["minItems"],
+            1,
+        )
         self.assertEqual(source_schema["properties"]["recommended_upload_sources"]["maxItems"], 2)
         self.assertIn("updates", memory_schema["required"])
         self.assertEqual(memory_schema["properties"]["updates"]["maxItems"], 3)

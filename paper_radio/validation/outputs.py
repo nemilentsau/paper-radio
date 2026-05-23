@@ -102,6 +102,10 @@ class OutputValidationError(RuntimeError):
     pass
 
 
+class GeneratedArtifactDriftError(OutputValidationError):
+    pass
+
+
 class UnsupportedJobKindError(OutputValidationError):
     pass
 
@@ -236,7 +240,10 @@ def validate_source_dossier_record(
                 errors.append(f"source dossier output episode_angle {field} must be a list")
                 continue
             for item in value:
-                if not isinstance(item, str) or (field != "prior_episode_ids" and len(item.strip()) < 8):
+                if not isinstance(item, str):
+                    errors.append(f"source dossier output episode_angle {field} has too-short item")
+                    break
+                if field not in {"prior_episode_ids", "supporting_papers"} and len(item.strip()) < 8:
                     errors.append(f"source dossier output episode_angle {field} has too-short item")
                     break
                 if _is_placeholder(item):
@@ -254,6 +261,9 @@ def validate_source_dossier_record(
                     "source dossier output episode_angle supporting_papers has unknown paper_ids: "
                     + ", ".join(unknown_supporting_papers)
                 )
+        what_to_vary_next_time = episode_angle.get("what_to_vary_next_time")
+        if isinstance(what_to_vary_next_time, list) and not what_to_vary_next_time:
+            errors.append("source dossier output episode_angle what_to_vary_next_time must not be empty")
     missing_inputs = output.get("missing_inputs")
     if not isinstance(missing_inputs, list) or missing_inputs:
         errors.append("source dossier output must have missing_inputs == []")
@@ -349,9 +359,9 @@ def validate_source_dossier_files(root: Path, job: Mapping[str, object]) -> None
     validate_source_dossier_record(job, output, root=root)
     dossier = output["research_dossier_markdown"]
     if bundle_output_path.read_text(encoding="utf-8") != dossier:
-        raise OutputValidationError(
+        raise GeneratedArtifactDriftError(
             "Source dossier output is not production-ready:\n"
-            "- NotebookLM bundle does not match research_dossier_markdown"
+            "- NotebookLM bundle differs from research_dossier_markdown; preserve or reconcile the manual edit"
         )
     angle_path = episode_angle_path(root, job)
     if not angle_path.exists():
@@ -368,9 +378,9 @@ def validate_source_dossier_files(root: Path, job: Mapping[str, object]) -> None
         ) from error
     expected_angle_record = build_episode_angle_record(root, job, output)
     if angle_record != expected_angle_record:
-        raise OutputValidationError(
+        raise GeneratedArtifactDriftError(
             "Source dossier output is not production-ready:\n"
-            "- episode_angle.json does not match episode_angle"
+            "- episode_angle.json differs from episode_angle; preserve or reconcile the manual edit"
         )
     try:
         validate_notebooklm_handoff(root, job)

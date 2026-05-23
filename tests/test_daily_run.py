@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from paper_radio.episodes.daily import run_daily
+from paper_radio.episodes.daily import _triage_output_paths, run_daily
 from paper_radio.episodes.planning import EpisodeJobPlan
 from paper_radio.records.candidates import CandidatePaths
 from paper_radio.records.papers import PaperRecord, write_paper_record
@@ -548,6 +548,13 @@ class DailyRunTest(unittest.TestCase):
                         agent="codex",
                         candidate_source="applied-domain",
                     )
+
+    def test_triage_output_paths_rejects_nonstandard_ids_without_explicit_paths(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            with self.assertRaisesRegex(RuntimeError, "Cannot infer triage output paths"):
+                _triage_output_paths(root, TriageJobPlan(job_ids=["custom-job-id"]))
 
     def test_run_daily_fresh_removes_run_date_candidates_episode_and_candidate_artifacts(self):
         with tempfile.TemporaryDirectory() as tmp:

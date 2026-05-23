@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from paper_radio.core.io import load_jsonl, read_json
+from paper_radio.core.io import load_jsonl, read_json, write_jsonl
 from paper_radio.episodes.angles import (
     build_angle_history_context,
     episode_angle_path,
@@ -69,6 +69,42 @@ class EpisodeAnglesTest(unittest.TestCase):
             self.assertIn("Updated prior interface angle", context)
             self.assertNotIn("Current hidden-interface angle", context)
             self.assertIn("Reusing, extending, rotating, or hybridizing", context)
+
+    def test_angle_history_sorts_only_real_iso_dates_as_recent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            current_job = source_job("episode-2026-05-13-01-current", "01_current")
+            write_jsonl(
+                series_angle_index_path(root),
+                [
+                    {
+                        "episode_id": "episode-invalid-path",
+                        "episode_type": "frontier_ml_roundup",
+                        "episode_path": "episodes/seri-01-aa/01_invalid",
+                        "lead_angle": "Invalid path should not sort as a date",
+                        "brief_summary": "Invalid date-looking paths should stay below real dated episode paths.",
+                        "secondary_angles": [],
+                        "angle_reuse_decision": "rotate",
+                        "prior_episode_ids": [],
+                        "what_to_vary_next_time": [],
+                    },
+                    {
+                        "episode_id": "episode-2026-05-12-01-real",
+                        "episode_type": "frontier_ml_roundup",
+                        "episode_path": "episodes/2026-05-12/01_real",
+                        "lead_angle": "Real dated path",
+                        "brief_summary": "Real ISO date paths should drive recent-angle sorting.",
+                        "secondary_angles": [],
+                        "angle_reuse_decision": "extend",
+                        "prior_episode_ids": [],
+                        "what_to_vary_next_time": [],
+                    },
+                ],
+            )
+
+            context = build_angle_history_context(root, current_job)
+
+            self.assertLess(context.index("Real dated path"), context.index("Invalid path should not sort as a date"))
 
 
 if __name__ == "__main__":

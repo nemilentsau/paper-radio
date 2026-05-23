@@ -12,6 +12,7 @@ from paper_radio.episodes.angles import episode_angle_path, series_angle_index_p
 from paper_radio.episodes.notebooklm_handoff import handoff_path_for_bundle
 from paper_radio.memory.notes import write_memory_note
 from paper_radio.validation.outputs import (
+    GeneratedArtifactDriftError,
     OutputValidationError,
     UnsupportedJobKindError,
     validate_job_output,
@@ -177,6 +178,11 @@ def _job_output_is_current(root: Path, manifest_path: Path, job_id: str) -> bool
     job = _resolve_job_for_resume(manifest_path, job_id)
     try:
         validate_job_output(root, job)
+    except GeneratedArtifactDriftError as error:
+        raise RuntimeError(
+            f"Generated artifact drift detected for job {job_id!r} in {manifest_path}. "
+            "Resolve the sidecar mismatch manually or rerun with --fresh before resuming."
+        ) from error
     except UnsupportedJobKindError:
         raise
     except OutputValidationError:

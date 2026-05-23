@@ -44,12 +44,14 @@
           "items": {
             "type": "string"
           },
+          "minItems": 1,
           "type": "array"
         },
         "what_to_vary_next_time": {
           "items": {
             "type": "string"
           },
+          "minItems": 1,
           "type": "array"
         }
       },

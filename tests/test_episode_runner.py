@@ -522,6 +522,32 @@ These papers are useful but incomplete. The listener should ask which comparison
                 ["episode-2026-05-12-01"],
             )
 
+    def test_run_episode_reports_manual_dossier_drift_without_rerunning(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paper_ids = ["arxiv-2604.01694"]
+            self._write_episode_manifest(root, paper_ids)
+            self._write_substantive_review(root, paper_ids[0])
+            self._write_valid_episode_outputs(root, paper_ids)
+            bundle_path = (
+                root
+                / "episodes"
+                / "2026-05-12"
+                / "01_peft"
+                / "notebooklm_bundle"
+                / "research_dossier.md"
+            )
+            bundle_path.write_text(bundle_path.read_text(encoding="utf-8") + "\nManual typo fix.\n", encoding="utf-8")
+
+            def fail_run_job(*args, **kwargs):
+                raise AssertionError("manual drift should stop before rerunning jobs")
+
+            with patch("paper_radio.episodes.runner.run_job", side_effect=fail_run_job):
+                with self.assertRaisesRegex(RuntimeError, "Generated artifact drift"):
+                    run_episode("episodes/2026-05-12/01_peft", "codex", root=root)
+
+            self.assertIn("Manual typo fix.", bundle_path.read_text(encoding="utf-8"))
+
     def test_run_episode_refreshes_episode_outputs_when_a_review_reruns(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

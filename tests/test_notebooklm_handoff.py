@@ -4,7 +4,11 @@ import unittest
 from pathlib import Path
 
 from paper_radio.episodes.notebooklm_handoff import render_notebooklm_handoff
-from paper_radio.validation.outputs import OutputValidationError, validate_source_dossier_files
+from paper_radio.validation.outputs import (
+    OutputValidationError,
+    validate_source_dossier_files,
+    validate_source_dossier_record,
+)
 
 SUBSTANTIVE_DOSSIER = """## Episode Metadata
 
@@ -155,6 +159,53 @@ class NotebookLMHandoffTest(unittest.TestCase):
 
             with self.assertRaisesRegex(OutputValidationError, "HANDOFF.md is missing"):
                 validate_source_dossier_files(root, job)
+
+    def test_validate_source_dossier_angle_requires_future_variation_guidance(self):
+        output = {
+            "episode_id": "episode-2026-05-12-01",
+            "title": "PEFT papers with stale baselines",
+            "episode_type": "paper_roundup",
+            "episode_angle": {**ANGLE, "what_to_vary_next_time": []},
+            "research_dossier_markdown": SUBSTANTIVE_DOSSIER,
+            "recommended_upload_sources": [],
+            "citations": ["data/reviews/arxiv-2604.01694.json"],
+            "missing_inputs": [],
+        }
+        job = {
+            "episode_id": "episode-2026-05-12-01",
+            "title": "PEFT papers with stale baselines",
+            "episode_type": "paper_roundup",
+            "paper_ids": ["arxiv-2604.01694"],
+            "review_paths": ["data/reviews/arxiv-2604.01694.json"],
+        }
+
+        with self.assertRaisesRegex(OutputValidationError, "what_to_vary_next_time must not be empty"):
+            validate_source_dossier_record(job, output, root=Path("."))
+
+    def test_validate_source_dossier_supporting_papers_accepts_short_known_ids(self):
+        output = {
+            "episode_id": "episode-short-id",
+            "title": "Legacy paper ID roundup",
+            "episode_type": "paper_roundup",
+            "episode_angle": {
+                **ANGLE,
+                "supporting_papers": ["cs/0123"],
+                "what_to_vary_next_time": ["Keep the legacy identifier path covered in future validation passes."],
+            },
+            "research_dossier_markdown": SUBSTANTIVE_DOSSIER.replace("arxiv-2604.01694", "cs/0123"),
+            "recommended_upload_sources": [],
+            "citations": ["data/reviews/cs-0123.json"],
+            "missing_inputs": [],
+        }
+        job = {
+            "episode_id": "episode-short-id",
+            "title": "Legacy paper ID roundup",
+            "episode_type": "paper_roundup",
+            "paper_ids": ["cs/0123"],
+            "review_paths": ["data/reviews/cs-0123.json"],
+        }
+
+        validate_source_dossier_record(job, output, root=Path("."))
 
 
 if __name__ == "__main__":
