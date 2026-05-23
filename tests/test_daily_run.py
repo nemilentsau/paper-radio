@@ -34,7 +34,7 @@ def make_paper(paper_id: str) -> PaperRecord:
 class DailyRunTest(unittest.TestCase):
     def write_candidates(self, root: Path, run_date: str, paper_ids: list[str]) -> Path:
         candidate_dir = root / "data" / "candidates" / run_date
-        candidate_dir.mkdir(parents=True)
+        candidate_dir.mkdir(parents=True, exist_ok=True)
         candidate_path = candidate_dir / "arxiv.json"
         candidate_path.write_text(
             json.dumps([make_paper(paper_id).to_dict() for paper_id in paper_ids]),
@@ -619,6 +619,87 @@ class DailyRunTest(unittest.TestCase):
 
             self.assertFalse((root / "data" / "reviews" / "arxiv-2605.00001.json").exists())
             self.assertFalse((root / "data" / "papers" / "fulltext" / "arxiv-2605.00001.txt").exists())
+
+    def test_run_daily_fresh_removes_only_selected_source_candidate_batch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            candidate_dir = root / "data" / "candidates" / "2026-05-13"
+            candidate_dir.mkdir(parents=True)
+            (candidate_dir / "arxiv.json").write_text(
+                json.dumps([make_paper("arxiv-2605.00001").to_dict()]),
+                encoding="utf-8",
+            )
+            (candidate_dir / "arxiv.md").write_text("# cs candidates\n", encoding="utf-8")
+            (candidate_dir / "arxiv_applied_domain.json").write_text("stale applied", encoding="utf-8")
+            (candidate_dir / "arxiv_applied_domain.md").write_text("# stale applied\n", encoding="utf-8")
+            (root / "episodes" / "2026-05-13" / "02_applied_domain_ml_roundup").mkdir(parents=True)
+
+            def fake_fetch_applied(
+                root: Path,
+                preset_names: list[str],
+                max_results: int,
+                keep_results: int,
+                run_date: str,
+                page_size: int | None,
+                page_delay_seconds: float,
+            ):
+                candidate_path = candidate_dir / "arxiv_applied_domain.json"
+                candidate_path.write_text(
+                    json.dumps([make_paper("arxiv-2605.00002").to_dict()]),
+                    encoding="utf-8",
+                )
+                return CandidatePaths(json_path=candidate_path, markdown_path=candidate_path.with_suffix(".md"))
+
+            def fake_promote(*args, **kwargs):
+                write_paper_record(root, make_paper("arxiv-2605.00002"))
+                return TriagePromotionResult(
+                    promoted_paper_ids=["arxiv-2605.00002"],
+                    skipped_paper_ids=[],
+                    unrecognized_paper_ids=[],
+                )
+
+            with (
+                patch(
+                    "paper_radio.discovery.candidate_sources.fetch_applied_domain_portfolio_candidates",
+                    side_effect=fake_fetch_applied,
+                ),
+                patch("paper_radio.episodes.daily.write_triage_job_manifest") as plan_triage,
+                patch("paper_radio.episodes.daily.run_job"),
+                patch("paper_radio.episodes.daily.promote_triage_results", side_effect=fake_promote),
+                patch("paper_radio.episodes.daily.fetch_paper_source"),
+                patch("paper_radio.episodes.daily.write_episode_job_manifests") as plan_episode,
+                patch("paper_radio.episodes.daily.run_episode", return_value=[]),
+            ):
+                def fake_plan_triage(root: Path, candidate_path: Path):
+                    self.write_triage_manifest(root, ["arxiv-2605.00002"])
+                    return TriageJobPlan(job_ids=["triage-arxiv-2605.00002"])
+
+                plan_triage.side_effect = fake_plan_triage
+                plan_episode.return_value = EpisodeJobPlan(
+                    review_job_ids=["review-arxiv-2605.00002"],
+                    source_dossier_job_id="episode-2026-05-13-02-applied-domain-ml-roundup-dossier",
+                )
+                run_daily(
+                    root=root,
+                    run_date="2026-05-13",
+                    max_results=20,
+                    episode_slug="02_applied_domain_ml_roundup",
+                    title="Applied-domain ML roundup",
+                    episode_type="applied_domain_ml_roundup",
+                    agent="codex",
+                    candidate_source="applied-domain",
+                    fresh=True,
+                )
+
+            self.assertEqual(
+                json.loads((candidate_dir / "arxiv.json").read_text(encoding="utf-8"))[0]["paper_id"],
+                "arxiv-2605.00001",
+            )
+            self.assertEqual((candidate_dir / "arxiv.md").read_text(encoding="utf-8"), "# cs candidates\n")
+            self.assertEqual(
+                json.loads((candidate_dir / "arxiv_applied_domain.json").read_text(encoding="utf-8"))[0]["paper_id"],
+                "arxiv-2605.00002",
+            )
 
 
 if __name__ == "__main__":

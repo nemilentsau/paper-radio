@@ -84,6 +84,11 @@ def _remove_path(path: Path) -> None:
         path.unlink()
 
 
+def _remove_candidate_batch(path: Path) -> None:
+    _remove_path(path)
+    _remove_path(path.with_suffix(".md"))
+
+
 def _candidate_paper_ids(candidate_path: Path) -> list[str]:
     return [str(candidate["paper_id"]) for candidate in read_json(candidate_path)]
 
@@ -145,6 +150,8 @@ def _ensure_candidate_batch(
         applied_page_delay_seconds=applied_page_delay_seconds,
     )
     resolved_candidate_path = candidate_path_for_source(candidate_source, request)
+    if fresh:
+        _remove_candidate_batch(resolved_candidate_path)
     if resolved_candidate_path.exists() and not fresh:
         return resolved_candidate_path
     return fetch_candidate_source(candidate_source, request).json_path
@@ -241,8 +248,6 @@ def run_daily(
     selected_applied_presets = list(applied_presets or DEFAULT_APPLIED_DOMAIN_PRESETS)
     episode_path = Path("episodes") / run_date / episode_slug
 
-    if fresh and candidate_path is None:
-        _remove_path(root / "data" / "candidates" / run_date)
     if fresh:
         _remove_path(root / episode_path)
 
