@@ -6,7 +6,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from paper_radio.episodes.angles import write_episode_angle_file
+from paper_radio.core.io import load_jsonl
+from paper_radio.episodes.angles import series_angle_index_path, write_episode_angle_file
 from paper_radio.episodes.notebooklm_handoff import handoff_path_for_bundle, render_notebooklm_handoff
 from paper_radio.episodes.runner import (
     ReviewReadinessError,
@@ -495,6 +496,31 @@ These papers are useful but incomplete. The listener should ask which comparison
                 commands = run_episode("episodes/2026-05-12/01_peft", "codex", root=root)
 
             self.assertEqual(commands, [])
+
+    def test_run_episode_repairs_missing_source_side_effects_without_rerunning_dossier(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paper_ids = ["arxiv-2604.01694"]
+            self._write_episode_manifest(root, paper_ids)
+            self._write_substantive_review(root, paper_ids[0])
+            self._write_valid_episode_outputs(root, paper_ids)
+            (root / "episodes" / "2026-05-12" / "01_peft" / "memory_note.md").unlink()
+            angle_index = series_angle_index_path(root)
+            if angle_index.exists():
+                angle_index.unlink()
+
+            def fail_run_job(*args, **kwargs):
+                raise AssertionError("valid dossier output should repair side effects without rerunning")
+
+            with patch("paper_radio.episodes.runner.run_job", side_effect=fail_run_job):
+                commands = run_episode("episodes/2026-05-12/01_peft", "codex", root=root)
+
+            self.assertEqual(commands, [])
+            self.assertTrue((root / "episodes" / "2026-05-12" / "01_peft" / "memory_note.md").exists())
+            self.assertEqual(
+                [row["episode_id"] for row in load_jsonl(angle_index)],
+                ["episode-2026-05-12-01"],
+            )
 
     def test_run_episode_refreshes_episode_outputs_when_a_review_reruns(self):
         with tempfile.TemporaryDirectory() as tmp:

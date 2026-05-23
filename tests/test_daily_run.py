@@ -338,6 +338,217 @@ class DailyRunTest(unittest.TestCase):
                 ["arxiv-2605.00004", "arxiv-2605.00006", "arxiv-2605.00005"],
             )
 
+    def test_run_daily_backfills_episode_limit_after_duplicate_filtering(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paper_ids = [
+                "arxiv-2605.00003",
+                "arxiv-2605.00004",
+                "arxiv-2605.00005",
+                "arxiv-2605.00006",
+                "arxiv-2605.00007",
+            ]
+
+            def fake_fetch_applied(
+                root: Path,
+                preset_names: list[str],
+                max_results: int,
+                keep_results: int,
+                run_date: str,
+                page_size: int | None,
+                page_delay_seconds: float,
+            ):
+                candidate_dir = root / "data" / "candidates" / run_date
+                candidate_dir.mkdir(parents=True)
+                candidate_path = candidate_dir / "arxiv_applied_domain.json"
+                candidate_path.write_text(
+                    json.dumps([make_paper(paper_id).to_dict() for paper_id in paper_ids]),
+                    encoding="utf-8",
+                )
+                return CandidatePaths(json_path=candidate_path, markdown_path=candidate_path.with_suffix(".md"))
+
+            def fake_plan_triage(root: Path, candidate_path: Path):
+                self.write_triage_manifest(root, paper_ids)
+                self.write_triage_records(
+                    root,
+                    {
+                        "arxiv-2605.00003": 9.0,
+                        "arxiv-2605.00004": 8.5,
+                        "arxiv-2605.00005": 8.0,
+                        "arxiv-2605.00006": 7.5,
+                        "arxiv-2605.00007": 7.0,
+                    },
+                )
+                return TriageJobPlan(job_ids=[f"triage-{paper_id}" for paper_id in paper_ids])
+
+            def fake_promote(*args, **kwargs):
+                self.assertEqual(
+                    kwargs["paper_ids"],
+                    ["arxiv-2605.00003", "arxiv-2605.00005", "arxiv-2605.00006"],
+                )
+                for paper_id in kwargs["paper_ids"]:
+                    write_paper_record(root, make_paper(paper_id))
+                return TriagePromotionResult(
+                    promoted_paper_ids=list(kwargs["paper_ids"]),
+                    skipped_paper_ids=[],
+                    unrecognized_paper_ids=[],
+                )
+
+            with (
+                patch(
+                    "paper_radio.discovery.candidate_sources.fetch_applied_domain_portfolio_candidates",
+                    side_effect=fake_fetch_applied,
+                ),
+                patch("paper_radio.episodes.daily.write_triage_job_manifest", side_effect=fake_plan_triage),
+                patch("paper_radio.episodes.daily.run_job"),
+                patch("paper_radio.episodes.daily.find_episode_paper_usage", return_value={"arxiv-2605.00004"}),
+                patch("paper_radio.episodes.daily.promote_triage_results", side_effect=fake_promote),
+                patch("paper_radio.episodes.daily.fetch_paper_source"),
+                patch("paper_radio.episodes.daily.write_episode_job_manifests") as plan_episode,
+                patch("paper_radio.episodes.daily.run_episode", return_value=[]),
+            ):
+                plan_episode.return_value = EpisodeJobPlan(
+                    review_job_ids=[
+                        "review-arxiv-2605.00003",
+                        "review-arxiv-2605.00005",
+                        "review-arxiv-2605.00006",
+                    ],
+                    source_dossier_job_id="episode-2026-05-13-01-applied-domain-ml-roundup-dossier",
+                )
+
+                report = run_daily(
+                    root=root,
+                    run_date="2026-05-13",
+                    max_results=20,
+                    episode_slug="01_applied_domain_ml_roundup",
+                    title="Applied-domain ML roundup",
+                    episode_type="applied_domain_ml_roundup",
+                    agent="codex",
+                    candidate_source="applied-domain",
+                )
+
+            self.assertEqual(
+                report.promoted_paper_ids,
+                ["arxiv-2605.00003", "arxiv-2605.00005", "arxiv-2605.00006"],
+            )
+
+    def test_run_daily_reports_missing_triage_record_before_episode_selection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paper_ids = [
+                "arxiv-2605.00003",
+                "arxiv-2605.00004",
+                "arxiv-2605.00005",
+                "arxiv-2605.00006",
+            ]
+
+            def fake_fetch_applied(
+                root: Path,
+                preset_names: list[str],
+                max_results: int,
+                keep_results: int,
+                run_date: str,
+                page_size: int | None,
+                page_delay_seconds: float,
+            ):
+                candidate_dir = root / "data" / "candidates" / run_date
+                candidate_dir.mkdir(parents=True)
+                candidate_path = candidate_dir / "arxiv_applied_domain.json"
+                candidate_path.write_text(
+                    json.dumps([make_paper(paper_id).to_dict() for paper_id in paper_ids]),
+                    encoding="utf-8",
+                )
+                return CandidatePaths(json_path=candidate_path, markdown_path=candidate_path.with_suffix(".md"))
+
+            def fake_plan_triage(root: Path, candidate_path: Path):
+                self.write_triage_manifest(root, paper_ids)
+                self.write_triage_records(
+                    root,
+                    {
+                        "arxiv-2605.00003": 9.0,
+                        "arxiv-2605.00004": 8.5,
+                        "arxiv-2605.00005": 8.0,
+                    },
+                )
+                return TriageJobPlan(job_ids=[f"triage-{paper_id}" for paper_id in paper_ids])
+
+            with (
+                patch(
+                    "paper_radio.discovery.candidate_sources.fetch_applied_domain_portfolio_candidates",
+                    side_effect=fake_fetch_applied,
+                ),
+                patch("paper_radio.episodes.daily.write_triage_job_manifest", side_effect=fake_plan_triage),
+                patch("paper_radio.episodes.daily.run_job"),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "Missing triage record"):
+                    run_daily(
+                        root=root,
+                        run_date="2026-05-13",
+                        max_results=20,
+                        episode_slug="01_applied_domain_ml_roundup",
+                        title="Applied-domain ML roundup",
+                        episode_type="applied_domain_ml_roundup",
+                        agent="codex",
+                        candidate_source="applied-domain",
+                    )
+
+    def test_run_daily_reports_invalid_score_before_episode_selection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paper_ids = [
+                "arxiv-2605.00003",
+                "arxiv-2605.00004",
+                "arxiv-2605.00005",
+                "arxiv-2605.00006",
+            ]
+
+            def fake_fetch_applied(
+                root: Path,
+                preset_names: list[str],
+                max_results: int,
+                keep_results: int,
+                run_date: str,
+                page_size: int | None,
+                page_delay_seconds: float,
+            ):
+                candidate_dir = root / "data" / "candidates" / run_date
+                candidate_dir.mkdir(parents=True)
+                candidate_path = candidate_dir / "arxiv_applied_domain.json"
+                candidate_path.write_text(
+                    json.dumps([make_paper(paper_id).to_dict() for paper_id in paper_ids]),
+                    encoding="utf-8",
+                )
+                return CandidatePaths(json_path=candidate_path, markdown_path=candidate_path.with_suffix(".md"))
+
+            def fake_plan_triage(root: Path, candidate_path: Path):
+                self.write_triage_manifest(root, paper_ids)
+                self.write_triage_records(root, {paper_id: 7.0 for paper_id in paper_ids})
+                bad_record_path = root / "data" / "triage" / "arxiv-2605.00004.json"
+                bad_record = json.loads(bad_record_path.read_text(encoding="utf-8"))
+                bad_record["podcast_score_estimate"] = "high"
+                bad_record_path.write_text(json.dumps(bad_record), encoding="utf-8")
+                return TriageJobPlan(job_ids=[f"triage-{paper_id}" for paper_id in paper_ids])
+
+            with (
+                patch(
+                    "paper_radio.discovery.candidate_sources.fetch_applied_domain_portfolio_candidates",
+                    side_effect=fake_fetch_applied,
+                ),
+                patch("paper_radio.episodes.daily.write_triage_job_manifest", side_effect=fake_plan_triage),
+                patch("paper_radio.episodes.daily.run_job"),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "Invalid triage score"):
+                    run_daily(
+                        root=root,
+                        run_date="2026-05-13",
+                        max_results=20,
+                        episode_slug="01_applied_domain_ml_roundup",
+                        title="Applied-domain ML roundup",
+                        episode_type="applied_domain_ml_roundup",
+                        agent="codex",
+                        candidate_source="applied-domain",
+                    )
+
     def test_run_daily_fresh_removes_run_date_candidates_episode_and_candidate_artifacts(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

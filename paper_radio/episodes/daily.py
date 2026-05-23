@@ -15,6 +15,7 @@ from paper_radio.discovery.candidate_sources import (
     fetch_candidate_source,
 )
 from paper_radio.discovery.source_fetch import SourceFetchError, fetch_paper_source, validate_full_text_source
+from paper_radio.episodes.history import find_episode_paper_usage
 from paper_radio.episodes.manifest import create_episode_manifest
 from paper_radio.episodes.planning import write_episode_job_manifests
 from paper_radio.episodes.runner import run_episode
@@ -145,12 +146,7 @@ def _ensure_candidate_batch(
 
 
 def _default_episode_paper_limit(candidate_source: str, candidate_path: Path | None) -> int | None:
-    try:
-        return default_episode_paper_limit_for_source(candidate_source)
-    except ValueError:
-        if candidate_path is not None:
-            return None
-        raise
+    return default_episode_paper_limit_for_source(candidate_source)
 
 
 def _ensure_sources(root: Path, paper_ids: list[str]) -> list[str]:
@@ -165,31 +161,49 @@ def _ensure_sources(root: Path, paper_ids: list[str]) -> list[str]:
     return fetched_paper_ids
 
 
-def _triage_score(value: object) -> float:
+def _triage_score(value: object, *, path: Path, field: str) -> float:
     if isinstance(value, int | float):
         return float(value)
     if isinstance(value, str):
         try:
             return float(value)
         except ValueError:
-            return -1.0
-    return -1.0
+            pass
+    raise RuntimeError(f"Invalid triage score {field!r} in {path}: expected a number, got {value!r}")
 
 
-def _limit_episode_paper_ids(root: Path, paper_ids: list[str], limit: int | None) -> list[str]:
+def _limit_episode_paper_ids(
+    root: Path,
+    paper_ids: list[str],
+    limit: int | None,
+    *,
+    exclude_episode_path: Path | None = None,
+) -> list[str]:
     if limit is None or limit <= 0 or len(paper_ids) <= limit:
         return paper_ids
+    used_paper_ids = set(find_episode_paper_usage(root, exclude_episode_path=exclude_episode_path))
     ranked: list[tuple[float, float, int, str]] = []
     for index, paper_id in enumerate(paper_ids):
+        if paper_id in used_paper_ids:
+            continue
         triage_path = root / "data" / "triage" / f"{paper_id}.json"
-        triage = read_json(triage_path)
+        try:
+            triage = read_json(triage_path)
+        except FileNotFoundError as error:
+            raise RuntimeError(f"Missing triage record for selected paper {paper_id}: {triage_path}") from error
+        if not isinstance(triage, dict):
+            raise RuntimeError(f"Invalid triage record at {triage_path}: expected an object")
         decision = normalize_triage_decision(triage.get("decision", ""))
         if decision not in SELECTED_TRIAGE_DECISIONS:
             continue
         ranked.append(
             (
-                _triage_score(triage.get("podcast_score_estimate")),
-                _triage_score(triage.get("research_score_estimate")),
+                _triage_score(triage.get("podcast_score_estimate"), path=triage_path, field="podcast_score_estimate"),
+                _triage_score(
+                    triage.get("research_score_estimate"),
+                    path=triage_path,
+                    field="research_score_estimate",
+                ),
                 -index,
                 paper_id,
             )
@@ -259,7 +273,12 @@ def run_daily(
         if episode_paper_limit is None
         else episode_paper_limit
     )
-    selected_episode_paper_ids = _limit_episode_paper_ids(root, paper_ids, resolved_episode_paper_limit)
+    selected_episode_paper_ids = _limit_episode_paper_ids(
+        root,
+        paper_ids,
+        resolved_episode_paper_limit,
+        exclude_episode_path=episode_path,
+    )
     promotion = promote_triage_results(root, paper_ids=selected_episode_paper_ids, exclude_episode_path=episode_path)
     if not promotion.promoted_paper_ids:
         raise RuntimeError(f"No papers were promoted for daily run {run_date}")

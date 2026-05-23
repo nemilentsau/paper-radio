@@ -6,10 +6,11 @@ from paper_radio.agents.contracts import manifest_path_for_kind
 from paper_radio.agents.jobs import find_job, promote_memory_job_id, review_job_id, source_dossier_job_id
 from paper_radio.agents.runner import run_job
 from paper_radio.core.config import PROJECT_ROOT
-from paper_radio.core.io import read_json
+from paper_radio.core.io import load_jsonl, read_json
 from paper_radio.core.paths import resolve_project_path
-from paper_radio.episodes.angles import episode_angle_path
+from paper_radio.episodes.angles import episode_angle_path, series_angle_index_path, upsert_episode_angle_index
 from paper_radio.episodes.notebooklm_handoff import handoff_path_for_bundle
+from paper_radio.memory.notes import write_memory_note
 from paper_radio.validation.outputs import (
     OutputValidationError,
     UnsupportedJobKindError,
@@ -88,11 +89,11 @@ def _job_freshness_input_paths(job: dict[str, Any]) -> list[object]:
         paths = [
             job["episode_manifest_path"],
             job["bundle_output_path"],
-            job["memory_note_path"],
         ]
     if job.get("kind") == "promote_memory":
         vocab_path = str(job.get("vocab_path", ""))
-        paths = [path for path in paths if str(path) != vocab_path]
+        memory_note_path = str(job.get("memory_note_path", ""))
+        paths = [path for path in paths if str(path) not in {vocab_path, memory_note_path}]
     return paths
 
 
@@ -107,9 +108,6 @@ def _job_freshness_output_paths(root: Path, job: dict[str, Any]) -> list[Path]:
                 episode_angle_path(root, job),
             ]
         )
-        memory_note_path = job.get("memory_note_path")
-        if memory_note_path:
-            output_paths.append(resolve_project_path(root, memory_note_path))
     return output_paths
 
 
@@ -139,13 +137,40 @@ def _memory_side_effects_present(root: Path, job: dict[str, Any]) -> bool:
     for update in updates:
         if not isinstance(update, dict):
             return False
-        card_path = resolve_project_path(root, update.get("card_path", ""))
-        if not card_path.exists():
+        raw_card_path = str(update.get("card_path", "")).strip()
+        if not raw_card_path:
+            return False
+        card_path = resolve_project_path(root, raw_card_path)
+        if not card_path.is_file():
             return False
         changelog_entry = str(update.get("changelog_entry", "")).strip()
         if changelog_entry and changelog_entry not in card_path.read_text(encoding="utf-8"):
             return False
     return True
+
+
+def _source_side_effects_current(root: Path, job: dict[str, Any]) -> bool:
+    if job.get("kind") != "source_dossier":
+        return True
+    memory_note_path = job.get("memory_note_path")
+    if memory_note_path and not resolve_project_path(root, memory_note_path).is_file():
+        return False
+    episode_id = str(job.get("episode_id", ""))
+    try:
+        angle_rows = load_jsonl(series_angle_index_path(root))
+    except (json.JSONDecodeError, ValueError):
+        return False
+    return any(str(row.get("episode_id", "")) == episode_id for row in angle_rows)
+
+
+def _repair_source_side_effects(root: Path, job: dict[str, Any]) -> None:
+    if job.get("kind") == "source_dossier":
+        output = read_json(resolve_project_path(root, job["output_path"]))
+        if isinstance(output, dict):
+            upsert_episode_angle_index(root, job, output)
+            memory_note_path = job.get("memory_note_path")
+            if memory_note_path and not resolve_project_path(root, memory_note_path).is_file():
+                write_memory_note(root, job, output)
 
 
 def _job_output_is_current(root: Path, manifest_path: Path, job_id: str) -> bool:
@@ -159,7 +184,13 @@ def _job_output_is_current(root: Path, manifest_path: Path, job_id: str) -> bool
     except KeyError as error:
         raise RuntimeError(f"Job {job_id!r} in {manifest_path} is missing required field {error}") from error
     try:
-        return _outputs_are_fresh(root, job) and _memory_side_effects_present(root, job)
+        if not _outputs_are_fresh(root, job):
+            return False
+        if not _memory_side_effects_present(root, job):
+            return False
+        if not _source_side_effects_current(root, job):
+            _repair_source_side_effects(root, job)
+        return _source_side_effects_current(root, job)
     except KeyError as error:
         raise RuntimeError(f"Job {job_id!r} in {manifest_path} is missing required field {error}") from error
 
