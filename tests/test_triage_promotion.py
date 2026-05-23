@@ -174,6 +174,34 @@ class TriagePromotionTest(unittest.TestCase):
             self.assertTrue((root / "data" / "papers" / "arxiv-2605.10912.json").exists())
             self.assertFalse((root / "data" / "papers" / "arxiv-2605.10933.json").exists())
 
+    def test_promote_triage_results_rejects_missing_requested_triage_record(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_jsonl(
+                root / "agent_jobs" / "manifests" / "triage.jsonl",
+                [
+                    {
+                        "job_id": "triage-arxiv-2605.10912",
+                        "kind": "triage",
+                        "paper_id": "arxiv-2605.10912",
+                        "candidate": candidate_record("arxiv-2605.10912", "2605.10912", "Selected"),
+                    }
+                ],
+            )
+
+            with self.assertRaisesRegex(RuntimeError, "Missing triage records"):
+                promote_triage_results(root, paper_ids=["arxiv-2605.10912"])
+
+    def test_promote_triage_results_reports_corrupt_triage_path_context(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            triage_path = root / "data" / "triage" / "arxiv-2605.10912.json"
+            triage_path.parent.mkdir(parents=True)
+            triage_path.write_text("{not valid json", encoding="utf-8")
+
+            with self.assertRaisesRegex(RuntimeError, "Invalid triage JSON"):
+                promote_triage_results(root)
+
     def test_promote_triage_results_skips_papers_used_in_previous_episodes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

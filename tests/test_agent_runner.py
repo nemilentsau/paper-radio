@@ -12,6 +12,7 @@ from paper_radio.agents.runner import (
     check_agent_available,
     run_job,
 )
+from paper_radio.validation.outputs import UnsupportedJobKindError, validate_job_output
 
 SUBSTANTIVE_DOSSIER = """## Episode Metadata
 
@@ -334,6 +335,13 @@ class AgentRunnerTest(unittest.TestCase):
                 run_job(manifest_path, "review-arxiv-2605.10933", "codex", root=root)
 
             self.assertFalse((root / "data" / "reviews" / "arxiv-2605.10933.json").exists())
+
+    def test_validate_job_output_rejects_unknown_job_kind(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            with self.assertRaisesRegex(UnsupportedJobKindError, "Unsupported job kind"):
+                validate_job_output(root, {"kind": "source_dossier ", "output_path": "missing.json"})
 
 
 if __name__ == "__main__":

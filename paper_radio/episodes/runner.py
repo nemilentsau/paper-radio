@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 from typing import Any
 
@@ -6,7 +7,15 @@ from paper_radio.agents.jobs import find_job, promote_memory_job_id, review_job_
 from paper_radio.agents.runner import run_job
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.core.io import read_json
-from paper_radio.validation.outputs import OutputValidationError, validate_job_output, validate_review_file
+from paper_radio.core.paths import resolve_project_path
+from paper_radio.episodes.angles import episode_angle_path
+from paper_radio.episodes.notebooklm_handoff import handoff_path_for_bundle
+from paper_radio.validation.outputs import (
+    OutputValidationError,
+    UnsupportedJobKindError,
+    validate_job_output,
+    validate_review_file,
+)
 
 
 class ReviewReadinessError(OutputValidationError):
@@ -49,13 +58,110 @@ def validate_reviews_ready(root: Path, paper_ids: list[str]) -> None:
         raise ReviewReadinessError(f"Review records are not production-ready:\n- {detail}")
 
 
-def _job_output_is_valid(root: Path, manifest_path: Path, job_id: str) -> bool:
+def _resolve_job_for_resume(manifest_path: Path, job_id: str) -> dict[str, Any]:
     try:
-        job = find_job(manifest_path, job_id)
-        validate_job_output(root, job)
-    except (KeyError, OutputValidationError, RuntimeError):
+        return find_job(manifest_path, job_id)
+    except KeyError as error:
+        raise RuntimeError(f"Required episode job {job_id!r} is missing from {manifest_path}") from error
+    except (json.JSONDecodeError, ValueError) as error:
+        raise RuntimeError(f"Cannot read episode job manifest {manifest_path}: {error}") from error
+
+
+def _resolved_existing_paths(root: Path, paths: list[object]) -> list[Path] | None:
+    resolved: list[Path] = []
+    for path in paths:
+        resolved_path = resolve_project_path(root, path)
+        if not resolved_path.exists():
+            return None
+        resolved.append(resolved_path)
+    return resolved
+
+
+def _job_freshness_input_paths(job: dict[str, Any]) -> list[object]:
+    paths = list(job.get("input_paths", [])) if isinstance(job.get("input_paths"), list | tuple) else []
+    if not paths and job.get("kind") == "source_dossier":
+        review_paths = job.get("review_paths", [])
+        paths = [job["episode_manifest_path"]]
+        if isinstance(review_paths, list | tuple):
+            paths.extend(review_paths)
+    elif not paths and job.get("kind") == "promote_memory":
+        paths = [
+            job["episode_manifest_path"],
+            job["bundle_output_path"],
+            job["memory_note_path"],
+        ]
+    if job.get("kind") == "promote_memory":
+        vocab_path = str(job.get("vocab_path", ""))
+        paths = [path for path in paths if str(path) != vocab_path]
+    return paths
+
+
+def _job_freshness_output_paths(root: Path, job: dict[str, Any]) -> list[Path]:
+    output_paths = [resolve_project_path(root, job["output_path"])]
+    if job.get("kind") == "source_dossier":
+        bundle_output_path = resolve_project_path(root, job["bundle_output_path"])
+        output_paths.extend(
+            [
+                bundle_output_path,
+                handoff_path_for_bundle(bundle_output_path),
+                episode_angle_path(root, job),
+            ]
+        )
+        memory_note_path = job.get("memory_note_path")
+        if memory_note_path:
+            output_paths.append(resolve_project_path(root, memory_note_path))
+    return output_paths
+
+
+def _outputs_are_fresh(root: Path, job: dict[str, Any]) -> bool:
+    outputs = _job_freshness_output_paths(root, job)
+    if any(not output.exists() for output in outputs):
         return False
+    inputs = _resolved_existing_paths(root, _job_freshness_input_paths(job))
+    if inputs is None:
+        return False
+    if not inputs:
+        return True
+    newest_input_mtime = max(path.stat().st_mtime_ns for path in inputs)
+    return all(output.stat().st_mtime_ns >= newest_input_mtime for output in outputs)
+
+
+def _memory_side_effects_present(root: Path, job: dict[str, Any]) -> bool:
+    if job.get("kind") != "promote_memory":
+        return True
+    output_path = resolve_project_path(root, job["output_path"])
+    output = read_json(output_path)
+    if not isinstance(output, dict):
+        return False
+    updates = output.get("updates", [])
+    if not isinstance(updates, list):
+        return False
+    for update in updates:
+        if not isinstance(update, dict):
+            return False
+        card_path = resolve_project_path(root, update.get("card_path", ""))
+        if not card_path.exists():
+            return False
+        changelog_entry = str(update.get("changelog_entry", "")).strip()
+        if changelog_entry and changelog_entry not in card_path.read_text(encoding="utf-8"):
+            return False
     return True
+
+
+def _job_output_is_current(root: Path, manifest_path: Path, job_id: str) -> bool:
+    job = _resolve_job_for_resume(manifest_path, job_id)
+    try:
+        validate_job_output(root, job)
+    except UnsupportedJobKindError:
+        raise
+    except OutputValidationError:
+        return False
+    except KeyError as error:
+        raise RuntimeError(f"Job {job_id!r} in {manifest_path} is missing required field {error}") from error
+    try:
+        return _outputs_are_fresh(root, job) and _memory_side_effects_present(root, job)
+    except KeyError as error:
+        raise RuntimeError(f"Job {job_id!r} in {manifest_path} is missing required field {error}") from error
 
 
 def plan_episode_jobs(episode_path: str, root: Path = PROJECT_ROOT) -> list[dict[str, str]]:
@@ -113,11 +219,11 @@ def run_episode(
     source_manifest = _source_dossier_manifest_path(root)
     source_job_id = _source_dossier_job_id(manifest)
     source_output_changed = False
-    if review_outputs_changed or not _job_output_is_valid(root, source_manifest, source_job_id):
+    if review_outputs_changed or not _job_output_is_current(root, source_manifest, source_job_id):
         commands.append(run_job(source_manifest, source_job_id, agent, root=root))
         source_output_changed = True
     memory_manifest = _memory_update_manifest_path(root)
     memory_job_id = promote_memory_job_id(episode_id)
-    if source_output_changed or not _job_output_is_valid(root, memory_manifest, memory_job_id):
+    if source_output_changed or not _job_output_is_current(root, memory_manifest, memory_job_id):
         commands.append(run_job(memory_manifest, memory_job_id, agent, root=root))
     return commands

@@ -78,11 +78,26 @@ def _triage_paths(resolved_triage_dir: Path, paper_ids: Iterable[str] | None) ->
     if paper_ids is None:
         return sorted(resolved_triage_dir.glob("*.json"))
     paths: list[Path] = []
+    missing_paper_ids: list[str] = []
     for paper_id in paper_ids:
         path = resolved_triage_dir / f"{paper_id}.json"
         if path.exists():
             paths.append(path)
+        else:
+            missing_paper_ids.append(str(paper_id))
+    if missing_paper_ids:
+        raise RuntimeError(f"Missing triage records for selected papers: {', '.join(missing_paper_ids)}")
     return paths
+
+
+def _read_triage_record(path: Path) -> dict[str, Any]:
+    try:
+        record = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as error:
+        raise RuntimeError(f"Invalid triage JSON at {path}: {error}") from error
+    if not isinstance(record, dict):
+        raise RuntimeError(f"Invalid triage JSON at {path}: expected an object")
+    return record
 
 
 def promote_triage_results(
@@ -104,7 +119,7 @@ def promote_triage_results(
     duplicate_paper_ids: list[str] = []
 
     for triage_path in _triage_paths(resolved_triage_dir, selected_paper_ids):
-        triage_record = json.loads(triage_path.read_text(encoding="utf-8"))
+        triage_record = _read_triage_record(triage_path)
         paper_id = str(triage_record["paper_id"])
         if allowed_paper_ids is not None and paper_id not in allowed_paper_ids:
             continue

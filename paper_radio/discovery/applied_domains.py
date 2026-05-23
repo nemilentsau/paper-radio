@@ -242,7 +242,6 @@ def fetch_applied_domain_candidates(
         papers=selected_papers,
         metadata_by_paper_id=metadata_by_paper_id,
         metadata_lines_by_paper_id=metadata_lines_by_paper_id,
-        processed_paper_ids=processed_paper_ids,
         filter_processed=False,
     )
 
@@ -290,6 +289,5 @@ def fetch_applied_domain_portfolio_candidates(
         papers=selected_papers,
         metadata_by_paper_id=metadata_by_paper_id,
         metadata_lines_by_paper_id=metadata_lines_by_paper_id,
-        processed_paper_ids=processed_paper_ids,
         filter_processed=False,
     )

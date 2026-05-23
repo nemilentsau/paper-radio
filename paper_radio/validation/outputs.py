@@ -102,6 +102,10 @@ class OutputValidationError(RuntimeError):
     pass
 
 
+class UnsupportedJobKindError(OutputValidationError):
+    pass
+
+
 def _is_placeholder(value: str) -> bool:
     folded = re.sub(r"\s+", " ", value.strip().casefold())
     return folded in PLACEHOLDER_EXACT_VALUES or any(marker in folded for marker in PLACEHOLDER_PHRASES)
@@ -376,7 +380,20 @@ def validate_source_dossier_files(root: Path, job: Mapping[str, object]) -> None
 
 def validate_job_output(root: Path, job: Mapping[str, object]) -> None:
     kind = str(job.get("kind", ""))
-    if kind == "review":
+    if kind == "triage":
+        output_path = resolve_project_path(root, job["output_path"])
+        if not output_path.exists():
+            raise OutputValidationError(
+                f"Triage output is not production-ready:\n- {display_path(output_path, root)} is missing"
+            )
+        try:
+            read_json(output_path)
+        except json.JSONDecodeError as error:
+            raise OutputValidationError(
+                "Triage output is not production-ready:\n"
+                f"- {display_path(output_path, root)} is not valid JSON: {error}"
+            ) from error
+    elif kind == "review":
         validate_review_file(root, str(job["paper_id"]))
     elif kind == "source_dossier":
         validate_source_dossier_files(root, job)
@@ -397,3 +414,5 @@ def validate_job_output(root: Path, job: Mapping[str, object]) -> None:
             validate_memory_update_record(job, output, root=root)
         except MemoryValidationError as error:
             raise OutputValidationError(str(error)) from error
+    else:
+        raise UnsupportedJobKindError(f"Unsupported job kind for output validation: {kind!r}")

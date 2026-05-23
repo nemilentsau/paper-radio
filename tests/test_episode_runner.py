@@ -1,9 +1,13 @@
 import json
+import os
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from paper_radio.episodes.angles import write_episode_angle_file
+from paper_radio.episodes.notebooklm_handoff import handoff_path_for_bundle, render_notebooklm_handoff
 from paper_radio.episodes.runner import (
     ReviewReadinessError,
     plan_episode_jobs,
@@ -38,6 +42,202 @@ class EpisodeRunnerTest(unittest.TestCase):
             ),
             encoding="utf-8",
         )
+
+    def _write_episode_manifest(self, root: Path, paper_ids: list[str]) -> None:
+        episode_dir = root / "episodes" / "2026-05-12" / "01_peft"
+        episode_dir.mkdir(parents=True, exist_ok=True)
+        (episode_dir / "manifest.json").write_text(
+            json.dumps(
+                {
+                    "episode_id": "episode-2026-05-12-01",
+                    "title": "PEFT papers with stale baselines",
+                    "episode_type": "paper_roundup",
+                    "paper_ids": paper_ids,
+                    "script_job_id": "episode-2026-05-12-01-dossier",
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    def _source_dossier_job(self, paper_ids: list[str]) -> dict[str, object]:
+        review_paths = [f"data/reviews/{paper_id}.json" for paper_id in paper_ids]
+        return {
+            "job_id": "episode-2026-05-12-01-dossier",
+            "kind": "source_dossier",
+            "episode_id": "episode-2026-05-12-01",
+            "title": "PEFT papers with stale baselines",
+            "episode_type": "paper_roundup",
+            "paper_ids": paper_ids,
+            "review_paths": review_paths,
+            "input_paths": ["episodes/2026-05-12/01_peft/manifest.json", *review_paths],
+            "episode_manifest_path": "episodes/2026-05-12/01_peft/manifest.json",
+            "output_path": "episodes/2026-05-12/01_peft/script.json",
+            "notebooklm_bundle_dir": "episodes/2026-05-12/01_peft/notebooklm_bundle",
+            "bundle_output_path": "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
+            "memory_note_path": "episodes/2026-05-12/01_peft/memory_note.md",
+        }
+
+    def _memory_job(self, paper_ids: list[str]) -> dict[str, object]:
+        return {
+            "job_id": "episode-2026-05-12-01-promote-memory",
+            "kind": "promote_memory",
+            "episode_id": "episode-2026-05-12-01",
+            "title": "PEFT papers with stale baselines",
+            "episode_type": "paper_roundup",
+            "paper_ids": paper_ids,
+            "episode_manifest_path": "episodes/2026-05-12/01_peft/manifest.json",
+            "bundle_output_path": "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
+            "memory_note_path": "episodes/2026-05-12/01_peft/memory_note.md",
+            "vocab_path": "data/memory/vocab.json",
+            "cards_dir": "data/memory/cards",
+            "candidate_card_paths": [],
+            "input_paths": [
+                "episodes/2026-05-12/01_peft/manifest.json",
+                "episodes/2026-05-12/01_peft/script.json",
+                "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
+                "episodes/2026-05-12/01_peft/memory_note.md",
+                "data/memory/vocab.json",
+            ],
+            "output_path": "episodes/2026-05-12/01_peft/memory_update.json",
+        }
+
+    def _write_job_manifests(self, root: Path, source_job: dict[str, object], memory_job: dict[str, object]) -> None:
+        manifests_dir = root / "agent_jobs" / "manifests"
+        manifests_dir.mkdir(parents=True, exist_ok=True)
+        (manifests_dir / "source-dossiers.jsonl").write_text(json.dumps(source_job) + "\n", encoding="utf-8")
+        (manifests_dir / "memory-updates.jsonl").write_text(json.dumps(memory_job) + "\n", encoding="utf-8")
+
+    def _substantive_dossier(self, paper_ids: list[str]) -> str:
+        paper_lines = "\n".join(
+            f"- {paper_id}: The review describes a concrete claim, evidence limits, and baseline pressure."
+            for paper_id in paper_ids
+        )
+        filler = " ".join(
+            [
+                "This factual dossier compares claim strength, evidence maturity, missing baselines, ablation gaps, "
+                "and podcast value without adding dialogue or host narration."
+            ]
+            * 40
+        )
+        return f"""## Episode Metadata
+
+- Episode ID: episode-2026-05-12-01
+- Papers: {', '.join(paper_ids)}
+
+## Why These Papers Are Grouped
+
+The papers are grouped because their adaptation claims depend on whether the empirical comparison is fair.
+
+## Concise Thesis
+
+The episode thesis is that compact adaptation claims need budget-matched baselines and direct ablations.
+
+## Per-Paper Claim Versus Evidence
+
+{paper_lines}
+
+## Strongest Contributions
+
+- The reviews identify concrete experiments rather than relying on abstract-only summaries.
+- The grouping supports a comparison across evidence maturity and podcast value.
+
+## Serious Weaknesses And Red Flags
+
+- Several claims require stronger baselines before broad conclusions are justified.
+- Narrow benchmark evidence leaves deployment and generalization questions open.
+
+## Missing Baselines And Ablations
+
+- Full fine-tuning under matched compute and parameter budgets.
+- Seed variance, task-family sensitivity, and robustness checks.
+
+## Comparison Axes
+
+- Evidence maturity.
+- Budget matching.
+- Replication value.
+
+## Verdict For The Listener
+
+These papers are useful but incomplete. The listener should ask which comparison actually bears the claim.
+
+## Source Notes And Local Input Paths
+
+{paper_lines}
+
+{filler}
+"""
+
+    def _source_output(self, paper_ids: list[str], review_paths: list[str]) -> dict[str, object]:
+        return {
+            "episode_id": "episode-2026-05-12-01",
+            "title": "PEFT papers with stale baselines",
+            "episode_type": "paper_roundup",
+            "episode_angle": {
+                "lead_angle": "Budget-matched PEFT evidence",
+                "brief_summary": (
+                    "This episode frames the papers around whether compact adaptation claims survive fair baselines, "
+                    "direct ablations, and evidence that reaches the listener's decision."
+                ),
+                "secondary_angles": ["baseline freshness", "claim versus evidence"],
+                "angle_reuse_decision": "rotate",
+                "prior_episode_ids": [],
+                "selection_rationale": (
+                    "The current reviews support a baseline-centered frame more strongly than a generic "
+                    "proxy critique, "
+                    "because the paper claims hinge on comparison budget and ablation coverage."
+                ),
+                "supporting_papers": paper_ids,
+                "what_to_vary_next_time": ["Do not force PEFT framing unless the next batch is comparison-driven."],
+            },
+            "research_dossier_markdown": self._substantive_dossier(paper_ids),
+            "recommended_upload_sources": [],
+            "citations": review_paths,
+            "missing_inputs": [],
+        }
+
+    def _write_source_outputs(self, root: Path, source_job: dict[str, object]) -> None:
+        raw_paper_ids = source_job["paper_ids"]
+        raw_review_paths = source_job["review_paths"]
+        if not isinstance(raw_paper_ids, list) or not isinstance(raw_review_paths, list):
+            raise TypeError("source job fixture needs list paper_ids and review_paths")
+        paper_ids = [str(paper_id) for paper_id in raw_paper_ids]
+        review_paths = [str(path) for path in raw_review_paths]
+        output = self._source_output(paper_ids, review_paths)
+        script_path = root / str(source_job["output_path"])
+        bundle_path = root / str(source_job["bundle_output_path"])
+        script_path.parent.mkdir(parents=True, exist_ok=True)
+        bundle_path.parent.mkdir(parents=True, exist_ok=True)
+        script_path.write_text(json.dumps(output, indent=2) + "\n", encoding="utf-8")
+        bundle_path.write_text(str(output["research_dossier_markdown"]), encoding="utf-8")
+        handoff_path_for_bundle(bundle_path).write_text(render_notebooklm_handoff(source_job, output), encoding="utf-8")
+        write_episode_angle_file(root, source_job, output)
+        (root / str(source_job["memory_note_path"])).write_text(
+            "# Memory Note\n\nNo durable memory update is required for this fixture.\n",
+            encoding="utf-8",
+        )
+
+    def _write_memory_output(self, root: Path, memory_job: dict[str, object]) -> None:
+        output = {
+            "episode_id": "episode-2026-05-12-01",
+            "updates": [],
+            "proposed_new_tags": [],
+            "no_update_reason": "No durable memory update is required for this test episode.",
+            "citations": [memory_job["memory_note_path"], memory_job["bundle_output_path"]],
+        }
+        output_path = root / str(memory_job["output_path"])
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(json.dumps(output, indent=2) + "\n", encoding="utf-8")
+
+    def _write_valid_episode_outputs(
+        self, root: Path, paper_ids: list[str]
+    ) -> tuple[dict[str, object], dict[str, object]]:
+        source_job = self._source_dossier_job(paper_ids)
+        memory_job = self._memory_job(paper_ids)
+        self._write_job_manifests(root, source_job, memory_job)
+        self._write_source_outputs(root, source_job)
+        self._write_memory_output(root, memory_job)
+        return source_job, memory_job
 
     def test_plan_episode_jobs_runs_reviews_before_source_dossier(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -283,55 +483,15 @@ class EpisodeRunnerTest(unittest.TestCase):
     def test_run_episode_resumes_by_skipping_existing_valid_episode_outputs(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            episode_dir = root / "episodes" / "2026-05-12" / "01_peft"
-            episode_dir.mkdir(parents=True)
-            (episode_dir / "manifest.json").write_text(
-                json.dumps(
-                    {
-                        "episode_id": "episode-2026-05-12-01",
-                        "paper_ids": ["arxiv-2604.01694"],
-                        "script_job_id": "episode-2026-05-12-01-dossier",
-                    }
-                ),
-                encoding="utf-8",
-            )
-            self._write_substantive_review(root, "arxiv-2604.01694")
-            source_manifest = root / "agent_jobs" / "manifests" / "source-dossiers.jsonl"
-            memory_manifest = root / "agent_jobs" / "manifests" / "memory-updates.jsonl"
-            source_manifest.parent.mkdir(parents=True)
-            source_manifest.write_text(
-                json.dumps(
-                    {
-                        "job_id": "episode-2026-05-12-01-dossier",
-                        "kind": "source_dossier",
-                        "output_path": "episodes/2026-05-12/01_peft/script.json",
-                    }
-                )
-                + "\n",
-                encoding="utf-8",
-            )
-            memory_manifest.write_text(
-                json.dumps(
-                    {
-                        "job_id": "episode-2026-05-12-01-promote-memory",
-                        "kind": "promote_memory",
-                        "output_path": "episodes/2026-05-12/01_peft/memory_update.json",
-                    }
-                )
-                + "\n",
-                encoding="utf-8",
-            )
-
-            def fake_validate_job_output(root: Path, job: dict[str, object]) -> None:
-                self.assertIn(job["kind"], {"source_dossier", "promote_memory"})
+            paper_ids = ["arxiv-2604.01694"]
+            self._write_episode_manifest(root, paper_ids)
+            self._write_substantive_review(root, paper_ids[0])
+            self._write_valid_episode_outputs(root, paper_ids)
 
             def fail_run_job(*args, **kwargs):
                 raise AssertionError("valid episode-level outputs should be reused")
 
-            with (
-                patch("paper_radio.episodes.runner.validate_job_output", side_effect=fake_validate_job_output),
-                patch("paper_radio.episodes.runner.run_job", side_effect=fail_run_job),
-            ):
+            with patch("paper_radio.episodes.runner.run_job", side_effect=fail_run_job):
                 commands = run_episode("episodes/2026-05-12/01_peft", "codex", root=root)
 
             self.assertEqual(commands, [])
@@ -339,54 +499,17 @@ class EpisodeRunnerTest(unittest.TestCase):
     def test_run_episode_refreshes_episode_outputs_when_a_review_reruns(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            episode_dir = root / "episodes" / "2026-05-12" / "01_peft"
-            episode_dir.mkdir(parents=True)
-            (episode_dir / "manifest.json").write_text(
-                json.dumps(
-                    {
-                        "episode_id": "episode-2026-05-12-01",
-                        "paper_ids": ["arxiv-2604.01694", "arxiv-2604.09999"],
-                        "script_job_id": "episode-2026-05-12-01-dossier",
-                    }
-                ),
-                encoding="utf-8",
-            )
+            paper_ids = ["arxiv-2604.01694", "arxiv-2604.09999"]
+            self._write_episode_manifest(root, paper_ids)
             self._write_substantive_review(root, "arxiv-2604.01694")
-            source_manifest = root / "agent_jobs" / "manifests" / "source-dossiers.jsonl"
-            memory_manifest = root / "agent_jobs" / "manifests" / "memory-updates.jsonl"
-            source_manifest.parent.mkdir(parents=True)
-            source_manifest.write_text(
-                json.dumps(
-                    {
-                        "job_id": "episode-2026-05-12-01-dossier",
-                        "kind": "source_dossier",
-                        "output_path": "episodes/2026-05-12/01_peft/script.json",
-                    }
-                )
-                + "\n",
-                encoding="utf-8",
-            )
-            memory_manifest.write_text(
-                json.dumps(
-                    {
-                        "job_id": "episode-2026-05-12-01-promote-memory",
-                        "kind": "promote_memory",
-                        "output_path": "episodes/2026-05-12/01_peft/memory_update.json",
-                    }
-                )
-                + "\n",
-                encoding="utf-8",
-            )
+            self._write_valid_episode_outputs(root, paper_ids)
 
             def fake_run_job(manifest: Path, job_id: str, agent: str, *, root: Path) -> list[str]:
                 if job_id == "review-arxiv-2604.09999":
                     self._write_substantive_review(root, "arxiv-2604.09999")
                 return [str(manifest), job_id, agent]
 
-            with (
-                patch("paper_radio.episodes.runner.validate_job_output"),
-                patch("paper_radio.episodes.runner.run_job", side_effect=fake_run_job),
-            ):
+            with patch("paper_radio.episodes.runner.run_job", side_effect=fake_run_job):
                 commands = run_episode("episodes/2026-05-12/01_peft", "codex", root=root)
 
             self.assertEqual(
@@ -397,6 +520,55 @@ class EpisodeRunnerTest(unittest.TestCase):
                     "episode-2026-05-12-01-promote-memory",
                 ],
             )
+
+    def test_run_episode_refreshes_episode_outputs_when_review_file_is_newer_than_dossier(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paper_ids = ["arxiv-2604.01694"]
+            self._write_episode_manifest(root, paper_ids)
+            self._write_substantive_review(root, paper_ids[0])
+            self._write_valid_episode_outputs(root, paper_ids)
+            review_path = root / "data" / "reviews" / f"{paper_ids[0]}.json"
+            future = time.time() + 10
+            os.utime(review_path, (future, future))
+
+            def fake_run_job(manifest: Path, job_id: str, agent: str, *, root: Path) -> list[str]:
+                return [str(manifest), job_id, agent]
+
+            with patch("paper_radio.episodes.runner.run_job", side_effect=fake_run_job):
+                commands = run_episode("episodes/2026-05-12/01_peft", "codex", root=root)
+
+            self.assertEqual(
+                [command[1] for command in commands],
+                ["episode-2026-05-12-01-dossier", "episode-2026-05-12-01-promote-memory"],
+            )
+
+    def test_run_episode_reports_corrupt_episode_job_manifest(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paper_ids = ["arxiv-2604.01694"]
+            self._write_episode_manifest(root, paper_ids)
+            self._write_substantive_review(root, paper_ids[0])
+            manifests_dir = root / "agent_jobs" / "manifests"
+            manifests_dir.mkdir(parents=True)
+            (manifests_dir / "source-dossiers.jsonl").write_text("{not valid json\n", encoding="utf-8")
+
+            with self.assertRaisesRegex(RuntimeError, "Cannot read episode job manifest"):
+                run_episode("episodes/2026-05-12/01_peft", "codex", root=root)
+
+    def test_run_episode_reports_malformed_episode_job_row(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paper_ids = ["arxiv-2604.01694"]
+            self._write_episode_manifest(root, paper_ids)
+            self._write_substantive_review(root, paper_ids[0])
+            source_job = self._source_dossier_job(paper_ids)
+            memory_job = self._memory_job(paper_ids)
+            source_job.pop("bundle_output_path")
+            self._write_job_manifests(root, source_job, memory_job)
+
+            with self.assertRaisesRegex(RuntimeError, "missing required field"):
+                run_episode("episodes/2026-05-12/01_peft", "codex", root=root)
 
 
 if __name__ == "__main__":

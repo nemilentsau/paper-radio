@@ -144,6 +144,15 @@ def _ensure_candidate_batch(
     return fetch_candidate_source(candidate_source, request).json_path
 
 
+def _default_episode_paper_limit(candidate_source: str, candidate_path: Path | None) -> int | None:
+    try:
+        return default_episode_paper_limit_for_source(candidate_source)
+    except ValueError:
+        if candidate_path is not None:
+            return None
+        raise
+
+
 def _ensure_sources(root: Path, paper_ids: list[str]) -> list[str]:
     fetched_paper_ids: list[str] = []
     for paper_id in paper_ids:
@@ -167,8 +176,8 @@ def _triage_score(value: object) -> float:
     return -1.0
 
 
-def _limit_episode_paper_ids(root: Path, paper_ids: list[str], limit: int) -> list[str]:
-    if limit <= 0 or len(paper_ids) <= limit:
+def _limit_episode_paper_ids(root: Path, paper_ids: list[str], limit: int | None) -> list[str]:
+    if limit is None or limit <= 0 or len(paper_ids) <= limit:
         return paper_ids
     ranked: list[tuple[float, float, int, str]] = []
     for index, paper_id in enumerate(paper_ids):
@@ -246,7 +255,7 @@ def run_daily(
         triage_job_ids_run.append(job_id)
 
     resolved_episode_paper_limit = (
-        default_episode_paper_limit_for_source(candidate_source)
+        _default_episode_paper_limit(candidate_source, candidate_path)
         if episode_paper_limit is None
         else episode_paper_limit
     )
