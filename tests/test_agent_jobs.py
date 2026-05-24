@@ -1,8 +1,10 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 from paper_radio.agents.contracts import JOB_CONTRACTS, schema_for_kind, schema_path_for_kind
 from paper_radio.agents.jobs import write_agent_job_artifacts
@@ -157,7 +159,7 @@ class AgentJobsTest(unittest.TestCase):
                 "research_ideas_markdown_path": "episodes/2026-05-12/01_peft/research_ideas.md",
             }
 
-            prompt = build_research_ideas_prompt(job, root=root)
+            prompt = build_research_ideas_prompt(job, root=root, version="v1")
 
         self.assertIn("Clinical ethics value profiles", prompt)
         self.assertIn("Medical LLMs encode stable ethics value profiles.", prompt)
@@ -170,6 +172,45 @@ class AgentJobsTest(unittest.TestCase):
         self.assertIn("quick probes, focused projects, or ambitious directions", prompt)
         self.assertIn("first slice to try without pretending the big version is unimportant", prompt)
         self.assertIn("not because it helps an episode", prompt)
+
+    def test_research_ideas_prompt_versioning(self):
+        job: dict[str, Any] = {
+            "job_id": "episode-2026-05-12-01-research-ideas",
+            "kind": "research_ideas",
+            "episode_id": "episode-2026-05-12-01",
+            "title": "Medical LLM ethics roundup",
+            "episode_type": "frontier_ml_roundup",
+            "paper_ids": ["arxiv-2604.01694"],
+            "review_paths": ["data/reviews/arxiv-2604.01694.json"],
+            "bundle_output_path": "episodes/2026-05-12/01_ethics/notebooklm_bundle/research_dossier.md",
+            "research_ideas_markdown_path": "episodes/2026-05-12/01_ethics/research_ideas.md",
+        }
+
+        v1 = build_research_ideas_prompt(job, version="v1")
+        v2 = build_research_ideas_prompt(job, version="v2")
+
+        # The default selects v2, and the two versions differ in guidance.
+        self.assertEqual(build_research_ideas_prompt(job), v2)
+        self.assertNotEqual(v1, v2)
+
+        # Versioning only swaps the guidance; both versions embed the same inputs.
+        for prompt in (v1, v2):
+            self.assertIn("agent_jobs/schemas/research-ideas.schema.json", prompt)
+            self.assertIn("episodes/2026-05-12/01_ethics/research_ideas.md", prompt)
+            self.assertIn(
+                "episodes/2026-05-12/01_ethics/notebooklm_bundle/research_dossier.md", prompt
+            )
+
+        # v2 adds the count/distinctness/build-on-method guidance and rebalances the example pair.
+        self.assertIn("Ideas must not overlap", v2)
+        self.assertIn("build on, extend, generalize, or repurpose", v2)
+        self.assertNotIn("authoring controls create false confidence", v2)
+
+        # The env var overrides the default; an unknown value falls back to v2.
+        with mock.patch.dict(os.environ, {"PAPER_RADIO_RESEARCH_IDEAS_PROMPT_VERSION": "v1"}):
+            self.assertEqual(build_research_ideas_prompt(job), v1)
+        with mock.patch.dict(os.environ, {"PAPER_RADIO_RESEARCH_IDEAS_PROMPT_VERSION": "bogus"}):
+            self.assertEqual(build_research_ideas_prompt(job), v2)
 
     def test_source_dossier_prompt_embeds_review_records_without_citation_noise(self):
         with tempfile.TemporaryDirectory() as tmp:
