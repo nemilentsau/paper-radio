@@ -152,13 +152,13 @@ RESEARCH_IDEAS_SCHEMA: dict[str, Any] = {
                 "properties": {
                     "title": {"type": "string"},
                     "seed_papers": {"type": "array", "minItems": 1, "items": {"type": "string"}},
-                    "angle": {
+                    "research_question": {
                         "type": "string",
-                        "description": "The non-obvious standalone take, bridge, or probe motivated by the paper.",
+                        "description": "The standalone question or hypothesis motivated by the episode material.",
                     },
-                    "concrete_followup": {
+                    "scenario": {
                         "type": "string",
-                        "description": "A tiny-to-medium next action; not a rerun of the paper's missing baselines.",
+                        "description": "The concrete setting, artifact, deployment context, or toy world for the idea.",
                     },
                     "why_it_is_interesting": {
                         "type": "string",
@@ -166,40 +166,39 @@ RESEARCH_IDEAS_SCHEMA: dict[str, Any] = {
                             "Why this matters on its own as research or analysis, not because it helps an episode."
                         ),
                     },
-                    "why_not_just_fixing_the_paper": {
+                    "serious_version": {
                         "type": "string",
-                        "description": "How the idea differs from doing the authors' methodological cleanup.",
+                        "description": (
+                            "The full valuable version of the idea, even when it is a larger project."
+                        ),
                     },
-                    "estimated_effort": {"type": "string", "enum": ["tiny", "small", "medium"]},
+                    "tractable_first_step": {
+                        "type": "string",
+                        "description": (
+                            "A first slice that makes progress without reducing the idea to a toy-only result."
+                        ),
+                    },
+                    "project_shape": {
+                        "type": "string",
+                        "enum": ["quick_probe", "focused_project", "ambitious_direction"],
+                    },
+                    "estimated_effort": {"type": "string", "enum": ["tiny", "small", "medium", "large"]},
                     "priority": {"type": "string", "enum": ["primary", "secondary"]},
                     "citations": {"type": "array", "minItems": 1, "items": {"type": "string"}},
                 },
                 "required": [
                     "title",
                     "seed_papers",
-                    "angle",
-                    "concrete_followup",
+                    "research_question",
+                    "scenario",
                     "why_it_is_interesting",
-                    "why_not_just_fixing_the_paper",
+                    "serious_version",
+                    "tractable_first_step",
+                    "project_shape",
                     "estimated_effort",
                     "priority",
                     "citations",
                 ],
-                "additionalProperties": False,
-            },
-        },
-        "backlog_ideas": {
-            "type": "array",
-            "maxItems": 3,
-            "items": {
-                "type": "object",
-                "properties": {
-                    "title": {"type": "string"},
-                    "seed_papers": {"type": "array", "items": {"type": "string"}},
-                    "why_deprioritized": {"type": "string"},
-                    "citations": {"type": "array", "items": {"type": "string"}},
-                },
-                "required": ["title", "seed_papers", "why_deprioritized", "citations"],
                 "additionalProperties": False,
             },
         },
@@ -211,7 +210,6 @@ RESEARCH_IDEAS_SCHEMA: dict[str, Any] = {
         "title",
         "episode_type",
         "ideas",
-        "backlog_ideas",
         "citations",
         "missing_inputs",
     ],

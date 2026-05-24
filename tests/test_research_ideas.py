@@ -36,30 +36,28 @@ def valid_research_ideas_output() -> dict[str, object]:
             {
                 "title": "LLM philosophy-to-policy",
                 "seed_papers": ["arxiv-2605.18738"],
-                "angle": "Treat value profiles as a policy translation layer rather than a benchmark score.",
-                "concrete_followup": (
-                    "Sketch three hospital-policy contexts and map which ethics value gets operationalized."
+                "research_question": (
+                    "How do abstract ethics values become institutional defaults when a model recommends action?"
+                ),
+                "scenario": (
+                    "Hospital-policy committees deciding how autonomy, beneficence, and justice become defaults."
                 ),
                 "why_it_is_interesting": (
                     "It turns the paper's model rigidity critique into a small institutional design question."
                 ),
-                "why_not_just_fixing_the_paper": (
-                    "The follow-up studies governance choices instead of expanding the authors' forced-choice set."
+                "serious_version": (
+                    "Compare several clinical governance contexts and map which values become operational defaults."
                 ),
+                "tractable_first_step": (
+                    "Sketch three hospital-policy contexts and map which ethics value gets operationalized."
+                ),
+                "project_shape": "focused_project",
                 "estimated_effort": "small",
                 "priority": "primary",
                 "citations": [
                     "episodes/2026-05-12/01_ethics/notebooklm_bundle/research_dossier.md",
                     "data/reviews/arxiv-2605.18738.json",
                 ],
-            }
-        ],
-        "backlog_ideas": [
-            {
-                "title": "Cross-cultural ethics panel",
-                "seed_papers": ["arxiv-2605.18738"],
-                "why_deprioritized": "Interesting, but recruiting a serious panel makes it a long-horizon project.",
-                "citations": ["data/reviews/arxiv-2605.18738.json"],
             }
         ],
         "citations": [
@@ -83,13 +81,26 @@ class ResearchIdeasTest(unittest.TestCase):
         with self.assertRaisesRegex(OutputValidationError, "unknown seed_papers"):
             validate_research_ideas_record(research_ideas_job(), output, root=Path("."))
 
-    def test_validate_research_ideas_rejects_large_primary_project(self):
+    def test_validate_research_ideas_accepts_large_primary_direction(self):
         output = valid_research_ideas_output()
         ideas = list(cast(list[dict[str, Any]], output["ideas"]))
-        ideas[0] = {**ideas[0], "estimated_effort": "large"}
+        ideas[0] = {
+            **ideas[0],
+            "title": "Ethics defaults in hospital policy",
+            "project_shape": "ambitious_direction",
+            "estimated_effort": "large",
+        }
         output["ideas"] = ideas
 
-        with self.assertRaisesRegex(OutputValidationError, "invalid estimated_effort"):
+        validate_research_ideas_record(research_ideas_job(), output, root=Path("."))
+
+    def test_validate_research_ideas_rejects_invalid_project_shape(self):
+        output = valid_research_ideas_output()
+        ideas = list(cast(list[dict[str, Any]], output["ideas"]))
+        ideas[0] = {**ideas[0], "project_shape": "misc"}
+        output["ideas"] = ideas
+
+        with self.assertRaisesRegex(OutputValidationError, "invalid project_shape"):
             validate_research_ideas_record(research_ideas_job(), output, root=Path("."))
 
     def test_validate_research_ideas_rejects_internal_episode_justification(self):
@@ -121,9 +132,9 @@ class ResearchIdeasTest(unittest.TestCase):
         markdown = render_research_ideas_markdown(research_ideas_job(), valid_research_ideas_output())
 
         self.assertIn("# Research Ideas", markdown)
-        self.assertIn("## Small Follow-Up Ideas", markdown)
+        self.assertIn("## Ideas", markdown)
         self.assertIn("LLM philosophy-to-policy", markdown)
-        self.assertIn("## Backlog Ideas", markdown)
+        self.assertIn("Tractable first step", markdown)
 
 
 if __name__ == "__main__":

@@ -163,16 +163,18 @@ def write_valid_episode(root: Path) -> Path:
             {
                 "title": "Budget language as a claim diagnostic",
                 "seed_papers": ["arxiv-2604.01694"],
-                "angle": "Use budget language as a diagnostic for comparing adaptation claims.",
-                "concrete_followup": (
-                    "Tag five prior adaptation claims by whether budget language carries the argument."
+                "research_question": (
+                    "When does comparison budget language carry an adaptation paper's claim?"
                 ),
+                "scenario": "A review table that compares adaptation claims across several papers.",
                 "why_it_is_interesting": (
                     "It turns the review critique into a compact diagnostic for comparing adaptation claims."
                 ),
-                "why_not_just_fixing_the_paper": (
-                    "The idea analyzes claim framing rather than patching the paper's experiments."
+                "serious_version": "Build a reusable claim-framing rubric across adaptation papers.",
+                "tractable_first_step": (
+                    "Tag five prior adaptation claims by whether budget language carries the argument."
                 ),
+                "project_shape": "quick_probe",
                 "estimated_effort": "tiny",
                 "priority": "primary",
                 "citations": [
@@ -181,7 +183,6 @@ def write_valid_episode(root: Path) -> Path:
                 ],
             }
         ],
-        "backlog_ideas": [],
         "citations": [
             "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
             "data/reviews/arxiv-2604.01694.json",

@@ -72,21 +72,21 @@ SOURCE_DOSSIER_FIELDS = {
 RESEARCH_IDEA_FIELDS = {
     "title",
     "seed_papers",
-    "angle",
-    "concrete_followup",
+    "research_question",
+    "scenario",
     "why_it_is_interesting",
-    "why_not_just_fixing_the_paper",
+    "serious_version",
+    "tractable_first_step",
+    "project_shape",
     "estimated_effort",
     "priority",
     "citations",
 }
-RESEARCH_BACKLOG_IDEA_FIELDS = {"title", "seed_papers", "why_deprioritized", "citations"}
 RESEARCH_IDEAS_FIELDS = {
     "episode_id",
     "title",
     "episode_type",
     "ideas",
-    "backlog_ideas",
     "citations",
     "missing_inputs",
 }
@@ -131,7 +131,8 @@ MIN_ANGLE_SUMMARY_CHARS = 80
 MIN_ANGLE_RATIONALE_CHARS = 80
 MIN_RESEARCH_IDEA_TITLE_CHARS = 8
 MIN_RESEARCH_IDEA_TEXT_CHARS = 40
-RESEARCH_IDEA_EFFORTS = {"tiny", "small", "medium"}
+RESEARCH_IDEA_EFFORTS = {"tiny", "small", "medium", "large"}
+RESEARCH_IDEA_PROJECT_SHAPES = {"quick_probe", "focused_project", "ambitious_direction"}
 RESEARCH_IDEA_PRIORITIES = {"primary", "secondary"}
 RESEARCH_IDEA_INTERNAL_JUSTIFICATION_PHRASES = (
     "paper radio",
@@ -569,10 +570,11 @@ def validate_research_ideas_record(
                 errors.append(f"{label} has unexpected fields: {', '.join(sorted(extra_fields))}")
             for field, minimum in (
                 ("title", MIN_RESEARCH_IDEA_TITLE_CHARS),
-                ("angle", MIN_RESEARCH_IDEA_TEXT_CHARS),
-                ("concrete_followup", MIN_RESEARCH_IDEA_TEXT_CHARS),
+                ("research_question", MIN_RESEARCH_IDEA_TEXT_CHARS),
+                ("scenario", MIN_RESEARCH_IDEA_TEXT_CHARS),
                 ("why_it_is_interesting", MIN_RESEARCH_IDEA_TEXT_CHARS),
-                ("why_not_just_fixing_the_paper", MIN_RESEARCH_IDEA_TEXT_CHARS),
+                ("serious_version", MIN_RESEARCH_IDEA_TEXT_CHARS),
+                ("tractable_first_step", MIN_RESEARCH_IDEA_TEXT_CHARS),
             ):
                 error = _research_idea_text_error(idea.get(field), field, label, minimum)
                 if error:
@@ -591,43 +593,10 @@ def validate_research_ideas_record(
                     errors.append(f"{label} has unknown seed_papers: {', '.join(unknown_seed_papers)}")
             if idea.get("estimated_effort") not in RESEARCH_IDEA_EFFORTS:
                 errors.append(f"{label} has invalid estimated_effort {idea.get('estimated_effort')!r}")
+            if idea.get("project_shape") not in RESEARCH_IDEA_PROJECT_SHAPES:
+                errors.append(f"{label} has invalid project_shape {idea.get('project_shape')!r}")
             if idea.get("priority") not in RESEARCH_IDEA_PRIORITIES:
                 errors.append(f"{label} has invalid priority {idea.get('priority')!r}")
-            errors.extend(_research_idea_citation_errors(idea.get("citations"), label))
-
-    backlog_ideas = output.get("backlog_ideas")
-    if not isinstance(backlog_ideas, list):
-        errors.append("research ideas output backlog_ideas must be a list")
-    elif len(backlog_ideas) > 3:
-        errors.append("research ideas output backlog_ideas must contain at most three ideas")
-    else:
-        for index, idea in enumerate(backlog_ideas):
-            label = f"research ideas output backlog_ideas[{index}]"
-            if not isinstance(idea, Mapping):
-                errors.append(f"{label} must be an object")
-                continue
-            missing_fields = RESEARCH_BACKLOG_IDEA_FIELDS - set(idea)
-            extra_fields = set(idea) - RESEARCH_BACKLOG_IDEA_FIELDS
-            if missing_fields:
-                errors.append(f"{label} is missing fields: {', '.join(sorted(missing_fields))}")
-            if extra_fields:
-                errors.append(f"{label} has unexpected fields: {', '.join(sorted(extra_fields))}")
-            for field, minimum in (
-                ("title", MIN_RESEARCH_IDEA_TITLE_CHARS),
-                ("why_deprioritized", MIN_RESEARCH_IDEA_TEXT_CHARS),
-            ):
-                error = _research_idea_text_error(idea.get(field), field, label, minimum)
-                if error:
-                    errors.append(error)
-            seed_papers = idea.get("seed_papers")
-            if not isinstance(seed_papers, list):
-                errors.append(f"{label} field `seed_papers` must be a list")
-            else:
-                unknown_seed_papers = sorted(
-                    str(paper_id) for paper_id in seed_papers if str(paper_id) not in paper_ids
-                )
-                if unknown_seed_papers:
-                    errors.append(f"{label} has unknown seed_papers: {', '.join(unknown_seed_papers)}")
             errors.extend(_research_idea_citation_errors(idea.get("citations"), label))
 
     missing_inputs = output.get("missing_inputs")

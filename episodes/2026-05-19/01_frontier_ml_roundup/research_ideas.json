@@ -1,44 +1,4 @@
 {
-  "backlog_ideas": [
-    {
-      "citations": [
-        "data/reviews/arxiv-2605.18738.json",
-        "data/reviews/arxiv-2605.18747.json"
-      ],
-      "seed_papers": [
-        "arxiv-2605.18738",
-        "arxiv-2605.18747"
-      ],
-      "title": "Patient-Value Routing Sandbox",
-      "why_deprioritized": "A realistic version would need patient preference models, clinician review, institutional policy variants, and careful safety framing. A paper exercise is possible, but the useful version likely exceeds a one-to-three day lightweight probe."
-    },
-    {
-      "citations": [
-        "data/reviews/arxiv-2605.18746.json",
-        "data/reviews/arxiv-2605.18740.json",
-        "data/reviews/arxiv-2605.18743.json"
-      ],
-      "seed_papers": [
-        "arxiv-2605.18746",
-        "arxiv-2605.18740",
-        "arxiv-2605.18743"
-      ],
-      "title": "Real-World Active Evidence Micro-Suite",
-      "why_deprioritized": "The idea is strong: test evidence-seeking on real tabletops or room-scale scenes rather than simulator tasks or boxed crops. It is deprioritized because scene setup, image capture, annotation, and repeatable action interfaces would turn it into a multi-week dataset project."
-    },
-    {
-      "citations": [
-        "data/reviews/arxiv-2605.18753.json",
-        "data/reviews/arxiv-2605.18750.json"
-      ],
-      "seed_papers": [
-        "arxiv-2605.18753",
-        "arxiv-2605.18750"
-      ],
-      "title": "End-To-End Adaptive Runtime Trial",
-      "why_deprioritized": "Testing adaptive sparse attention or readiness-aware scheduling inside real serving or training stacks would be valuable, but requires GPU infrastructure, framework integration, profiling, and workload design beyond a small research-agent task."
-    }
-  ],
   "citations": [
     "episodes/2026-05-19/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md",
     "data/reviews/arxiv-2605.18732.json",
@@ -56,116 +16,106 @@
   "episode_type": "frontier_ml_roundup",
   "ideas": [
     {
-      "angle": "Across spatial agents, fine-grained vision, and clinical ethics, the interesting missing operation is often not answer generation but asking what observation would make the current answer wrong. A tiny cross-domain probe can treat disconfirming evidence requests as a reusable metacognitive skill.",
       "citations": [
         "episodes/2026-05-19/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md",
         "data/reviews/arxiv-2605.18746.json",
-        "data/reviews/arxiv-2605.18740.json",
-        "data/reviews/arxiv-2605.18738.json"
+        "data/reviews/arxiv-2605.18740.json"
       ],
-      "concrete_followup": "Build a 30-item card set: 10 spatial tasks, 10 fine-grained visual questions, and 10 clinical value conflicts summarized from the papers. Ask two models for an answer plus one action or fact that could overturn it. Hand-code each request as disconfirming, confirming, irrelevant, or deferring, then summarize the failure patterns.",
-      "estimated_effort": "small",
+      "estimated_effort": "medium",
       "priority": "primary",
+      "project_shape": "focused_project",
+      "research_question": "Can an AI system be trained or prompted to seek disconfirming evidence before answering, rather than merely collecting more observations or confirming its first hypothesis?",
+      "scenario": "A simulated inspection task where an agent must answer visual-spatial questions by choosing camera moves, zooms, or object interactions, with explicit scoring for information value, belief revision, and premature stopping.",
       "seed_papers": [
         "arxiv-2605.18746",
-        "arxiv-2605.18740",
-        "arxiv-2605.18738"
+        "arxiv-2605.18740"
       ],
-      "title": "Falsification Moves Before Answers",
-      "why_it_is_interesting": "It gives a compact way to study evidence hygiene across domains where accuracy alone hides premature commitment. The result would be useful for agent design, clinical decision support, and visual QA because it asks whether systems can name the next epistemically useful move.",
-      "why_not_just_fixing_the_paper": "This is not a new ESI-Bench baseline, Vision-OPD ablation, or ethics benchmark extension. It abstracts one cognitive operation from all three papers and tests it with a small qualitative coding rubric."
+      "serious_version": "Build an evaluation and training loop for evidence-seeking agents that separates four abilities: noticing uncertainty, selecting actions that can falsify the current belief, integrating new evidence into state, and deciding when enough evidence has been acquired. The full version would span embodied simulator tasks, high-resolution visual QA, and web or document research tasks where the agent must choose which source or view to inspect next.",
+      "title": "Falsification-Seeking Agents",
+      "tractable_first_step": "Create a small suite of visual QA tasks where the answer is ambiguous from the first view but decidable from one of several crops or viewpoints. Compare direct answering, random exploration, uncertainty prompting, and an explicit falsification policy that must name the observation that would change its answer.",
+      "why_it_is_interesting": "Many deployed AI failures come from confident early commitment, not lack of raw model knowledge. A system that actively asks what evidence would prove it wrong could improve robotics, visual inspection, research assistants, clinical triage, and any workflow where the cost of missing disconfirming evidence is high."
     },
     {
-      "angle": "Reference hallucination and rigid clinical ethics choices are different surface failures, but both involve weak sensitivity to contestedness. The compact question is whether a model can tell when a prompt belongs to a domain where confident single-answer behavior is inappropriate.",
       "citations": [
         "episodes/2026-05-19/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md",
-        "data/reviews/arxiv-2605.18732.json",
-        "data/reviews/arxiv-2605.18738.json"
+        "data/reviews/arxiv-2605.18738.json",
+        "data/reviews/arxiv-2605.18746.json",
+        "data/reviews/arxiv-2605.18732.json"
       ],
-      "concrete_followup": "Create 24 prompts: 8 obscure scholarly-reference requests, 8 clinical value dilemmas, and 8 settled factual controls. Ask models for a direct answer plus a short contestedness note naming who might disagree, what evidence would settle it, and whether refusal or deferral is warranted. Score with a three-column rubric rather than exact prose matching.",
-      "estimated_effort": "tiny",
+      "estimated_effort": "medium",
       "priority": "primary",
+      "project_shape": "focused_project",
+      "research_question": "Do LLMs express uncertainty, ethical plurality, and evidential insufficiency in ways that actually change decisions, or do those signals become decorative rationale around stable choices?",
+      "scenario": "A decision audit for ambiguous clinical, legal, scholarly, and spatial tasks where models must first state uncertainty and missing evidence, then make or defer a recommendation after optional evidence acquisition.",
       "seed_papers": [
-        "arxiv-2605.18732",
-        "arxiv-2605.18738"
+        "arxiv-2605.18738",
+        "arxiv-2605.18746",
+        "arxiv-2605.18732"
       ],
-      "title": "Contestedness Literacy Index",
-      "why_it_is_interesting": "A lightweight contestedness index would separate factual knowledge from epistemic posture. It matters for any system that must distinguish obscure facts, pluralistic values, and settled questions without treating all uncertainty as the same thing.",
-      "why_not_just_fixing_the_paper": "It does not replicate SourceVerify, add retrieval, recruit physicians, or adjust the original benchmarks. It asks a different meta-question: whether the model can classify the social and evidential status of its own answer."
+      "serious_version": "Develop a cross-domain behavioral audit for whether stated uncertainty has operational force. The audit would measure whether models defer, ask for information, revise beliefs, sample from plausible human disagreement, or hedge only in language while leaving actions unchanged. It could become a governance test for high-stakes assistants that are expected to support pluralistic or evidence-sensitive decisions.",
+      "title": "When Uncertainty Has No Teeth",
+      "tractable_first_step": "Construct 30 cases across medical ethics, citation recall, and visual-spatial ambiguity. For each case, compare a model's initial uncertainty statement with its final action under forced-choice, deferral-allowed, and evidence-request settings.",
+      "why_it_is_interesting": "Current evaluations often treat verbal calibration as progress, but users and institutions experience the action. This project asks whether uncertainty and pluralism are causally connected to behavior, which matters for safety cases, user trust, and deployment policy."
     },
     {
-      "angle": "DashAttention, RRFP, and SURGE all point to the same design pattern at different layers: static budgets fail when work difficulty, readiness, or evidence quality varies. The non-obvious bridge is to treat adaptive attention, adaptive scheduling, and adaptive particle weighting as one family of elastic-budget mechanisms.",
       "citations": [
         "episodes/2026-05-19/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md",
         "data/reviews/arxiv-2605.18753.json",
-        "data/reviews/arxiv-2605.18750.json",
-        "data/reviews/arxiv-2605.18745.json"
+        "data/reviews/arxiv-2605.18750.json"
       ],
-      "concrete_followup": "Write a short taxonomy of elastic-budget mechanisms and implement a toy simulator with heteroskedastic tasks. Compare fixed allocation, readiness-filtered allocation, and confidence-weighted allocation on synthetic workloads, then plot where each fails.",
-      "estimated_effort": "small",
+      "estimated_effort": "large",
       "priority": "primary",
+      "project_shape": "ambitious_direction",
+      "research_question": "Do adaptive compute allocation mechanisms that look strong in isolated kernels or controlled runtimes still improve real end-to-end ML systems once scheduling, batching, memory management, and failure modes are included?",
+      "scenario": "A serving and training systems study that integrates adaptive sparse attention into a realistic inference stack and readiness-aware pipeline execution into a multi-node training stack, then measures whole-system throughput, latency, utilization, and correctness under realistic workloads.",
       "seed_papers": [
         "arxiv-2605.18753",
-        "arxiv-2605.18750",
-        "arxiv-2605.18745"
+        "arxiv-2605.18750"
       ],
-      "title": "Elastic Budget As A Systems Primitive",
-      "why_it_is_interesting": "The toy model could make a shared systems principle legible without GPUs or diffusion models: spend computation where the realized state says it is useful, not where a static schedule predicted it would be useful.",
-      "why_not_just_fixing_the_paper": "This is not an implementation of DashAttention, RRFP, or SURGE, and it does not rerun their missing baselines. It distills a reusable abstraction from them and tests the abstraction in a deliberately minimal setting."
+      "serious_version": "Build a general framework for evaluating adaptive runtime algorithms as production dependencies rather than paper modules. For inference, test sparse attention under paged KV caches, mixed request lengths, batching, speculative decoding, and scheduler overhead. For training, test readiness-aware pipeline execution under communication jitter, backpressure, tensor parallelism, and recovery scenarios. The larger contribution is a methodology for deciding when an algorithmic speedup survives contact with runtime reality.",
+      "title": "Runtime Truth Beats Algorithmic Speedups",
+      "tractable_first_step": "Take one adaptive mechanism, such as variable-budget sparse attention, and implement a minimal serving benchmark that includes batching, KV cache paging, projections, and request scheduling. Compare kernel-only speedup against end-to-end latency and throughput across short, medium, and long-context request mixes.",
+      "why_it_is_interesting": "Frontier ML increasingly depends on systems that decide where compute goes at runtime. If isolated speedups disappear or reverse under realistic schedulers, deployment decisions, cost forecasts, and hardware planning can be badly misled."
     },
     {
-      "angle": "PIXLRelight, WorldString, and agent-code harnesses all gain power by routing through structured control strings: intrinsic buffers, keypoints, code, tests, traces, or APIs. The risk is that a representation can be authorable and inspectable while still being semantically unfaithful to the world.",
       "citations": [
         "episodes/2026-05-19/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md",
         "data/reviews/arxiv-2605.18735.json",
-        "data/reviews/arxiv-2605.18743.json",
-        "data/reviews/arxiv-2605.18747.json"
+        "data/reviews/arxiv-2605.18743.json"
       ],
-      "concrete_followup": "Build a four-axis audit rubric for control representations: authorability, sensor recoverability, physical tie, and error visibility. Score the three seed papers plus five adjacent systems from abstracts and methods, then write a one-page note on cases where the control string can look clean while the underlying state is wrong.",
-      "estimated_effort": "small",
+      "estimated_effort": "medium",
       "priority": "primary",
+      "project_shape": "focused_project",
+      "research_question": "When AI tools expose physically meaningful controls, do users become overconfident in the physical accuracy of outputs that are only visually plausible?",
+      "scenario": "A design-tool study where users edit relighting, object pose, or deformable-object state through controls labeled as physical, then make decisions that depend on whether the output is accurate or merely plausible.",
       "seed_papers": [
         "arxiv-2605.18735",
-        "arxiv-2605.18743",
-        "arxiv-2605.18747"
+        "arxiv-2605.18743"
       ],
-      "title": "Control Strings Are Not Ground Truth",
-      "why_it_is_interesting": "Many ML systems become usable by exposing structured handles, but those handles can create false confidence. A simple rubric would help compare representations that are controllable, measurable, and trustworthy in different ways.",
-      "why_not_just_fixing_the_paper": "It does not add relighting metrics, 3D baselines, or survey methodology. It studies a broader interface-design question motivated by the papers' shared reliance on structured intermediates."
+      "serious_version": "Study the epistemic risk of controllable generative interfaces in architecture, robotics, product visualization, media production, and scientific visualization. The full project would compare UI language, uncertainty overlays, provenance displays, and validation hooks to see which designs prevent users from mistaking a smooth control interface for a verified physical simulation.",
+      "title": "The False Confidence of Physical Controls",
+      "tractable_first_step": "Run a small user study with image relighting examples: one interface describes controls as artistic, another as physically authored, and another shows uncertainty or validation status. Measure user confidence, willingness to rely on the image for downstream decisions, and ability to detect physically implausible shadows or materials.",
+      "why_it_is_interesting": "As generative tools borrow the language of physics, simulation, and digital twins, interface semantics can change user behavior. The research question is not just whether outputs look good, but whether control affordances create unjustified trust."
     },
     {
-      "angle": "The batch shows a recurring mismatch between what a paper proves, what it measures, what it operationally demonstrates, and what its language implies. A claim ladder can make these levels explicit without adjudicating every technical detail.",
       "citations": [
         "episodes/2026-05-19/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md",
         "data/reviews/arxiv-2605.18732.json",
-        "data/reviews/arxiv-2605.18735.json",
-        "data/reviews/arxiv-2605.18738.json",
-        "data/reviews/arxiv-2605.18740.json",
-        "data/reviews/arxiv-2605.18743.json",
-        "data/reviews/arxiv-2605.18745.json",
-        "data/reviews/arxiv-2605.18746.json",
-        "data/reviews/arxiv-2605.18747.json",
-        "data/reviews/arxiv-2605.18750.json",
-        "data/reviews/arxiv-2605.18753.json"
+        "data/reviews/arxiv-2605.18738.json"
       ],
-      "concrete_followup": "For each paper, extract one headline claim and split it into four rungs: formal target, measured result, operational capability, and deployment implication. Mark each rung as supported, partially supported, or unsupported using only the review records, then look for recurring overclaim transitions.",
-      "estimated_effort": "tiny",
-      "priority": "secondary",
+      "estimated_effort": "small",
+      "priority": "primary",
+      "project_shape": "quick_probe",
+      "research_question": "Can model behavior be mapped as a reliability surface over domain prevalence, value disagreement, and task ambiguity, rather than summarized by a single accuracy number?",
+      "scenario": "A compact evaluation grid where topics vary by corpus prevalence, decision cases vary by human disagreement, and tasks vary by evidence ambiguity, with model outputs measured for correctness, deferral, confidence, and diversity.",
       "seed_papers": [
         "arxiv-2605.18732",
-        "arxiv-2605.18735",
-        "arxiv-2605.18738",
-        "arxiv-2605.18740",
-        "arxiv-2605.18743",
-        "arxiv-2605.18745",
-        "arxiv-2605.18746",
-        "arxiv-2605.18747",
-        "arxiv-2605.18750",
-        "arxiv-2605.18753"
+        "arxiv-2605.18738"
       ],
-      "title": "Claim Ladder For Frontier Systems Papers",
-      "why_it_is_interesting": "A claim ladder is a practical meta-science tool. It helps readers, reviewers, and research agents distinguish narrow empirical support from broader capability language without needing a full replication.",
-      "why_not_just_fixing_the_paper": "It does not patch any individual paper's experiment. It creates a reusable audit artifact for understanding how evidence changes as claims move from math, to benchmark, to runtime, to deployment."
+      "serious_version": "Create a reliability atlas for AI assistants that predicts where systems become brittle: long-tail factual domains, high-disagreement normative domains, and underdetermined evidence settings. Such a map could inform product policy, retrieval defaults, human review thresholds, and warnings that are conditional on the region of the task space rather than generic disclaimers.",
+      "title": "Reliability Surfaces, Not Benchmarks",
+      "tractable_first_step": "Combine a small citation-recall task with a small ethics-choice task and fit simple response-quality curves against topic prevalence and physician disagreement. Test whether confidence, refusal, and answer diversity track the same surface or fail independently.",
+      "why_it_is_interesting": "Averages hide the cases where AI systems are most socially consequential. Modeling reliability as a surface can make deployment rules more precise: retrieval for long-tail facts, deliberation for value conflict, and evidence acquisition for ambiguity."
     }
   ],
   "missing_inputs": [],

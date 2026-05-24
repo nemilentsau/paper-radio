@@ -14,7 +14,7 @@ def build_research_ideas_prompt(job: dict[str, Any], root: Path | None = None) -
     source_output = embedded_file(source_output_path, root) if source_output_path else ""
     source_dossier = embedded_file(bundle_output_path, root)
     embedded_reviews = embedded_review_inputs(job, root)
-    return f"""Suggest small research follow-up ideas for one Paper Radio episode.
+    return f"""Suggest research ideas inspired by one Paper Radio episode.
 
 Job ID: {job["job_id"]}
 Episode ID: {job["episode_id"]}
@@ -41,35 +41,41 @@ Embedded review JSON inputs:
 
 {embedded_reviews}
 
-Write small, interesting, non-obvious follow-ups a curious researcher or lightweight research agent could pursue.
-Prioritize sharp takes, toy probes, audits, taxonomies, conceptual bridges, dataset-reading exercises, and
-one-to-three day experiments. The ideas should be independently interesting outside Paper Radio. It is fine
-if a future episode can use an idea, but do not justify the idea by saying it helps Paper Radio, listeners,
-future episodes, podcast framing, or editorial language.
+Read the dossier and reviews as raw material for research taste, not as a to-do list for repairing the
+papers. Look for ideas that would still be interesting if the original paper disappeared from the room.
+Good ideas can be quick probes, focused projects, or ambitious directions.
 
-Do not make the main ideas about fixing the papers' missing baselines, running their ablations, expanding
-their benchmark, or doing the authors' methodological cleanup for them. You may mention those gaps only as
-launch points for a different angle.
+Do not exile ambitious ideas. If the high-value question is "does this sparse-attention idea survive inside a
+real serving stack?" or "do authoring controls create false confidence for real users?", keep it as a main
+idea. Mark it as large or ambitious, then give a tractable first step. The first step is an entry point, not a
+reason to shrink the idea into something bland.
 
-Example of the desired shape, not a reusable label: for a paper on medical LLM ethics value profiles,
-"LLM philosophy-to-policy" means a compact follow-up that asks how abstract ethics values become concrete
-institutional policy defaults. A small next step could be: pick three clinical governance contexts, map which
-value trade-off becomes the default recommendation rule in each, and identify where model rigidity would
-change policy. That is good because it makes a conceptual bridge legible and testable; it is not good merely
-because it would make an episode segment easier.
+Use the episode material as a launchpad. A strong idea may:
+- move from a paper result into a deployment setting, user workflow, policy process, engineering stack, or
+  social institution;
+- turn a paper's hidden assumption into a scenario where the assumption has consequences;
+- ask what would happen if the paper's mechanism became a product default, governance rule, interface control,
+  scientific instrument, or operational dependency;
+- connect two papers through a shared pressure point without merely summarizing either one.
 
-Prefer ideas like that: compact, legible, useful on their own, and not just "rerun the paper with better
-baselines." If an idea is genuinely interesting but would turn into a months-long project, put it in
-backlog_ideas and explain why it is deprioritized.
+Avoid filler ideas that only annotate claims, relabel missing baselines, rerun ablations, expand a benchmark,
+or perform the authors' methodological cleanup. Those can be useful only when they open a bigger question
+about deployment, incentives, interfaces, measurement, policy, or scientific practice.
+
+Avoid internal justifications. Do not say an idea is interesting because it helps Paper Radio, future episodes,
+listeners, podcast framing, or editorial language. Say why it matters as research, analysis, design, policy,
+evaluation, or conceptual work.
 
 For each primary idea:
 - title: memorable but specific.
 - seed_papers: paper IDs from this episode that motivate the idea.
-- angle: the non-trivial take or bridge.
-- concrete_followup: the small thing to actually do next.
+- research_question: the standalone question or hypothesis.
+- scenario: the concrete setting, artifact, deployment context, or toy world where the idea becomes real.
 - why_it_is_interesting: why this matters as a standalone research or analysis idea, not because it helps an episode.
-- why_not_just_fixing_the_paper: explain how this differs from patching the original paper's methods.
-- estimated_effort: tiny, small, or medium.
+- serious_version: the full valuable version of the idea, even if it is larger than a quick follow-up.
+- tractable_first_step: the first slice to try without pretending the big version is unimportant.
+- project_shape: quick_probe, focused_project, or ambitious_direction.
+- estimated_effort: tiny, small, medium, or large.
 - priority: primary or secondary.
 - citations: local paths from the dossier or review inputs that support the idea.
 

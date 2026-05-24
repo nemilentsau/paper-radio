@@ -102,7 +102,7 @@ class AgentRunnerTest(unittest.TestCase):
         self.assertIn("data/reviews/2604.01694.json", command)
         self.assertEqual(command[-1], prompt)
 
-    def test_build_codex_command_uses_low_cost_settings_for_fast_triage(self):
+    def test_build_codex_command_uses_full_model_medium_reasoning_for_triage(self):
         job = {
             "kind": "triage",
             "output_path": "data/triage/arxiv-2604.01694.json",
@@ -113,10 +113,37 @@ class AgentRunnerTest(unittest.TestCase):
 
         self.assertIn("--ignore-user-config", command)
         self.assertIn("--model", command)
-        self.assertIn("gpt-5.4-mini", command)
+        self.assertIn("gpt-5.5", command)
+        self.assertNotIn("mini", " ".join(command))
         self.assertIn("-c", command)
-        self.assertIn('model_reasoning_effort="low"', command)
+        self.assertIn('model_reasoning_effort="medium"', command)
         self.assertIn("data/triage/arxiv-2604.01694.json", command)
+
+    def test_build_codex_command_pins_high_reasoning_for_review_jobs(self):
+        job = {
+            "kind": "review",
+            "output_path": "data/reviews/arxiv-2604.01694.json",
+        }
+        prompt = "Review the paper."
+
+        command = build_codex_command(job, prompt)
+
+        self.assertIn("--model", command)
+        self.assertIn("gpt-5.5", command)
+        self.assertIn('model_reasoning_effort="high"', command)
+
+    def test_build_codex_command_pins_xhigh_reasoning_for_research_ideas(self):
+        job = {
+            "kind": "research_ideas",
+            "output_path": "episodes/2026-05-12/01_peft/research_ideas.json",
+        }
+        prompt = "Suggest research ideas."
+
+        command = build_codex_command(job, prompt)
+
+        self.assertIn("--model", command)
+        self.assertIn("gpt-5.5", command)
+        self.assertIn('model_reasoning_effort="xhigh"', command)
 
     @patch("paper_radio.agents.runner.subprocess.run")
     def test_run_codex_job_creates_output_parent_before_running_agent(self, run):
@@ -326,14 +353,20 @@ class AgentRunnerTest(unittest.TestCase):
                     {
                         "title": "Budget pressure as a model-behavior diagnostic",
                         "seed_papers": ["arxiv-2604.01694"],
-                        "angle": "Use budget language as a diagnostic for when adaptation claims depend on framing.",
-                        "concrete_followup": "Tag five prior claims by whether budget language carries the argument.",
+                        "research_question": (
+                            "When does comparison budget language carry an adaptation paper's claim?"
+                        ),
+                        "scenario": "A review table that compares adaptation claims across several papers.",
                         "why_it_is_interesting": (
                             "It turns review critique into a compact diagnostic for comparing adaptation claims."
                         ),
-                        "why_not_just_fixing_the_paper": (
-                            "It analyzes framing rather than patching the paper's experiments."
+                        "serious_version": (
+                            "Build a reusable claim-framing diagnostic across adaptation papers."
                         ),
+                        "tractable_first_step": (
+                            "Tag five prior claims by whether budget language carries the argument."
+                        ),
+                        "project_shape": "quick_probe",
                         "estimated_effort": "tiny",
                         "priority": "primary",
                         "citations": [
@@ -342,7 +375,6 @@ class AgentRunnerTest(unittest.TestCase):
                         ],
                     }
                 ],
-                "backlog_ideas": [],
                 "citations": [],
                 "missing_inputs": [],
             }

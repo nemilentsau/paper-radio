@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
-from paper_radio.agents.contracts import schema_for_kind, schema_path_for_kind
+from paper_radio.agents.contracts import JOB_CONTRACTS, schema_for_kind, schema_path_for_kind
 from paper_radio.agents.jobs import write_agent_job_artifacts
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.prompts import build_job_prompt, build_research_ideas_prompt, build_source_dossier_prompt
@@ -21,6 +21,20 @@ class AgentJobsTest(unittest.TestCase):
         self.assertIn("research_dossier_markdown", schema_for_kind("source_dossier")["required"])
         self.assertIn("ideas", schema_for_kind("research_ideas")["required"])
         self.assertEqual(schema_for_kind("source_dossier"), self._schema(schema_path_for_kind("source_dossier")))
+
+    def test_codex_contracts_pin_full_model_and_reasoning_levels(self):
+        contracts = {contract.kind: contract for contract in JOB_CONTRACTS}
+
+        for contract in contracts.values():
+            model = str(contract.codex_model)
+            self.assertEqual(model, "gpt-5.5")
+            self.assertNotIn("mini", model)
+
+        self.assertEqual(contracts["triage"].codex_reasoning_effort, "medium")
+        self.assertEqual(contracts["review"].codex_reasoning_effort, "high")
+        self.assertEqual(contracts["source_dossier"].codex_reasoning_effort, "high")
+        self.assertEqual(contracts["research_ideas"].codex_reasoning_effort, "xhigh")
+        self.assertEqual(contracts["promote_memory"].codex_reasoning_effort, "high")
 
     def test_schemas_define_standalone_paper_radio_records(self):
         triage_schema = self._schema(schema_path_for_kind("triage"))
@@ -56,13 +70,17 @@ class AgentJobsTest(unittest.TestCase):
         self.assertEqual(research_schema["properties"]["ideas"]["maxItems"], 5)
         self.assertEqual(
             research_schema["properties"]["ideas"]["items"]["properties"]["estimated_effort"]["enum"],
-            ["tiny", "small", "medium"],
+            ["tiny", "small", "medium", "large"],
+        )
+        self.assertEqual(
+            research_schema["properties"]["ideas"]["items"]["properties"]["project_shape"]["enum"],
+            ["quick_probe", "focused_project", "ambitious_direction"],
         )
         self.assertEqual(
             research_schema["properties"]["ideas"]["items"]["properties"]["priority"]["enum"],
             ["primary", "secondary"],
         )
-        self.assertEqual(research_schema["properties"]["backlog_ideas"]["maxItems"], 3)
+        self.assertNotIn("backlog_ideas", research_schema["properties"])
         self.assertIn("updates", memory_schema["required"])
         self.assertEqual(memory_schema["properties"]["updates"]["maxItems"], 3)
 
@@ -146,9 +164,11 @@ class AgentJobsTest(unittest.TestCase):
         self.assertNotIn("Review-local citation noise.", prompt)
         self.assertIn("agent_jobs/schemas/research-ideas.schema.json", prompt)
         self.assertIn("episodes/2026-05-12/01_peft/research_ideas.md", prompt)
-        self.assertIn("Example of the desired shape, not a reusable label", prompt)
-        self.assertIn("how abstract ethics values become concrete", prompt)
-        self.assertIn("independently interesting outside Paper Radio", prompt)
+        self.assertIn("Do not exile ambitious ideas", prompt)
+        self.assertIn("real serving stack", prompt)
+        self.assertIn("authoring controls create false confidence", prompt)
+        self.assertIn("quick probes, focused projects, or ambitious directions", prompt)
+        self.assertIn("first slice to try without pretending the big version is unimportant", prompt)
         self.assertIn("not because it helps an episode", prompt)
 
     def test_source_dossier_prompt_embeds_review_records_without_citation_noise(self):

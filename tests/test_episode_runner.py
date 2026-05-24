@@ -273,22 +273,23 @@ These papers are useful but incomplete. The listener should ask which comparison
                 {
                     "title": "Budget language as a claim diagnostic",
                     "seed_papers": paper_ids[:1],
-                    "angle": "Turn budget matching into a reusable label for comparing adaptation claims.",
-                    "concrete_followup": (
-                        "Collect five adaptation claims and tag whether budget language carries the argument."
+                    "research_question": (
+                        "When does comparison budget language carry an adaptation paper's claim?"
                     ),
+                    "scenario": "A review table that compares adaptation claims across several papers.",
                     "why_it_is_interesting": (
                         "It makes an abstract critique portable without rerunning any paper's experiments."
                     ),
-                    "why_not_just_fixing_the_paper": (
-                        "The follow-up studies communication patterns rather than filling missing ablations."
+                    "serious_version": "Build a reusable claim-framing artifact across adaptation papers.",
+                    "tractable_first_step": (
+                        "Collect five adaptation claims and tag whether budget language carries the argument."
                     ),
+                    "project_shape": "quick_probe",
                     "estimated_effort": "tiny",
                     "priority": "primary",
                     "citations": ["episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md", *review_paths],
                 }
             ],
-            "backlog_ideas": [],
             "citations": ["episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md", *review_paths],
             "missing_inputs": [],
         }
