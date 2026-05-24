@@ -8,8 +8,13 @@ from paper_radio.agents.runner import run_job
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.core.io import load_jsonl, read_json
 from paper_radio.core.paths import resolve_project_path
-from paper_radio.episodes.angles import episode_angle_path, series_angle_index_path, upsert_episode_angle_index
-from paper_radio.episodes.notebooklm_handoff import handoff_path_for_bundle
+from paper_radio.episodes.angles import (
+    episode_angle_path,
+    series_angle_index_path,
+    upsert_episode_angle_index,
+    write_episode_angle_file,
+)
+from paper_radio.episodes.notebooklm_handoff import handoff_path_for_bundle, render_notebooklm_handoff
 from paper_radio.memory.notes import write_memory_note
 from paper_radio.validation.outputs import (
     GeneratedArtifactDriftError,
@@ -168,6 +173,13 @@ def _repair_source_side_effects(root: Path, job: dict[str, Any]) -> None:
     if job.get("kind") == "source_dossier":
         output = read_json(resolve_project_path(root, job["output_path"]))
         if isinstance(output, dict):
+            write_episode_angle_file(root, job, output)
+            bundle_output_path = resolve_project_path(root, job["bundle_output_path"])
+            if bundle_output_path.is_file():
+                handoff_path_for_bundle(bundle_output_path).write_text(
+                    render_notebooklm_handoff(job, output),
+                    encoding="utf-8",
+                )
             upsert_episode_angle_index(root, job, output)
             memory_note_path = job.get("memory_note_path")
             if memory_note_path and not resolve_project_path(root, memory_note_path).is_file():
@@ -186,7 +198,19 @@ def _job_output_is_current(root: Path, manifest_path: Path, job_id: str) -> bool
     except UnsupportedJobKindError:
         raise
     except OutputValidationError:
-        return False
+        if job.get("kind") == "source_dossier":
+            _repair_source_side_effects(root, job)
+            try:
+                validate_job_output(root, job)
+            except GeneratedArtifactDriftError as error:
+                raise RuntimeError(
+                    f"Generated artifact drift detected for job {job_id!r} in {manifest_path}. "
+                    "Resolve the sidecar mismatch manually before resuming."
+                ) from error
+            except OutputValidationError:
+                return False
+        else:
+            return False
     except KeyError as error:
         raise RuntimeError(f"Job {job_id!r} in {manifest_path} is missing required field {error}") from error
     try:

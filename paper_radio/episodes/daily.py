@@ -174,6 +174,8 @@ def _ensure_sources(root: Path, paper_ids: list[str]) -> list[str]:
 
 
 def _triage_score(value: object, *, path: Path, field: str) -> float:
+    if isinstance(value, bool):
+        raise RuntimeError(f"Invalid triage score {field!r} in {path}: expected a number, got {value!r}")
     if isinstance(value, int | float):
         return float(value)
     if isinstance(value, str):
@@ -191,10 +193,9 @@ def _limit_episode_paper_ids(
     *,
     exclude_episode_path: Path | None = None,
 ) -> list[str]:
-    if limit is None or limit <= 0 or len(paper_ids) <= limit:
-        return paper_ids
     used_paper_ids = set(find_episode_paper_usage(root, exclude_episode_path=exclude_episode_path))
     ranked: list[tuple[float, float, int, str]] = []
+    eligible_paper_ids: list[str] = []
     for index, paper_id in enumerate(paper_ids):
         if paper_id in used_paper_ids:
             continue
@@ -208,6 +209,9 @@ def _limit_episode_paper_ids(
         decision = normalize_triage_decision(triage.get("decision", ""))
         if decision not in SELECTED_TRIAGE_DECISIONS:
             continue
+        eligible_paper_ids.append(paper_id)
+        if limit is None or limit <= 0:
+            continue
         ranked.append(
             (
                 _triage_score(triage.get("podcast_score_estimate"), path=triage_path, field="podcast_score_estimate"),
@@ -220,6 +224,8 @@ def _limit_episode_paper_ids(
                 paper_id,
             )
         )
+    if limit is None or limit <= 0:
+        return eligible_paper_ids
     ranked.sort(reverse=True)
     return [item[3] for item in ranked[:limit]]
 

@@ -42,12 +42,9 @@ class AgentJobsTest(unittest.TestCase):
             source_schema["properties"]["episode_angle"]["properties"]["angle_reuse_decision"]["enum"],
             ["reuse", "extend", "rotate", "hybrid"],
         )
-        self.assertEqual(source_schema["properties"]["episode_angle"]["properties"]["lead_angle"]["minLength"], 12)
-        self.assertEqual(source_schema["properties"]["episode_angle"]["properties"]["brief_summary"]["minLength"], 80)
-        self.assertEqual(
-            source_schema["properties"]["episode_angle"]["properties"]["selection_rationale"]["minLength"],
-            80,
-        )
+        self.assertNotIn("minLength", source_schema["properties"]["episode_angle"]["properties"]["lead_angle"])
+        self.assertNotIn("minLength", source_schema["properties"]["episode_angle"]["properties"]["brief_summary"])
+        self.assertNotIn("minLength", source_schema["properties"]["episode_angle"]["properties"]["selection_rationale"])
         self.assertEqual(source_schema["properties"]["episode_angle"]["properties"]["supporting_papers"]["minItems"], 1)
         self.assertEqual(
             source_schema["properties"]["episode_angle"]["properties"]["what_to_vary_next_time"]["minItems"],

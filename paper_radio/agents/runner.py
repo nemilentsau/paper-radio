@@ -20,6 +20,7 @@ from paper_radio.memory.cards import apply_memory_update_file
 from paper_radio.memory.notes import write_memory_note
 from paper_radio.prompts import build_job_prompt
 from paper_radio.validation.outputs import (
+    GeneratedArtifactDriftError,
     OutputValidationError,
     validate_job_output,
     validate_source_dossier_record,
@@ -191,6 +192,8 @@ def _remove_invalid_outputs(job: Mapping[str, object], root: Path) -> None:
 def _validate_written_job_output(job: Mapping[str, object], root: Path) -> None:
     try:
         validate_job_output(root, job)
+    except GeneratedArtifactDriftError:
+        raise
     except OutputValidationError:
         _remove_invalid_outputs(job, root)
         raise

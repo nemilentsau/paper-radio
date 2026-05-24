@@ -52,9 +52,11 @@ def _load_candidates_by_paper_id(manifest_path: Path) -> dict[str, dict[str, Any
     return candidates
 
 
-def _optional_float(value: object) -> float | None:
+def _required_float(value: object) -> float:
     if value is None:
-        return None
+        raise TypeError("Expected a numeric triage score, got None")
+    if isinstance(value, bool):
+        raise TypeError(f"Expected a numeric triage score, got {type(value).__name__}")
     if isinstance(value, int | float | str):
         return float(value)
     raise TypeError(f"Expected a numeric triage score, got {type(value).__name__}")
@@ -69,8 +71,8 @@ def _candidate_to_triaged_paper(candidate: dict[str, Any], triage_record: dict[s
         triage_rationale=str(triage_record["triage_rationale"])
         if triage_record.get("triage_rationale") is not None
         else None,
-        research_score_estimate=_optional_float(triage_record.get("research_score_estimate")),
-        podcast_score_estimate=_optional_float(triage_record.get("podcast_score_estimate")),
+        research_score_estimate=_required_float(triage_record.get("research_score_estimate")),
+        podcast_score_estimate=_required_float(triage_record.get("podcast_score_estimate")),
     )
 
 

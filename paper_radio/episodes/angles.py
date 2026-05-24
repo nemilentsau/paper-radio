@@ -1,9 +1,10 @@
+import json
 from collections.abc import Mapping
 from datetime import date
 from pathlib import Path
 from typing import Any
 
-from paper_radio.core.io import load_jsonl, upsert_jsonl_by_key, write_json
+from paper_radio.core.io import load_jsonl, upsert_jsonl_by_key, write_json, write_jsonl
 from paper_radio.core.paths import display_path, resolve_project_path
 
 EPISODE_ANGLE_FILENAME = "episode_angle.json"
@@ -58,7 +59,13 @@ def write_episode_angle_file(root: Path, job: Mapping[str, object], output: Mapp
 
 def upsert_episode_angle_index(root: Path, job: Mapping[str, object], output: Mapping[str, Any]) -> Path:
     path = series_angle_index_path(root)
-    upsert_jsonl_by_key(path, [build_episode_angle_record(root, job, output)], key="episode_id")
+    record = build_episode_angle_record(root, job, output)
+    try:
+        upsert_jsonl_by_key(path, [record], key="episode_id")
+    except (json.JSONDecodeError, ValueError):
+        if path.exists():
+            path.replace(path.with_suffix(path.suffix + ".corrupt"))
+        write_jsonl(path, [record])
     return path
 
 

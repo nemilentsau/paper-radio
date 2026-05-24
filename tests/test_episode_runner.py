@@ -522,6 +522,49 @@ These papers are useful but incomplete. The listener should ask which comparison
                 ["episode-2026-05-12-01"],
             )
 
+    def test_run_episode_repairs_missing_angle_sidecar_without_rerunning_dossier(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paper_ids = ["arxiv-2604.01694"]
+            self._write_episode_manifest(root, paper_ids)
+            self._write_substantive_review(root, paper_ids[0])
+            self._write_valid_episode_outputs(root, paper_ids)
+            angle_path = root / "episodes" / "2026-05-12" / "01_peft" / "episode_angle.json"
+            angle_path.unlink()
+
+            def fail_run_job(*args, **kwargs):
+                raise AssertionError("valid script.json should repair missing angle sidecar without rerunning")
+
+            with patch("paper_radio.episodes.runner.run_job", side_effect=fail_run_job):
+                commands = run_episode("episodes/2026-05-12/01_peft", "codex", root=root)
+
+            self.assertEqual(commands, [])
+            self.assertTrue(angle_path.exists())
+
+    def test_run_episode_repairs_corrupt_angle_index_without_rerunning_dossier(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paper_ids = ["arxiv-2604.01694"]
+            self._write_episode_manifest(root, paper_ids)
+            self._write_substantive_review(root, paper_ids[0])
+            self._write_valid_episode_outputs(root, paper_ids)
+            angle_index = series_angle_index_path(root)
+            angle_index.parent.mkdir(parents=True, exist_ok=True)
+            angle_index.write_text("{not valid json\n", encoding="utf-8")
+
+            def fail_run_job(*args, **kwargs):
+                raise AssertionError("valid dossier output should repair corrupt angle index without rerunning")
+
+            with patch("paper_radio.episodes.runner.run_job", side_effect=fail_run_job):
+                commands = run_episode("episodes/2026-05-12/01_peft", "codex", root=root)
+
+            self.assertEqual(commands, [])
+            self.assertEqual(
+                [row["episode_id"] for row in load_jsonl(angle_index)],
+                ["episode-2026-05-12-01"],
+            )
+            self.assertTrue(angle_index.with_suffix(angle_index.suffix + ".corrupt").exists())
+
     def test_run_episode_reports_manual_dossier_drift_without_rerunning(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

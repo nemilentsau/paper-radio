@@ -12,7 +12,7 @@ from paper_radio.agents.runner import (
     check_agent_available,
     run_job,
 )
-from paper_radio.validation.outputs import UnsupportedJobKindError, validate_job_output
+from paper_radio.validation.outputs import GeneratedArtifactDriftError, UnsupportedJobKindError, validate_job_output
 
 SUBSTANTIVE_DOSSIER = """## Episode Metadata
 
@@ -342,6 +342,83 @@ class AgentRunnerTest(unittest.TestCase):
 
             with self.assertRaisesRegex(UnsupportedJobKindError, "Unsupported job kind"):
                 validate_job_output(root, {"kind": "source_dossier ", "output_path": "missing.json"})
+
+    def test_validate_job_output_rejects_invalid_triage_record(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output_path = root / "data" / "triage" / "arxiv-2604.01694.json"
+            output_path.parent.mkdir(parents=True)
+            output_path.write_text(
+                json.dumps(
+                    {
+                        "paper_id": "arxiv-2604.01694",
+                        "title": "Paper title",
+                        "core_claim": "Concrete abstract claim.",
+                        "triage_rationale": "Specific enough for triage.",
+                        "topic_tags": ["ml"],
+                        "likely_red_flags": ["abstract-only"],
+                        "research_score_estimate": True,
+                        "podcast_score_estimate": 6.0,
+                        "decision": "garbage",
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            with self.assertRaisesRegex(RuntimeError, "invalid 0-10 score"):
+                validate_job_output(
+                    root,
+                    {
+                        "kind": "triage",
+                        "paper_id": "arxiv-2604.01694",
+                        "output_path": "data/triage/arxiv-2604.01694.json",
+                    },
+                )
+
+    @patch("paper_radio.agents.runner.subprocess.run")
+    def test_run_job_preserves_drifted_source_sidecars(self, run):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path = root / "agent_jobs" / "manifests" / "source-dossiers.jsonl"
+            manifest_path.parent.mkdir(parents=True)
+            job = {
+                "job_id": "episode-2026-05-12-01-dossier",
+                "kind": "source_dossier",
+                "episode_id": "episode-2026-05-12-01",
+                "title": "PEFT papers with stale baselines",
+                "episode_type": "paper_roundup",
+                "paper_ids": ["arxiv-2604.01694", "arxiv-2604.09999"],
+                "review_paths": ["data/reviews/arxiv-2604.01694.json", "data/reviews/arxiv-2604.09999.json"],
+                "output_path": "episodes/2026-05-12/01_peft/script.json",
+                "bundle_output_path": "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
+            }
+            manifest_path.write_text(json.dumps(job) + "\n", encoding="utf-8")
+            output = {
+                "episode_id": "episode-2026-05-12-01",
+                "title": "PEFT papers with stale baselines",
+                "episode_type": "paper_roundup",
+                "episode_angle": ANGLE,
+                "research_dossier_markdown": SUBSTANTIVE_DOSSIER,
+                "recommended_upload_sources": [],
+                "citations": ["data/reviews/arxiv-2604.01694.json", "data/reviews/arxiv-2604.09999.json"],
+                "missing_inputs": [],
+            }
+            run.side_effect = [
+                subprocess.CompletedProcess(args=["claude", "--version"], returncode=0, stdout="2.1.138", stderr=""),
+                subprocess.CompletedProcess(args=["claude", "-p"], returncode=0, stdout=json.dumps({"result": output})),
+            ]
+
+            with patch(
+                "paper_radio.agents.runner.validate_job_output",
+                side_effect=GeneratedArtifactDriftError("manual drift"),
+            ):
+                with self.assertRaises(GeneratedArtifactDriftError):
+                    run_job(manifest_path, "episode-2026-05-12-01-dossier", "claude", root=root)
+
+            self.assertTrue((root / "episodes" / "2026-05-12" / "01_peft" / "script.json").exists())
+            self.assertTrue(
+                (root / "episodes" / "2026-05-12" / "01_peft" / "notebooklm_bundle" / "research_dossier.md").exists()
+            )
 
 
 if __name__ == "__main__":

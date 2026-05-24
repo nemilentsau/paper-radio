@@ -132,6 +132,36 @@ class TriagePromotionTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "No triage job candidate"):
                 promote_triage_results(root)
 
+    def test_promote_triage_results_rejects_missing_selected_score(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            selected = candidate_record("arxiv-2605.10912", "2605.10912", "Selected")
+            write_jsonl(
+                root / "agent_jobs" / "manifests" / "triage.jsonl",
+                [
+                    {
+                        "job_id": "triage-arxiv-2605.10912",
+                        "kind": "triage",
+                        "paper_id": "arxiv-2605.10912",
+                        "candidate": selected,
+                    }
+                ],
+            )
+            write_json(
+                root / "data" / "triage" / "arxiv-2605.10912.json",
+                {
+                    "paper_id": "arxiv-2605.10912",
+                    "title": "Selected",
+                    "triage_rationale": "The paper is selected but the score is missing.",
+                    "research_score_estimate": None,
+                    "podcast_score_estimate": 8.0,
+                    "decision": "advance_to_review",
+                },
+            )
+
+            with self.assertRaisesRegex(TypeError, "numeric triage score"):
+                promote_triage_results(root)
+
     def test_promote_triage_results_can_filter_to_current_paper_ids(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -160,6 +190,8 @@ class TriagePromotionTest(unittest.TestCase):
                     "paper_id": "arxiv-2605.10912",
                     "title": selected["title"],
                     "triage_rationale": "Selected for this run.",
+                    "research_score_estimate": 7.0,
+                    "podcast_score_estimate": 8.0,
                     "decision": "advance_to_review",
                 },
             )
@@ -276,6 +308,8 @@ class TriagePromotionTest(unittest.TestCase):
                     "paper_id": "arxiv-2605.20176",
                     "title": paper["title"],
                     "triage_rationale": "Regenerating the same episode.",
+                    "research_score_estimate": 7.0,
+                    "podcast_score_estimate": 8.0,
                     "decision": "advance_to_review",
                 },
             )
