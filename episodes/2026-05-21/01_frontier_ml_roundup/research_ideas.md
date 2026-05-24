@@ -6,17 +6,19 @@
 - Title: Frontier ML roundup for 2026-05-21
 - Episode type: frontier_ml_roundup
 
-## Small Follow-Up Ideas
+## Ideas
 
 ### 1. Authority Transitions in Structured AI Work
 
 - Seed papers: `arxiv-2605.21470`, `arxiv-2605.21481`, `arxiv-2605.21482`
 - Priority: primary
-- Estimated effort: small
-- Angle: Structured agents often become more dangerous exactly when they become more legible: a compiled plan, cited matrix, or AI review turns a probabilistic judgment into an object that downstream systems may execute, accept, or archive. The interesting unit is not model accuracy but the point where a structured artifact crosses into authority.
-- Concrete follow-up: Collect 12 examples across web-agent actions, AI review summaries, and deep-research cells. For each, label the artifact's authority transition: suggestion, executable action, ranking signal, cited claim, final decision input, or archival record. Then identify which fields make reversal or human contestation possible.
-- Why it is interesting: It gives researchers a compact vocabulary for studying when AI outputs stop being mere text and start acting as institutional objects. That matters for governance, interface design, and evaluation because the same factual error has different consequences depending on where it enters the workflow.
-- Not just fixing the paper: This is not a request for better baselines or more robust experiments in any one system. It abstracts across three domains to study a shared socio-technical mechanism: how structured outputs acquire operational authority.
+- Project shape: ambitious_direction
+- Estimated effort: large
+- Research question: When AI systems convert uncertain model outputs into structured artifacts such as executable plans, cited matrices, or review scores, which interface and governance controls prevent those artifacts from acquiring more authority than their evidence supports?
+- Scenario: An operations team uses compiled web-agent plans for email, checkout, and repository actions; an analyst receives a sourced 8x8 research matrix; and a program chair sees AI review scores inside a publishing workflow. In each setting, the structured output can become a command, ranking signal, archival claim, or decision input.
+- Why it is interesting: AI risk often appears at the moment an output stops being text and becomes an institutional object. Studying that transition matters for interface design, auditability, compliance, and organizational decision-making because the same factual error has different consequences depending on whether it is merely suggested, cited, executed, or archived.
+- Serious version: Develop a theory and empirical protocol for authority transitions in AI-mediated work. The project would classify artifact states such as draft, recommendation, executable action, cited conclusion, ranking signal, and final decision support; instrument real or realistic workflows to see when users stop contesting the artifact; and test controls such as provenance friction, reversible staging, explicit uncertainty budgets, escalation rules, and delayed execution for side-effecting actions.
+- Tractable first step: Build a codebook from 20 concrete artifacts across web-agent actions, AI reviews, and deep-research cells. Label what decision each artifact enables, what fields make it look authoritative, what evidence is missing, and what reversal or contestation path exists. Use the codebook to design a small vignette study before moving to live workflow instrumentation.
 - Citations:
   - `episodes/2026-05-21/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md`
   - `data/reviews/arxiv-2605.21470.json`
@@ -27,11 +29,13 @@
 
 - Seed papers: `arxiv-2605.21470`, `arxiv-2605.21482`, `arxiv-2605.21488`, `arxiv-2605.21489`
 - Priority: primary
-- Estimated effort: tiny
-- Angle: Several papers use structure to reduce open-endedness, but the structures differ in what they can say no to. A precondition can reject an invalid web action, a provenance label can downgrade a research cell, a residual can warn about non-convergence, and a Monte Carlo variance estimate can say more sampling may not help. The bridge is 'refusal affordances' for technical structures.
-- Concrete follow-up: Make a two-page taxonomy of refusal affordances in four systems: protocol pre/post checks, source provenance and calibration cells, residual convergence diagnostics, and variance-per-compute accounting. For each, list what failure it can detect, what it cannot detect, and what action it should trigger.
-- Why it is interesting: Evaluation often asks whether structure improves performance. This asks a sharper systems question: whether structure creates a principled stopping rule. That is useful for designing agents, benchmarks, and scientific workflows where graceful non-action is more valuable than a confident wrong answer.
-- Not just fixing the paper: It does not rerun ablations or add missing validators. It compares the epistemic role of different structural devices across domains and treats refusal as a design primitive.
+- Project shape: focused_project
+- Estimated effort: medium
+- Research question: Which kinds of technical structure create actionable refusal or pause signals, and which only make failures look more organized?
+- Scenario: Compare four structured systems: a web-agent plan with preconditions and postconditions, a research benchmark cell with provenance and calibration labels, an iterative reasoner with residual convergence, and a diffusion-teacher estimator with variance-per-compute measurements.
+- Why it is interesting: Many evaluations ask whether structure improves accuracy. In deployment, a more important question is whether structure creates a principled reason not to act. Refusal affordances are central to safe automation, benchmark design, scientific inference, and compute allocation because graceful non-action can be more valuable than a faster wrong answer.
+- Serious version: Create a cross-domain evaluation framework for refusal affordances. For each structural device, define the failure classes it can detect, the false comfort it can induce, the appropriate response policy, and the cost of abstention. Then test the framework in small but realistic tasks where failures are injected deliberately: stale web UI contracts, conflicting sources, wrong attractor convergence, and variance reductions that do not improve downstream quality.
+- Tractable first step: Write a two-page taxonomy with examples from the four systems. For each example, record the local signal, the failure it can catch, the failure it cannot catch, and the operational response it should trigger: continue, ask for evidence, retry, escalate, abstain, or block execution.
 - Citations:
   - `episodes/2026-05-21/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md`
   - `data/reviews/arxiv-2605.21470.json`
@@ -41,72 +45,57 @@
 
 ### 3. Entity Binding Before Reasoning
 
-- Seed papers: `arxiv-2605.21479`, `arxiv-2605.21482`
+- Seed papers: `arxiv-2605.21479`, `arxiv-2605.21482`, `arxiv-2605.21475`, `arxiv-2605.21485`
 - Priority: primary
-- Estimated effort: small
-- Angle: Benchmarks that claim knowledge or research competence often hide a first-stage entity-binding problem. WikiVQABench asks whether a visual entity connects to a fact; DeepWeb-Bench asks whether a metric cell connects to the right company, period, scope, and source. Both can fail before reasoning starts.
-- Concrete follow-up: Take 20 WikiVQABench-style examples and 20 DeepWeb-Bench-style cells from public descriptions or local records. Create an 'entity-binding checklist' with fields for object/entity identity, temporal scope, source namespace, unit, and disambiguating context. Mark which failures would look like reasoning errors but are actually binding errors.
-- Why it is interesting: It separates two capabilities that are often collapsed in evaluations: identifying the thing being asked about and reasoning over facts once the thing is fixed. That distinction matters for VQA, deep research, retrieval, and tool-using agents.
-- Not just fixing the paper: This is not just adding no-image or human analyst baselines. It proposes a reusable diagnostic lens for benchmark items: identify whether the bottleneck is referent binding, evidence retrieval, derivation, or final reasoning.
+- Project shape: focused_project
+- Estimated effort: medium
+- Research question: How often do apparent reasoning failures in multimodal, research-agent, relational, and scientific-design systems begin as failures to bind the right entity, scope, table role, or target interface?
+- Scenario: A VQA model must bind an image to the correct Wikipedia entity before answering a fact question; a research agent must bind a company, period, unit, source, and denominator before filling a matrix cell; a relational model must bind tables to node-like or edge-like roles; and an antibody generator must bind an antigen and epitope to the intended CDR design problem.
+- Why it is interesting: Evaluation often collapses referent selection and reasoning into a single score. Separating them matters because the remedy for a binding failure is usually not a larger model or more chain-of-thought, but better entity resolution, schema specification, scope control, or user clarification.
+- Serious version: Build an entity-binding diagnostic layer for AI evaluations. The layer would decompose tasks into referent identity, temporal scope, schema role, unit, source namespace, and target-condition binding before scoring reasoning. Across domains, it would distinguish mistakes caused by bad referent setup from mistakes caused by derivation, model inference, or generation quality, making evaluation reports more useful for system design.
+- Tractable first step: Create a 40-item diagnostic set from public examples and local review descriptions: 10 visual-knowledge questions, 10 deep-research cells, 10 relational-schema cases, and 10 antigen or epitope conditioning cases. Annotate the binding contract for each item and mark which plausible errors would be misdiagnosed as reasoning failures.
 - Citations:
   - `episodes/2026-05-21/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md`
+  - `data/reviews/arxiv-2605.21475.json`
   - `data/reviews/arxiv-2605.21479.json`
   - `data/reviews/arxiv-2605.21482.json`
+  - `data/reviews/arxiv-2605.21485.json`
 
 ### 4. First Interface Dominance
 
-- Seed papers: `arxiv-2605.21485`, `arxiv-2605.21486`, `arxiv-2605.21475`, `arxiv-2605.21482`, `arxiv-2605.21483`
+- Seed papers: `arxiv-2605.21486`, `arxiv-2605.21485`, `arxiv-2605.21483`, `arxiv-2605.21475`
 - Priority: primary
-- Estimated effort: tiny
-- Angle: The muP embedding-LR result and EvoStruct's PLM-space antibody generator both point to a broader theme: the first representational interface can dominate the downstream system. In one case, token embeddings control training stability; in the other, protein-language space controls amino-acid vocabulary behavior.
-- Concrete follow-up: Write a compact comparison table of five 'interface bottlenecks': text-token embeddings, amino-acid vocabularies, relational table roles, source-provenance labels, and line-of-sight encodings. For each, define what information is compressed at the interface and what downstream failure appears when the interface is mis-scaled or mis-specified.
-- Why it is interesting: It offers a cross-domain way to reason about why apparently small engineering choices have outsized effects. Many ML systems fail not because the core architecture is weak, but because the first interface into the architecture distorts the problem.
-- Not just fixing the paper: It does not ask for more embedding sweeps or antibody ablations. It generalizes the observation into a conceptual tool for inspecting where information first enters a model or evaluation system.
+- Project shape: ambitious_direction
+- Estimated effort: large
+- Research question: Do first-interface choices, such as embedding learning rates, protein-language vocabulary space, line-of-sight encodings, and relational table-role gates, dominate downstream reliability more than later architectural sophistication?
+- Scenario: A language-model training run depends on how token embeddings are updated; an antibody design model depends on the space where amino-acid choices are represented; a cosmology model depends on how the observational line of sight enters the network; and a relational predictor depends on whether tables enter as entities, relations, or mixed roles.
+- Why it is interesting: ML systems often fail at the boundary where a real domain is first translated into model coordinates. A theory of interface bottlenecks would help engineers decide where to spend attention before adding larger models, deeper architectures, or more expensive training.
+- Serious version: Run a comparative program on interface bottlenecks across several ML domains. For each system, define the first interface where raw domain structure is converted into learnable representation, then perturb that interface while holding the downstream model roughly fixed. The goal is not a universal law, but an engineering discipline for identifying when a small front-door convention controls stability, calibration, diversity, or physical validity.
+- Tractable first step: Produce a structured audit table for five interfaces: token embeddings, amino-acid vocabulary heads, line-of-sight encodings, relational table roles, and provenance labels. For each, specify what information is compressed, what failure appears when the interface is wrong, and what minimal intervention would test whether the interface is the bottleneck.
 - Citations:
   - `episodes/2026-05-21/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md`
+  - `data/reviews/arxiv-2605.21475.json`
+  - `data/reviews/arxiv-2605.21483.json`
   - `data/reviews/arxiv-2605.21485.json`
   - `data/reviews/arxiv-2605.21486.json`
 
 ### 5. Honest Diagnostics, False Comfort
 
-- Seed papers: `arxiv-2605.21482`, `arxiv-2605.21488`, `arxiv-2605.21489`
-- Priority: primary
-- Estimated effort: tiny
-- Angle: EqR's residual convergence, DeepWeb-Bench's cited derivations, and CARV's gradient-variance estimates all produce confidence-like signals that can be locally valid while globally misleading. The non-obvious question is how to classify 'honest but insufficient' diagnostics.
-- Concrete follow-up: Create a small taxonomy with three columns: diagnostic signal, local truth it supports, and global conclusion it does not support. Fill it with at least nine cases from residuals, source citations, derivation strings, provenance labels, CLIP scores, FID, parameter-gradient variance, and calibration cells.
-- Why it is interesting: It helps evaluation designers avoid over-reading their own measurements. A diagnostic can be real, useful, and still not answer the decision question users care about.
-- Not just fixing the paper: This is not a request to replace the metrics or run downstream validation. It studies the logical boundary between what a diagnostic establishes and what people are tempted to infer from it.
+- Seed papers: `arxiv-2605.21486`, `arxiv-2605.21488`, `arxiv-2605.21489`, `arxiv-2605.21483`
+- Priority: secondary
+- Project shape: focused_project
+- Estimated effort: medium
+- Research question: Under what conditions do local compute and convergence diagnostics remain honest measurements while still failing to predict the user-facing decision outcome?
+- Scenario: An LLM engineer trusts a width-transfer metric, a neural solver selects the lowest-residual trajectory, a diffusion researcher optimizes gradient variance per unit compute, and a cosmologist treats simulated line-of-sight velocity correlation as a proxy for downstream kSZ inference quality.
+- Why it is interesting: Good diagnostics are essential, but they are often over-read. Distinguishing local measurement validity from decision validity would improve model evaluation, scientific-ML pipelines, and compute budgeting by making clear when a metric supports action and when it only supports further investigation.
+- Serious version: Develop a decision-theoretic map from diagnostic signals to deployment claims. The project would classify each diagnostic by its local truth, its assumed causal bridge to the real objective, and the conditions under which that bridge breaks. Empirically, it would use small simulations and literature case studies to show how improving a diagnostic can leave the downstream decision unchanged or worse.
+- Tractable first step: Build a matrix of 12 diagnostics from the episode material. For each, write three fields: what the diagnostic genuinely measures, what users are tempted to infer, and what extra evidence is needed before making that inference. Add one simple toy simulation where variance reduction improves an estimator metric but not final selection quality because another variance source dominates.
 - Citations:
   - `episodes/2026-05-21/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md`
-  - `data/reviews/arxiv-2605.21482.json`
+  - `data/reviews/arxiv-2605.21483.json`
+  - `data/reviews/arxiv-2605.21486.json`
   - `data/reviews/arxiv-2605.21488.json`
   - `data/reviews/arxiv-2605.21489.json`
-
-## Backlog Ideas
-
-### 1. Proxy-to-Assay Gap Map
-
-- Seed papers: `arxiv-2605.21483`, `arxiv-2605.21485`
-- Why deprioritized: The bridge from simulation metrics to kSZ inference or wet-lab antibody outcomes is highly interesting, but doing it properly needs domain datasets, expert assumptions, and likely more than a few days. A lightweight version risks becoming a shallow restatement of known validation gaps.
-- Citations:
-  - `data/reviews/arxiv-2605.21483.json`
-  - `data/reviews/arxiv-2605.21485.json`
-
-### 2. Compute Diagnostics Cookbook
-
-- Seed papers: `arxiv-2605.21486`, `arxiv-2605.21489`
-- Why deprioritized: A general guide for deciding whether transfer metrics, variance metrics, or downstream metrics should govern compute allocation would be useful, but it wants more cases than this episode provides. It is better treated as a longer cross-paper synthesis.
-- Citations:
-  - `data/reviews/arxiv-2605.21486.json`
-  - `data/reviews/arxiv-2605.21489.json`
-
-### 3. Authority Inflation From Structured Outputs
-
-- Seed papers: `arxiv-2605.21481`, `arxiv-2605.21482`
-- Why deprioritized: The topic matters: AI reviews and cited research matrices both make uncertain judgments look institutionally finished. But a solid study would need user experiments or archival decision traces, so it exceeds the one-to-three day scope.
-- Citations:
-  - `data/reviews/arxiv-2605.21481.json`
-  - `data/reviews/arxiv-2605.21482.json`
 
 ## Local Provenance
 

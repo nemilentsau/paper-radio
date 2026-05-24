@@ -6,103 +6,93 @@
 - Title: Applied-domain LLM roundup
 - Episode type: applied_domain_llm_roundup
 
-## Small Follow-Up Ideas
+## Ideas
 
-### 1. Proxy-To-Product Breakpoint Cards
+### 1. Proxy Transfer Audits For Applied AI
 
-- Seed papers: `arxiv-2605.19677`, `arxiv-2605.19747`, `arxiv-2605.20158`, `arxiv-2605.20176`
+- Seed papers: `arxiv-2605.19677`, `arxiv-2605.20176`, `arxiv-2605.20158`, `arxiv-2605.20098`
 - Priority: primary
-- Estimated effort: small
-- Angle: Applied ML papers often validate the easiest measurable proxy, while the first real-world failure occurs one or two steps downstream. The non-obvious move is to catalog the first product or decision breakpoint, not the headline metric.
-- Concrete follow-up: Create one-page breakpoint cards for cryomicroneedles, NMC811 diffusion, CXR attribution, and clinical evidence-seeking. For each, fill in: validated proxy, claimed workflow step, first downstream failure, who would notice it, and the cheapest early warning signal.
-- Why it is interesting: It turns a vague complaint about surrogate metrics into a reusable diagnostic artifact for applied ML. The same card format can compare wet-lab optimization, clinical agents, medical explainability, and simulation workflows without pretending they share the same domain science.
-- Not just fixing the paper: This does not add a missing endpoint or baseline to any one paper. It studies the structure of proxy failure across domains and asks where evidence stops being decision-relevant.
+- Project shape: ambitious_direction
+- Estimated effort: large
+- Research question: When an AI system optimizes a measurable proxy inside an applied workflow, how often does proxy improvement transfer to the downstream decision or artifact that users actually need?
+- Scenario: A cross-domain audit suite spanning a wet-lab formulation workflow, a clinical evidence-seeking workflow, a medical image-attribution workflow, and a claim-verification workflow. Each system has a proxy metric, such as viability, benchmark F1, box overlap, or argument consistency, and a downstream use criterion, such as usable patch formation, clinician-accepted evidence, error detection, or source-grounded adjudication.
+- Why it is interesting: Applied AI systems increasingly enter institutions through measurable intermediate wins. The hard question is not whether the proxy is useful, but when it becomes trusted beyond its evidential range. A reusable proxy-transfer audit would help distinguish genuine workflow progress from metric substitution.
+- Serious version: Build a methodology for proxy-transfer validation in applied AI. The full project would define proxy ladders, identify where a surrogate becomes a product gate, collect paired proxy and downstream outcome data across several domains, and estimate when proxy gains become misleading. The output would be part evaluation science and part governance infrastructure: a way for labs, hospitals, and product teams to say which claims are validated by the local metric and which claims still require real workflow evidence.
+- Tractable first step: Choose two domains with accessible artifacts, such as clinical evidence seeking and claim verification. For each, create a small paired dataset where the model's proxy success is known and a human or source-grounded downstream judgment is separately recorded. Measure proxy-to-outcome correlation, false-confidence cases, and whether a simple proxy-transfer report would have changed deployment decisions.
 - Citations:
   - `episodes/2026-05-20/02_applied_domain_llm_roundup/notebooklm_bundle/research_dossier.md`
   - `data/reviews/arxiv-2605.19677.json`
-  - `data/reviews/arxiv-2605.19747.json`
+  - `data/reviews/arxiv-2605.20176.json`
   - `data/reviews/arxiv-2605.20158.json`
-  - `data/reviews/arxiv-2605.20176.json`
-
-### 2. Information Surface Ledger
-
-- Seed papers: `arxiv-2605.20098`, `arxiv-2605.20176`
-- Priority: primary
-- Estimated effort: small
-- Angle: Clinical agents and fact-checking argument systems expose a deeper confound: a system can look more capable because it has a larger information surface, not because it reasons better over the same evidence.
-- Concrete follow-up: Build an information-surface ledger for 20 tasks drawn from public clinical QA, EHR-agent, or fact-checking examples. Mark whether the answer is available from curated context, raw records, specialized tools, web search, label-vocabulary lookup, or generated arguments without evidence.
-- Why it is interesting: It gives researchers a compact way to distinguish evidence acquisition, tool privilege, label discovery, and reasoning. This matters for any agent benchmark where task success can come from changing what the model is allowed to see.
-- Not just fixing the paper: It is not a no-browser or retrieval-only ablation of ClinSeekAgent, and it is not adding retrieval to the argumentation verifier. It is a portable audit vocabulary for evidence access itself.
-- Citations:
   - `data/reviews/arxiv-2605.20098.json`
-  - `data/reviews/arxiv-2605.20176.json`
-  - `episodes/2026-05-20/02_applied_domain_llm_roundup/notebooklm_bundle/research_dossier.md`
 
-### 3. Faithful But Ungrounded
+### 2. Evidence Surface Accounting For Agents
+
+- Seed papers: `arxiv-2605.20176`, `arxiv-2605.20098`, `arxiv-2605.20025`
+- Priority: primary
+- Project shape: focused_project
+- Estimated effort: medium
+- Research question: Can agent evaluations separate better reasoning from better access to evidence, tools, label vocabularies, or institutional context?
+- Scenario: A clinical or compliance agent benchmark where every system receives an explicit evidence budget: same records, same time window, same tool families, same external search policy, and same label vocabulary exposure. Competing conditions vary only the planning policy, retrieval policy, or answer generator.
+- Why it is interesting: Agent results are often ambiguous because a system can win by seeing more, searching better, using a hidden specialist tool, or reasoning better. Institutions need to know which mechanism is responsible before trusting an agent in clinical, legal, scientific, or financial workflows.
+- Serious version: Develop an evidence-surface accounting framework for tool-using agents. The framework would treat evidence access like an experimental variable, not background infrastructure. It would define evidence budgets, tool budgets, label-space exposure, post-cutoff leakage, specialist-tool substitution, and cost-normalized access. In the serious version, agent benchmarks would report performance as a frontier over evidence access and reasoning, rather than a single score.
+- Tractable first step: Rebuild a small clinical QA or document-verification task with four matched conditions: curated context only, retrieval-only with the same raw corpus, agentic retrieval with the same corpus, and agentic retrieval with extra tools. Report where gains first appear and whether they survive when label vocabularies and specialized tools are controlled.
+- Citations:
+  - `episodes/2026-05-20/02_applied_domain_llm_roundup/notebooklm_bundle/research_dossier.md`
+  - `data/reviews/arxiv-2605.20176.json`
+  - `data/reviews/arxiv-2605.20098.json`
+  - `data/reviews/arxiv-2605.20025.json`
+
+### 3. Procedural Faithfulness Versus Decision Usefulness
 
 - Seed papers: `arxiv-2605.20098`, `arxiv-2605.20158`, `arxiv-2605.20025`
 - Priority: primary
-- Estimated effort: tiny
-- Angle: Procedural faithfulness and external grounding are different properties. An argumentation verifier can be faithful to its generated argument graph while factually ungrounded; a CXR attribution map can overlap a causal box without proving clinical usefulness.
-- Concrete follow-up: Make a 2x2 grid with axes of procedural faithfulness and external grounding. Populate it with 25 examples: claim-verification explanations, CXR heatmaps, generated research reports, chain-of-thought rationales, and source-citing RAG answers. For each, write one sentence on what the artifact licenses a user to trust.
-- Why it is interesting: It clarifies a common interpretability trap: an explanation can honestly reflect a system's process while still failing to connect to the world. That distinction is useful across medical imaging, claim verification, and research automation.
-- Not just fixing the paper: This is not an explanation-quality benchmark or a new attribution method. It is a conceptual bridge that separates two meanings of trust that are often collapsed in evaluations.
+- Project shape: ambitious_direction
+- Estimated effort: large
+- Research question: Do inspectable AI explanations increase appropriate human correction, or do they create false confidence when the underlying evidence is incomplete or ungrounded?
+- Scenario: A human decision study in which clinicians, analysts, or researchers review AI outputs with different explanation types: argument traces without citations, source-grounded argument traces, visual heatmaps, concept-level visual attributions, and process logs. Some explanations are procedurally faithful but factually wrong or incomplete.
+- Why it is interesting: Explainability is often treated as a safety feature by default. But in real workflows, explanations are user-interface interventions that can redistribute trust, attention, and responsibility. Knowing when explanations help users challenge a system is more important than knowing whether the explanation is aesthetically or procedurally coherent.
+- Serious version: Run a multi-domain program on explanation-induced trust. The serious version would compare explanation interfaces across medicine, claim verification, and research automation, measuring error detection, calibration, time cost, appeal behavior, and downstream decisions. The core contribution would be distinguishing procedural faithfulness from decision usefulness: an explanation can accurately expose a model's internal path while still making users more likely to accept a wrong answer.
+- Tractable first step: Create a controlled claim-verification study with three interface arms: answer only, argument trace without sources, and argument trace with cited evidence. Seed the task with claims where the argument trace is internally consistent but unsupported. Measure whether users catch unsupported claims or become more confident in wrong verdicts.
 - Citations:
+  - `episodes/2026-05-20/02_applied_domain_llm_roundup/notebooklm_bundle/research_dossier.md`
   - `data/reviews/arxiv-2605.20098.json`
   - `data/reviews/arxiv-2605.20158.json`
-  - `episodes/2026-05-20/02_applied_domain_llm_roundup/notebooklm_bundle/research_dossier.md`
-
-### 4. Irreversibility-Aware Human Checkpoints
-
-- Seed papers: `arxiv-2605.19677`, `arxiv-2605.20025`, `arxiv-2605.20176`
-- Priority: primary
-- Estimated effort: small
-- Angle: The important human-in-the-loop question is not simply how often humans intervene, but whether the intervention occurs before an irreversible or expensive domain commitment.
-- Concrete follow-up: Pick three workflows: formulation selection, autonomous research execution, and clinical evidence-seeking. For each, draw a decision timeline and tag steps by reversibility, uncertainty, cost of error, and whether a human can inspect the evidence quickly. Derive a minimal pause policy from those tags.
-- Why it is interesting: It reframes human oversight as a scheduling problem over workflow commitments. That is more precise than generic calls for expert review and can inform agent design, lab automation, and clinical decision support.
-- Not just fixing the paper: It does not rerun AutoResearchClaw with different checkpoints or add expert validation to ClinSeekAgent. It abstracts a decision-theoretic oversight pattern from several applied workflows.
-- Citations:
-  - `data/reviews/arxiv-2605.19677.json`
   - `data/reviews/arxiv-2605.20025.json`
-  - `data/reviews/arxiv-2605.20176.json`
 
-### 5. Behavioral Model Type Risk
+### 4. Defensive Models As Institutional Policy
 
-- Seed papers: `arxiv-2605.19674`
+- Seed papers: `arxiv-2605.19674`, `arxiv-2605.20176`, `arxiv-2605.19895`
 - Priority: primary
-- Estimated effort: tiny
-- Angle: Strategic classification assumes a model of how people respond to rules. The small but sharp question is how institutional policy changes when the assumed behavioral model is wrong in type, not just in parameter value.
-- Concrete follow-up: Create a toy threshold classifier with three non-prospect behavioral archetypes: avoidant applicants who opt out, rumor-followers who change the wrong feature, and broker-assisted applicants who coordinate on one manipulable feature. Trace whether each archetype creates over-defense, under-defense, or welfare-harm incentives.
-- Why it is interesting: It makes the social assumption inside strategic classification visible. A policy can be mathematically coherent under one user model and harmful under another, even before fairness law or institutional constraints enter.
-- Not just fixing the paper: This is not a bounded-rational baseline for Pro-SF. It is a toy policy-risk probe about model-class misspecification and the incentives created by guessing human behavior.
+- Project shape: focused_project
+- Estimated effort: medium
+- Research question: What happens when a model's defensive assumptions about users become operational policy, and how do users adapt when they discover those assumptions?
+- Scenario: A simulated benefits, lending, admissions, or clinical triage portal where an institution deploys a defensive classifier. Users have partial knowledge, unequal resources, and different goals. The system can assume rational gaming, prospect-theory-like behavior, no gaming, or learned behavior from historical cases. The outcome is not just accuracy but denial rates, costly behavior changes, real improvement, and appeals.
+- Why it is interesting: Models that anticipate gaming are not passive predictors. They become rules that shape user behavior. The research question matters for any institution that turns assumptions about human adaptation into automated thresholds, fraud screens, or eligibility decisions.
+- Serious version: Build an institutional strategic-behavior testbed that connects classifier design to user welfare and policy outcomes. The serious version would include human-subject experiments or realistic administrative data, appeals channels, asymmetric information, protected attributes, beneficial recourse, and institutional costs. The aim is to evaluate whether defensive modeling reduces manipulation or creates new harms by anticipating the wrong kind of user.
+- Tractable first step: Construct a small interactive online experiment where participants try to improve an eligibility score under different explanations and costs. Compare a rational-response classifier, a behaviorally defensive classifier, and a non-defensive classifier on accuracy, user cost, false denial, and genuine improvement.
 - Citations:
-  - `data/reviews/arxiv-2605.19674.json`
   - `episodes/2026-05-20/02_applied_domain_llm_roundup/notebooklm_bundle/research_dossier.md`
-
-## Backlog Ideas
-
-### 1. Prospective Human Workflow Trials
-
-- Seed papers: `arxiv-2605.19677`, `arxiv-2605.20158`, `arxiv-2605.20176`
-- Why deprioritized: A live wet-lab, clinician, or expert-user study would be valuable, but it needs recruitment, protocol approval, domain supervision, and real task infrastructure. That is well beyond a one-to-three day follow-up.
-- Citations:
-  - `data/reviews/arxiv-2605.19677.json`
-  - `data/reviews/arxiv-2605.20158.json`
+  - `data/reviews/arxiv-2605.19674.json`
   - `data/reviews/arxiv-2605.20176.json`
+  - `data/reviews/arxiv-2605.19895.json`
 
-### 2. Disordered-Cathode Barrier Atlas
+### 5. Verified But Uninformative Science
 
-- Seed papers: `arxiv-2605.19747`
-- Why deprioritized: A broad NEB or kinetic-Monte-Carlo validation over many NMC811 local environments would directly test the diffusion story, but it requires substantial DFT compute and specialist materials modeling time.
+- Seed papers: `arxiv-2605.19677`, `arxiv-2605.19747`, `arxiv-2605.20025`
+- Priority: primary
+- Project shape: focused_project
+- Estimated effort: medium
+- Research question: Can scientific AI systems represent when their experiments are technically valid but scientifically uninformative?
+- Scenario: A lab-assistant or simulation-assistant system that proposes experiments, runs them, checks numeric integrity, and writes a result memo. Some tasks are designed so the measured quantity is valid but does not answer the motivating scientific question: viable cells without usable microneedles, diffusion trends without relevant barrier coverage, or verified ML experiments with meaningless measurements.
+- Why it is interesting: Research automation often focuses on execution validity: no crashes, no fabricated numbers, reproducible outputs. Science also requires relevance. A system that verifies weak experiments can still accelerate bad research unless it can reason about whether the measurement answers the question.
+- Serious version: Create a theory and evaluation suite for scientific informativeness in AI-assisted research. The full project would combine experiment design, causal question decomposition, uncertainty over domain relevance, and expert review. Systems would be evaluated on whether they can say: this experiment ran correctly, the numbers are real, but the result does not support the claim we care about.
+- Tractable first step: Build a small benchmark of experiment memos where all measurements are internally valid but vary in relevance to the scientific question. Ask models and human reviewers to classify what claim, if any, the result supports. Score both correctness and the ability to recommend the next experiment that would close the relevance gap.
 - Citations:
-  - `data/reviews/arxiv-2605.19747.json`
-
-### 3. Multi-Objective Cryomicroneedle Campaign
-
-- Seed papers: `arxiv-2605.19677`
-- Why deprioritized: Optimizing viability together with patch formation, insertion, dissolution, toxicity, sterility, and manufacturability is the right translational direction, but it becomes a full experimental program rather than a lightweight research probe.
-- Citations:
+  - `episodes/2026-05-20/02_applied_domain_llm_roundup/notebooklm_bundle/research_dossier.md`
   - `data/reviews/arxiv-2605.19677.json`
+  - `data/reviews/arxiv-2605.19747.json`
+  - `data/reviews/arxiv-2605.20025.json`
 
 ## Local Provenance
 

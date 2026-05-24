@@ -1,45 +1,4 @@
 {
-  "backlog_ideas": [
-    {
-      "citations": [
-        "episodes/2026-05-21/02_applied_domain_ml_roundup/notebooklm_bundle/research_dossier.md",
-        "data/reviews/arxiv-2605.18407.json",
-        "data/reviews/arxiv-2605.18033.json"
-      ],
-      "seed_papers": [
-        "arxiv-2605.18407",
-        "arxiv-2605.18033"
-      ],
-      "title": "Autonomous Lab Incident Corpus",
-      "why_deprioritized": "A corpus of near-misses, mislabeled samples, failed transfers, bad probe contacts, and instrument-idling episodes would be extremely valuable for evaluating autonomous labs. It is deprioritized because it needs access to real lab logs or interviews, and a lightweight version would mostly invent a taxonomy without enough evidence."
-    },
-    {
-      "citations": [
-        "episodes/2026-05-21/02_applied_domain_ml_roundup/notebooklm_bundle/research_dossier.md",
-        "data/reviews/arxiv-2605.18407.json",
-        "data/reviews/arxiv-2605.18033.json",
-        "data/reviews/arxiv-2605.19278.json"
-      ],
-      "seed_papers": [
-        "arxiv-2605.18407",
-        "arxiv-2605.18033",
-        "arxiv-2605.19278"
-      ],
-      "title": "Cross-Domain Decision Validation Atlas",
-      "why_deprioritized": "A serious atlas comparing validation endpoints across robotics, materials, finance, medicine, and climate would be useful, but it needs many more cases and domain-specific validation norms. With only this episode's three papers, it would risk becoming a slogan about proxy metrics."
-    },
-    {
-      "citations": [
-        "episodes/2026-05-21/02_applied_domain_ml_roundup/notebooklm_bundle/research_dossier.md",
-        "data/reviews/arxiv-2605.19278.json"
-      ],
-      "seed_papers": [
-        "arxiv-2605.19278"
-      ],
-      "title": "Tradable Universe Memory Audit",
-      "why_deprioritized": "Studying how survivorship, index membership changes, delistings, borrow constraints, and stale constituents alter ML portfolio claims is valuable, but doing it properly requires historical constituent data and careful backtest infrastructure. That exceeds a one-to-three day follow-up unless the dataset already exists locally."
-    }
-  ],
   "citations": [
     "episodes/2026-05-21/02_applied_domain_ml_roundup/notebooklm_bundle/research_dossier.md",
     "data/reviews/arxiv-2605.18407.json",
@@ -50,96 +9,104 @@
   "episode_type": "applied_domain_ml_roundup",
   "ideas": [
     {
-      "angle": "Autonomous systems do not merely make predictions; they leave records that later users may treat as facts. A material label, phase-abundance vector, flake coordinate, device assembly record, or portfolio risk estimate can become more consequential because it is durable, searchable, and reused.",
       "citations": [
         "episodes/2026-05-21/02_applied_domain_ml_roundup/notebooklm_bundle/research_dossier.md",
         "data/reviews/arxiv-2605.18407.json",
         "data/reviews/arxiv-2605.18033.json"
       ],
-      "concrete_followup": "Make a compact 'decision-grade provenance' checklist using Qumus and MAD. Pick 12 record types, such as material identity, chip location, flake mask, transfer step, NMF component, resistance point, and candidate composition. For each, mark who or what created it, what could make it false, whether it is reversible, and what evidence would justify downstream trust.",
-      "estimated_effort": "small",
+      "estimated_effort": "large",
       "priority": "primary",
+      "project_shape": "ambitious_direction",
+      "research_question": "How can agentic scientific instruments prevent confident but wrong material labels, coordinates, device claims, or candidate nominations from becoming durable scientific provenance?",
+      "scenario": "An autonomous materials lab where LLM agents, microscopes, robot handlers, XRD instruments, and probe stations all write into a shared lab record that later humans use to choose follow-up experiments, publish candidate materials, or fabricate devices.",
       "seed_papers": [
         "arxiv-2605.18407",
         "arxiv-2605.18033"
       ],
-      "title": "Decision-Grade Provenance",
-      "why_it_is_interesting": "It turns provenance from a generic logging virtue into a concrete research object: which records are safe as notes, which are safe as evidence, and which become dangerous when reused as ground truth. That matters for autonomous labs, scientific databases, and any agent system that produces durable operational state.",
-      "why_not_just_fixing_the_paper": "This is not a request to rerun Qumus with fault injection or MAD with better baselines. It studies the status of records created by autonomous workflows and asks when a logged artifact becomes trustworthy enough to drive later decisions."
+      "serious_version": "Develop and evaluate a provenance architecture for agentic laboratories: evidence-linked sample records, uncertainty-bearing observations, explicit separation of raw measurements from agent interpretations, contradiction detection across instruments, versioned candidate claims, and human sign-off gates for irreversible downstream uses. The full version would test this in real or semi-real lab workflows, asking which record designs reduce silent propagation of wrong labels without destroying the efficiency gains of autonomy.",
+      "title": "Provenance Firebreaks for Agentic Labs",
+      "tractable_first_step": "Build a lab-record simulator for a 2D-material or combinatorial-materials workflow, inject realistic label, coordinate, phase, and device-status errors, and compare several provenance schemas on whether downstream users can detect, quarantine, and correct the error before acting on it.",
+      "why_it_is_interesting": "As scientific automation becomes more agentic, the lab notebook becomes part of the control system. The important failure is not only a failed robot action; it is an authoritative-looking record that contaminates later decisions. This is a research problem in scientific infrastructure, human trust, auditability, and epistemic safety for automated discovery systems."
     },
     {
-      "angle": "Across these papers, the key object is not the proxy metric itself but the translation contract between proxy and action. A flake-area goal, high amorphous resistance, or low predicted volatility only matters after someone decides what action it authorizes.",
       "citations": [
         "episodes/2026-05-21/02_applied_domain_ml_roundup/notebooklm_bundle/research_dossier.md",
-        "data/reviews/arxiv-2605.18407.json",
         "data/reviews/arxiv-2605.18033.json",
         "data/reviews/arxiv-2605.19278.json"
       ],
-      "concrete_followup": "Create a one-page matrix with rows for Qumus, MAD, and the graph-volatility paper. Columns: proxy, intended action, irreversible cost, hidden assumption, smallest falsifying observation, and safer intermediate action. Then add three examples from another domain to test whether the matrix generalizes.",
-      "estimated_effort": "tiny",
+      "estimated_effort": "large",
       "priority": "primary",
+      "project_shape": "ambitious_direction",
+      "research_question": "Can closed-loop ML systems learn when a cheap proxy is no longer decision-relevant, and reserve measurement budget for expensive endpoint validation before making high-consequence recommendations?",
+      "scenario": "A materials-discovery loop that can cheaply measure structural or resistance proxies but must eventually decide whether to spend scarce budget on device-relevant switching, endurance, crystallization, or fabrication tests; analogous portfolio systems must decide when forecast metrics are inadequate for capital allocation.",
       "seed_papers": [
-        "arxiv-2605.18407",
         "arxiv-2605.18033",
         "arxiv-2605.19278"
       ],
-      "title": "Proxy-to-Action Contracts",
-      "why_it_is_interesting": "It gives applied ML researchers a practical vocabulary for inspecting where evaluation metrics enter real workflows. The same proxy can be harmless as a search heuristic and risky as an authorization rule.",
-      "why_not_just_fixing_the_paper": "It does not add missing baselines or demand endpoint validation from the original authors. It abstracts the handoff between model output and domain action, which can be studied even before full-scale validation exists."
+      "serious_version": "Create a decision-endpoint active-learning framework where proxy measurements, endpoint measurements, and nomination decisions are modeled jointly. The system would optimize not just information gain or proxy improvement, but expected decision value under uncertainty about proxy-endpoint alignment. The full project would include theory, simulation, and at least one domain case study in materials, finance, medicine, or industrial inspection.",
+      "title": "Active Learning That Knows When Proxies Break",
+      "tractable_first_step": "Construct synthetic proxy-endpoint landscapes with controllable mismatch, using materials-style composition spaces and finance-style model-selection objectives, then compare policies that optimize proxies directly against policies that buy endpoint measurements before nomination.",
+      "why_it_is_interesting": "Many applied ML systems save time by optimizing intermediate signals. That is useful until the proxy becomes a substitute for the actual domain decision. A principled account of when to trust, test, or abandon a proxy would matter across autonomous labs, risk systems, clinical triage, and industrial monitoring."
     },
     {
-      "angle": "The finance paper's graph-density observation suggests a broader representation failure: relationship models may become least discriminative exactly when relationships become most important. In stress regimes, message passing can collapse into everyone-talking-to-everyone smoothing.",
       "citations": [
         "episodes/2026-05-21/02_applied_domain_ml_roundup/notebooklm_bundle/research_dossier.md",
-        "data/reviews/arxiv-2605.19278.json"
-      ],
-      "concrete_followup": "Build a toy simulation with 100 assets, sector blocks, and three regimes: normal sparse correlations, crisis near-complete correlations, and post-crisis stale correlations. Run a simple graph smoothing or one-layer message-passing update and measure when node embeddings lose cross-sectional rank information.",
-      "estimated_effort": "small",
-      "priority": "primary",
-      "seed_papers": [
-        "arxiv-2605.19278"
-      ],
-      "title": "When Graphs Become Fog",
-      "why_it_is_interesting": "It isolates a failure mode that applies beyond stock volatility: graph models can lose useful local distinctions when the graph becomes too dense or too synchronized. That matters for finance, epidemiology, supply chains, and any setting where stress creates global coupling.",
-      "why_not_just_fixing_the_paper": "This is not a replication with better portfolio baselines or longer market history. It is a toy probe of a structural pathology in graph representations under regime stress."
-    },
-    {
-      "angle": "Qumus and MAD both show that 'what is this sample?' is not a static classification problem. Identity changes through handling, annealing, exfoliation, transfer, measurement, and interpretation; the research object is a state trajectory, not a label.",
-      "citations": [
-        "episodes/2026-05-21/02_applied_domain_ml_roundup/notebooklm_bundle/research_dossier.md",
+        "data/reviews/arxiv-2605.19278.json",
         "data/reviews/arxiv-2605.18407.json",
         "data/reviews/arxiv-2605.18033.json"
       ],
-      "concrete_followup": "Sketch two material-identity state machines: one for a Qumus-style flake-to-device workflow and one for a MAD-style composition-to-phase-property workflow. Mark which transitions create a new entity, which only add evidence, and which require a human or instrument to certify identity.",
-      "estimated_effort": "tiny",
+      "estimated_effort": "medium",
       "priority": "primary",
+      "project_shape": "focused_project",
+      "research_question": "Do model-evaluation interfaces cause users to over-select proxy winners when forecast accuracy, ranking quality, endpoint utility, and failure risk disagree?",
+      "scenario": "A deployment-review dashboard for a quant risk model, autonomous lab controller, or scientific agent where several candidate systems have conflicting scores: one wins point forecast loss, another wins ranking, another wins portfolio utility, and another has better auditability or fault recovery.",
       "seed_papers": [
+        "arxiv-2605.19278",
         "arxiv-2605.18407",
         "arxiv-2605.18033"
       ],
-      "title": "Material Identity as a State Machine",
-      "why_it_is_interesting": "It makes a subtle lab-automation issue explicit: many scientific errors are identity-management errors disguised as perception, control, or modeling errors. A clear state model could improve lab databases, autonomous experiment controllers, and audit workflows.",
-      "why_not_just_fixing_the_paper": "It is not about improving flake detectors, NMF components, or GP acquisition. It reframes the shared lab problem as identity tracking across physical transformations."
+      "serious_version": "Design and test interfaces for metric-discordant model selection. The full project would combine dashboard design, behavioral experiments with technically trained users, and decision audits. It would measure whether users understand tradeoffs, notice regime-specific failures, demand endpoint validation, and avoid collapsing deployment decisions into a single leaderboard number.",
+      "title": "Metric Discordance Dashboards",
+      "tractable_first_step": "Create a small interactive mock dashboard using anonymized model cards derived from the episode scenarios, randomize which metric is visually privileged, and test whether users choose different systems or report different confidence under each interface.",
+      "why_it_is_interesting": "Applied ML deployment often fails at the moment of interpretation, not at the moment of training. If the interface quietly promotes one metric as the default truth, users may mistake a proxy improvement for a better operational system. This is a concrete human-computer interaction and model-governance problem."
     },
     {
-      "angle": "MAD's slow XRD versus fast resistance and Qumus's slow physical manipulation versus fast agent planning expose a common control problem: the model can update faster than the evidence that would make an action trustworthy. Finance has a parallel version when weekly forecasts update faster than regime truth becomes knowable.",
       "citations": [
         "episodes/2026-05-21/02_applied_domain_ml_roundup/notebooklm_bundle/research_dossier.md",
-        "data/reviews/arxiv-2605.18407.json",
         "data/reviews/arxiv-2605.18033.json",
-        "data/reviews/arxiv-2605.19278.json"
+        "data/reviews/arxiv-2605.18407.json"
       ],
-      "concrete_followup": "Write a small taxonomy of latency mismatches with three categories: fast proxy and slow truth, fast controller and slow physical recovery, and fast rebalance and slow regime confirmation. For each paper, identify one action that should be delayed, one that can be automated immediately, and one that should trigger evidence collection.",
-      "estimated_effort": "tiny",
+      "estimated_effort": "medium",
       "priority": "secondary",
+      "project_shape": "focused_project",
+      "research_question": "How do instrument latency, scheduling rules, and human approval bottlenecks shape what autonomous labs discover or fail to discover?",
+      "scenario": "A mixed-instrument lab with slow XRD, fast resistance probing, robotic sample handling, occasional failed measurements, and limited human review time. The scheduler decides whether instruments operate synchronously, asynchronously, independently, or under one shared active-learning policy.",
       "seed_papers": [
-        "arxiv-2605.18407",
         "arxiv-2605.18033",
+        "arxiv-2605.18407"
+      ],
+      "serious_version": "Build an operations-aware benchmark for autonomous science where wall-clock time, queueing, instrument failures, maintenance, calibration, and human interventions are part of the evaluation. The aim would be to understand autonomous labs as measurement institutions, not just as Bayesian optimization loops.",
+      "title": "The Lab Scheduler as a Scientific Actor",
+      "tractable_first_step": "Simulate a two-instrument campaign using the latency contrast from the materials setting, add realistic failure and calibration events, and compare how scheduling policies change endpoint nomination quality, instrument idle time, and false confidence.",
+      "why_it_is_interesting": "Autonomous discovery systems allocate scarce measurement attention. Scheduling choices can create biased datasets, delayed corrections, and premature candidate claims. Treating the scheduler as part of the scientific method opens a richer evaluation target than sample efficiency alone."
+    },
+    {
+      "citations": [
+        "episodes/2026-05-21/02_applied_domain_ml_roundup/notebooklm_bundle/research_dossier.md",
+        "data/reviews/arxiv-2605.19278.json"
+      ],
+      "estimated_effort": "large",
+      "priority": "secondary",
+      "project_shape": "ambitious_direction",
+      "research_question": "When graph-based risk models become product defaults, do they create shared fragility through stale topology, oversmoothing during stress, and correlated portfolio reallocations?",
+      "scenario": "An asset manager or risk-platform vendor ships a weekly graph volatility model as the default input to portfolio construction. Multiple desks use the same graph-derived volatility forecasts for minimum-variance allocation, volatility targeting, and exposure limits during changing market regimes.",
+      "seed_papers": [
         "arxiv-2605.19278"
       ],
-      "title": "Latency Mismatch in Applied ML",
-      "why_it_is_interesting": "It highlights a systems issue that standard ML metrics often miss: timing determines whether information is useful, stale, premature, or dangerous. This is relevant to autonomous labs, trading systems, robotics, and medical triage.",
-      "why_not_just_fixing_the_paper": "It does not ask any paper to add a missing experiment. It extracts a timing pattern across domains and turns it into a lightweight design diagnostic for applied ML workflows."
+      "serious_version": "Study graph risk models as operational dependencies rather than isolated predictors. The full version would stress-test graph construction, macro-data lags, graph density shocks, turnover costs, liquidity, factor exposure, and common adoption across many simulated funds. It would ask whether graph models improve risk control or synchronize errors in ways that matter systemically.",
+      "title": "Graph Risk Models as Crowded Infrastructure",
+      "tractable_first_step": "Build a controlled backtest or agent-based simulation where several funds rebalance from the same graph-volatility signal, then shock graph topology and market regime to measure turnover, concentration, drawdowns, and divergence from simpler rolling-risk baselines.",
+      "why_it_is_interesting": "A risk model is infrastructure once many decisions depend on it. Graph topology may look like a better representation of market structure while also becoming stale or nearly complete exactly when stress behavior matters. The deployment question is about institutional fragility, not just forecast MSE."
     }
   ],
   "missing_inputs": [],
