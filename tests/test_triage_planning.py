@@ -35,6 +35,10 @@ class TriagePlanningTest(unittest.TestCase):
 
             jobs = read_jsonl(root / "agent_jobs" / "manifests" / "triage.jsonl")
             self.assertEqual(result.job_ids, ["triage-arxiv-2604.01694"])
+            self.assertEqual(
+                result.output_paths,
+                {"triage-arxiv-2604.01694": "data/triage/arxiv-2604.01694.json"},
+            )
             self.assertEqual(len(jobs), 1)
             self.assertEqual(jobs[0]["kind"], "triage")
             self.assertEqual(jobs[0]["paper_id"], "arxiv-2604.01694")

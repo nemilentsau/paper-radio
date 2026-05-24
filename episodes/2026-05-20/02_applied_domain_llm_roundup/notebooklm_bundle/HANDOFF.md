@@ -12,6 +12,12 @@
 - Title: Applied-domain LLM roundup
 - Episode type: applied_domain_llm_roundup
 
+## Episode Angle
+
+- Lead angle: Applied workflow bottlenecks versus controlled surrogates
+- Brief summary: This applied episode centers on systems that make domain bottlenecks testable, while warning that simulators, benchmarks, synthetic judges, and partial workflows can stand in for the real domain step.
+- Selection rationale: The applied-domain batch has a different center of gravity from the frontier episodes: its best material is not raw capability but whether a local domain workflow was actually validated past a convenient surrogate.
+
 ## Papers
 
 - `arxiv-2605.19674`
@@ -78,6 +84,7 @@ provenance. Important review details should be synthesized into `research_dossie
 ```text
 Use the uploaded research dossier as the controlling factual source material for a NotebookLM Deep Dive.
 Keep the tone analytical and concrete.
+Use this lead angle as the organizing frame: Applied workflow bottlenecks versus controlled surrogates
 Preserve critique, uncertainty, and paper-to-paper comparisons.
 Discuss both research quality and podcast value.
 If one or two original paper sources are also uploaded, use them only to sharpen details about those anchor papers.

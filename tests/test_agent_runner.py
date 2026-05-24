@@ -12,6 +12,7 @@ from paper_radio.agents.runner import (
     check_agent_available,
     run_job,
 )
+from paper_radio.validation.outputs import GeneratedArtifactDriftError, UnsupportedJobKindError, validate_job_output
 
 SUBSTANTIVE_DOSSIER = """## Episode Metadata
 
@@ -63,6 +64,23 @@ would change the conclusion.
 - data/reviews/arxiv-2604.01694.json
 - data/reviews/arxiv-2604.09999.json
 """
+
+ANGLE = {
+    "lead_angle": "Budget-matched PEFT evidence",
+    "brief_summary": (
+        "This episode frames the papers around whether compact adaptation claims survive fair baselines, "
+        "direct ablations, and evidence that reaches the knowledge-update decision."
+    ),
+    "secondary_angles": ["baseline freshness", "claim versus evidence"],
+    "angle_reuse_decision": "rotate",
+    "prior_episode_ids": [],
+    "selection_rationale": (
+        "The current reviews support a baseline-centered frame more strongly than a generic proxy critique, "
+        "because both papers hinge on whether the comparison budget and ablations justify the conclusion."
+    ),
+    "supporting_papers": ["arxiv-2604.01694", "arxiv-2604.09999"],
+    "what_to_vary_next_time": ["Do not force PEFT baseline framing unless the next batch is also comparison-driven."],
+}
 
 
 class AgentRunnerTest(unittest.TestCase):
@@ -189,6 +207,7 @@ class AgentRunnerTest(unittest.TestCase):
                 "episode_id": "episode-2026-05-12-01",
                 "title": "PEFT papers with stale baselines",
                 "episode_type": "paper_roundup",
+                "episode_angle": ANGLE,
                 "research_dossier_markdown": SUBSTANTIVE_DOSSIER,
                 "recommended_upload_sources": [],
                 "citations": [],
@@ -220,11 +239,18 @@ class AgentRunnerTest(unittest.TestCase):
                 / "research_dossier.md"
             )
             handoff_path = root / "episodes" / "2026-05-12" / "01_peft" / "notebooklm_bundle" / "HANDOFF.md"
+            angle_path = root / "episodes" / "2026-05-12" / "01_peft" / "episode_angle.json"
+            angle_index_path = root / "data" / "series" / "episode_angles.jsonl"
             schema_path = root / "agent_jobs" / "schemas" / "source-dossier.schema.json"
             self.assertEqual(json.loads(script_path.read_text(encoding="utf-8")), structured_output)
             self.assertEqual(dossier_path.read_text(encoding="utf-8"), structured_output["research_dossier_markdown"])
+            angle_record = json.loads(angle_path.read_text(encoding="utf-8"))
+            self.assertEqual(angle_record["lead_angle"], "Budget-matched PEFT evidence")
+            self.assertIn("episode-2026-05-12-01", angle_index_path.read_text(encoding="utf-8"))
             self.assertEqual(json.loads(schema_path.read_text(encoding="utf-8")), schema_for_kind("source_dossier"))
             handoff = handoff_path.read_text(encoding="utf-8")
+            self.assertIn("## Episode Angle", handoff)
+            self.assertIn("Budget-matched PEFT evidence", handoff)
             self.assertIn("Deep Dive", handoff)
             self.assertIn("Long", handoff)
             self.assertIn("Do not choose Debate", handoff)
@@ -253,6 +279,7 @@ class AgentRunnerTest(unittest.TestCase):
                 "episode_id": "episode-2026-05-12-01",
                 "title": "PEFT papers with stale baselines",
                 "episode_type": "paper_roundup",
+                "episode_angle": ANGLE,
                 "research_dossier_markdown": "Too thin.",
                 "recommended_upload_sources": [],
                 "citations": [],
@@ -308,6 +335,90 @@ class AgentRunnerTest(unittest.TestCase):
                 run_job(manifest_path, "review-arxiv-2605.10933", "codex", root=root)
 
             self.assertFalse((root / "data" / "reviews" / "arxiv-2605.10933.json").exists())
+
+    def test_validate_job_output_rejects_unknown_job_kind(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            with self.assertRaisesRegex(UnsupportedJobKindError, "Unsupported job kind"):
+                validate_job_output(root, {"kind": "source_dossier ", "output_path": "missing.json"})
+
+    def test_validate_job_output_rejects_invalid_triage_record(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output_path = root / "data" / "triage" / "arxiv-2604.01694.json"
+            output_path.parent.mkdir(parents=True)
+            output_path.write_text(
+                json.dumps(
+                    {
+                        "paper_id": "arxiv-2604.01694",
+                        "title": "Paper title",
+                        "core_claim": "Concrete abstract claim.",
+                        "triage_rationale": "Specific enough for triage.",
+                        "topic_tags": ["ml"],
+                        "likely_red_flags": ["abstract-only"],
+                        "research_score_estimate": True,
+                        "podcast_score_estimate": 6.0,
+                        "decision": "garbage",
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            with self.assertRaisesRegex(RuntimeError, "invalid 0-10 score"):
+                validate_job_output(
+                    root,
+                    {
+                        "kind": "triage",
+                        "paper_id": "arxiv-2604.01694",
+                        "output_path": "data/triage/arxiv-2604.01694.json",
+                    },
+                )
+
+    @patch("paper_radio.agents.runner.subprocess.run")
+    def test_run_job_preserves_drifted_source_sidecars(self, run):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path = root / "agent_jobs" / "manifests" / "source-dossiers.jsonl"
+            manifest_path.parent.mkdir(parents=True)
+            job = {
+                "job_id": "episode-2026-05-12-01-dossier",
+                "kind": "source_dossier",
+                "episode_id": "episode-2026-05-12-01",
+                "title": "PEFT papers with stale baselines",
+                "episode_type": "paper_roundup",
+                "paper_ids": ["arxiv-2604.01694", "arxiv-2604.09999"],
+                "review_paths": ["data/reviews/arxiv-2604.01694.json", "data/reviews/arxiv-2604.09999.json"],
+                "output_path": "episodes/2026-05-12/01_peft/script.json",
+                "bundle_output_path": "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
+            }
+            manifest_path.write_text(json.dumps(job) + "\n", encoding="utf-8")
+            output = {
+                "episode_id": "episode-2026-05-12-01",
+                "title": "PEFT papers with stale baselines",
+                "episode_type": "paper_roundup",
+                "episode_angle": ANGLE,
+                "research_dossier_markdown": SUBSTANTIVE_DOSSIER,
+                "recommended_upload_sources": [],
+                "citations": ["data/reviews/arxiv-2604.01694.json", "data/reviews/arxiv-2604.09999.json"],
+                "missing_inputs": [],
+            }
+            run.side_effect = [
+                subprocess.CompletedProcess(args=["claude", "--version"], returncode=0, stdout="2.1.138", stderr=""),
+                subprocess.CompletedProcess(args=["claude", "-p"], returncode=0, stdout=json.dumps({"result": output})),
+            ]
+
+            with patch(
+                "paper_radio.agents.runner.validate_job_output",
+                side_effect=GeneratedArtifactDriftError("manual drift"),
+            ):
+                with self.assertRaises(GeneratedArtifactDriftError):
+                    run_job(manifest_path, "episode-2026-05-12-01-dossier", "claude", root=root)
+
+            self.assertTrue((root / "episodes" / "2026-05-12" / "01_peft" / "script.json").exists())
+            self.assertTrue(
+                (root / "episodes" / "2026-05-12" / "01_peft" / "notebooklm_bundle" / "research_dossier.md").exists()
+            )
 
 
 if __name__ == "__main__":

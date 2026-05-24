@@ -170,6 +170,7 @@ def cmd_daily_run(args: argparse.Namespace) -> None:
         applied_keep_results=args.keep_results,
         applied_page_size=args.page_size,
         applied_page_delay_seconds=args.page_delay,
+        episode_paper_limit=args.episode_paper_limit,
     )
     print(json.dumps(report.to_dict(), indent=2))
 
@@ -397,6 +398,15 @@ def build_parser() -> argparse.ArgumentParser:
         type=float,
         default=DEFAULT_APPLIED_PAGE_DELAY_SECONDS,
         help="Extra seconds to wait between applied-domain candidate pages",
+    )
+    daily_run_parser.add_argument(
+        "--episode-paper-limit",
+        type=int,
+        default=None,
+        help=(
+            "Maximum selected papers to review for the episode. Defaults to 3 for applied-domain runs; "
+            "<=0 disables the limit."
+        ),
     )
     daily_run_parser.set_defaults(func=cmd_daily_run)
 

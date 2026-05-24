@@ -5,21 +5,25 @@ from pathlib import Path
 from paper_radio.agents.contracts import manifest_path_for_kind
 from paper_radio.agents.runner import run_job
 from paper_radio.core.config import PROJECT_ROOT
-from paper_radio.core.io import load_jsonl, read_json
+from paper_radio.core.io import read_json
 from paper_radio.core.paths import resolve_project_path
 from paper_radio.discovery.applied_domains import DEFAULT_APPLIED_DOMAIN_PRESETS
 from paper_radio.discovery.candidate_sources import (
     CandidateSourceRequest,
     candidate_path_for_source,
+    default_episode_paper_limit_for_source,
     fetch_candidate_source,
 )
 from paper_radio.discovery.source_fetch import SourceFetchError, fetch_paper_source, validate_full_text_source
+from paper_radio.episodes.history import find_episode_paper_usage
 from paper_radio.episodes.manifest import create_episode_manifest
 from paper_radio.episodes.planning import write_episode_job_manifests
 from paper_radio.episodes.runner import run_episode
 from paper_radio.records.papers import load_paper_record
-from paper_radio.triage.planning import write_triage_job_manifest
+from paper_radio.triage.planning import TriageJobPlan, write_triage_job_manifest
 from paper_radio.triage.promotion import promote_triage_results
+from paper_radio.triage.records import SELECTED_TRIAGE_DECISIONS, normalize_triage_decision, triage_score
+from paper_radio.validation.outputs import load_valid_triage_record
 
 DEFAULT_DAILY_CATEGORIES = ("cs.LG", "cs.CL", "cs.AI")
 DEFAULT_DAILY_MAX_RESULTS = 10
@@ -82,6 +86,11 @@ def _remove_path(path: Path) -> None:
         path.unlink()
 
 
+def _remove_candidate_batch(path: Path) -> None:
+    _remove_path(path)
+    _remove_path(path.with_suffix(".md"))
+
+
 def _candidate_paper_ids(candidate_path: Path) -> list[str]:
     return [str(candidate["paper_id"]) for candidate in read_json(candidate_path)]
 
@@ -99,10 +108,21 @@ def _remove_candidate_artifacts(root: Path, paper_ids: list[str]) -> None:
             _remove_path(path)
 
 
-def _triage_output_paths(root: Path) -> dict[str, Path]:
+def _triage_output_paths(root: Path, triage_plan: TriageJobPlan) -> dict[str, Path]:
+    if triage_plan.output_paths:
+        return {
+            job_id: resolve_project_path(root, output_path)
+            for job_id, output_path in triage_plan.output_paths.items()
+        }
+    unsupported_job_ids = [job_id for job_id in triage_plan.job_ids if not job_id.startswith("triage-")]
+    if unsupported_job_ids:
+        raise RuntimeError(
+            "Cannot infer triage output paths for non-standard job IDs without output_paths: "
+            + ", ".join(unsupported_job_ids)
+        )
     return {
-        str(job["job_id"]): resolve_project_path(root, job["output_path"])
-        for job in load_jsonl(manifest_path_for_kind(root, "triage"))
+        job_id: root / "data" / "triage" / f"{job_id.removeprefix('triage-')}.json"
+        for job_id in triage_plan.job_ids
     }
 
 
@@ -132,9 +152,15 @@ def _ensure_candidate_batch(
         applied_page_delay_seconds=applied_page_delay_seconds,
     )
     resolved_candidate_path = candidate_path_for_source(candidate_source, request)
+    if fresh:
+        _remove_candidate_batch(resolved_candidate_path)
     if resolved_candidate_path.exists() and not fresh:
         return resolved_candidate_path
     return fetch_candidate_source(candidate_source, request).json_path
+
+
+def _default_episode_paper_limit(candidate_source: str, candidate_path: Path | None) -> int | None:
+    return default_episode_paper_limit_for_source(candidate_source)
 
 
 def _ensure_sources(root: Path, paper_ids: list[str]) -> list[str]:
@@ -147,6 +173,45 @@ def _ensure_sources(root: Path, paper_ids: list[str]) -> list[str]:
             fetch_paper_source(root, paper_id)
             fetched_paper_ids.append(paper_id)
     return fetched_paper_ids
+
+
+def _limit_episode_paper_ids(
+    root: Path,
+    paper_ids: list[str],
+    limit: int | None,
+    *,
+    exclude_episode_path: Path | None = None,
+) -> list[str]:
+    used_paper_ids = set(find_episode_paper_usage(root, exclude_episode_path=exclude_episode_path))
+    ranked: list[tuple[float, float, int, str]] = []
+    eligible_paper_ids: list[str] = []
+    for index, paper_id in enumerate(paper_ids):
+        if paper_id in used_paper_ids:
+            continue
+        triage_path = root / "data" / "triage" / f"{paper_id}.json"
+        triage = load_valid_triage_record(triage_path, expected_paper_id=paper_id)
+        decision = normalize_triage_decision(triage.get("decision", ""))
+        if decision not in SELECTED_TRIAGE_DECISIONS:
+            continue
+        eligible_paper_ids.append(paper_id)
+        if limit is None or limit <= 0:
+            continue
+        ranked.append(
+            (
+                triage_score(triage.get("podcast_score_estimate"), path=triage_path, field="podcast_score_estimate"),
+                triage_score(
+                    triage.get("research_score_estimate"),
+                    path=triage_path,
+                    field="research_score_estimate",
+                ),
+                -index,
+                paper_id,
+            )
+        )
+    if limit is None or limit <= 0:
+        return eligible_paper_ids
+    ranked.sort(reverse=True)
+    return [item[3] for item in ranked[:limit]]
 
 
 def run_daily(
@@ -165,6 +230,7 @@ def run_daily(
     applied_keep_results: int = DEFAULT_APPLIED_KEEP_RESULTS,
     applied_page_size: int = DEFAULT_APPLIED_PAGE_SIZE,
     applied_page_delay_seconds: float = DEFAULT_APPLIED_PAGE_DELAY_SECONDS,
+    episode_paper_limit: int | None = None,
 ) -> DailyRunReport:
     if not run_date:
         raise ValueError("run_date is required")
@@ -172,8 +238,6 @@ def run_daily(
     selected_applied_presets = list(applied_presets or DEFAULT_APPLIED_DOMAIN_PRESETS)
     episode_path = Path("episodes") / run_date / episode_slug
 
-    if fresh and candidate_path is None:
-        _remove_path(root / "data" / "candidates" / run_date)
     if fresh:
         _remove_path(root / episode_path)
 
@@ -195,7 +259,7 @@ def run_daily(
         _remove_candidate_artifacts(root, paper_ids)
 
     triage_plan = write_triage_job_manifest(root, resolved_candidate_path)
-    triage_outputs = _triage_output_paths(root)
+    triage_outputs = _triage_output_paths(root, triage_plan)
     triage_job_ids_run: list[str] = []
     for job_id in triage_plan.job_ids:
         output_path = triage_outputs.get(job_id)
@@ -204,7 +268,18 @@ def run_daily(
         run_job(manifest_path_for_kind(root, "triage"), job_id, agent, root=root)
         triage_job_ids_run.append(job_id)
 
-    promotion = promote_triage_results(root, paper_ids=paper_ids, exclude_episode_path=episode_path)
+    resolved_episode_paper_limit = (
+        _default_episode_paper_limit(candidate_source, candidate_path)
+        if episode_paper_limit is None
+        else episode_paper_limit
+    )
+    selected_episode_paper_ids = _limit_episode_paper_ids(
+        root,
+        paper_ids,
+        resolved_episode_paper_limit,
+        exclude_episode_path=episode_path,
+    )
+    promotion = promote_triage_results(root, paper_ids=selected_episode_paper_ids, exclude_episode_path=episode_path)
     if not promotion.promoted_paper_ids:
         raise RuntimeError(f"No papers were promoted for daily run {run_date}")
 

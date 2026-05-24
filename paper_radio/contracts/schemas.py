@@ -75,6 +75,33 @@ SOURCE_DOSSIER_SCHEMA: dict[str, Any] = {
         "episode_id": {"type": "string"},
         "title": {"type": "string"},
         "episode_type": {"type": "string"},
+        "episode_angle": {
+            "type": "object",
+            "properties": {
+                "lead_angle": {"type": "string"},
+                "brief_summary": {"type": "string"},
+                "secondary_angles": {"type": "array", "items": {"type": "string"}},
+                "angle_reuse_decision": {
+                    "type": "string",
+                    "enum": ["reuse", "extend", "rotate", "hybrid"],
+                },
+                "prior_episode_ids": {"type": "array", "items": {"type": "string"}},
+                "selection_rationale": {"type": "string"},
+                "supporting_papers": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+                "what_to_vary_next_time": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+            },
+            "required": [
+                "lead_angle",
+                "brief_summary",
+                "secondary_angles",
+                "angle_reuse_decision",
+                "prior_episode_ids",
+                "selection_rationale",
+                "supporting_papers",
+                "what_to_vary_next_time",
+            ],
+            "additionalProperties": False,
+        },
         "research_dossier_markdown": {"type": "string"},
         "recommended_upload_sources": {
             "type": "array",
@@ -101,6 +128,7 @@ SOURCE_DOSSIER_SCHEMA: dict[str, Any] = {
         "episode_id",
         "title",
         "episode_type",
+        "episode_angle",
         "research_dossier_markdown",
         "recommended_upload_sources",
         "citations",
@@ -171,4 +199,3 @@ MEMORY_UPDATE_SCHEMA: dict[str, Any] = {
     ],
     "additionalProperties": False,
 }
-

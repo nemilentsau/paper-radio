@@ -2,6 +2,7 @@ from pathlib import Path
 from typing import Any
 
 from paper_radio.agents.contracts import schema_path_for_kind
+from paper_radio.episodes.angles import build_angle_history_context
 from paper_radio.memory.context import build_memory_context
 from paper_radio.prompts.common import embedded_review_inputs, prompt_text
 
@@ -10,6 +11,7 @@ def build_source_dossier_prompt(job: dict[str, Any], root: Path | None = None) -
     paper_ids = "\n".join(f"- {prompt_text(paper_id)}" for paper_id in job.get("paper_ids", []))
     review_paths = "\n".join(f"- {prompt_text(path)}" for path in job.get("review_paths", []))
     embedded_reviews = embedded_review_inputs(job, root)
+    angle_history_context = build_angle_history_context(root, job)
     memory_context = build_memory_context(root, job)
     return f"""Write one factual NotebookLM source dossier for a Paper Radio episode.
 
@@ -30,12 +32,32 @@ Embedded review JSON inputs:
 
 {embedded_reviews}
 
+Series angle history:
+
+{angle_history_context}
+
 Memory context for this episode:
 
 {memory_context}
 
 Use the memory context only as framing guidance. Current paper sources and current review records remain the evidence.
 If no durable card matched, do not force a weak analogy.
+
+Before writing the dossier, compare the current review records with the series angle history. Choose the most
+honest, specific, and podcast-worthy lead angle for this batch. Reusing a prior lead angle is allowed when the
+current papers genuinely deepen, update, sharpen, or resolve it. Do not invent novelty for its own sake, and do
+not mechanically avoid an angle because it appeared before. Rotate only when the current batch offers a stronger
+alternative than continuity.
+
+Return an episode_angle object:
+- lead_angle: one compact editorial frame for this episode.
+- brief_summary: a short episode-summary paragraph around that angle.
+- secondary_angles: recurring or supporting angles present in this batch.
+- angle_reuse_decision: one of reuse, extend, rotate, or hybrid.
+- prior_episode_ids: prior episodes this angle explicitly reuses, extends, or contrasts with; [] when not relevant.
+- selection_rationale: why this lead angle is more honest than the alternatives for this batch.
+- supporting_papers: paper IDs that most strongly support the selected angle.
+- what_to_vary_next_time: compact guidance for future episode planning; this is not a ban on reuse.
 
 NotebookLM will generate the conversational audio. Do not write dialogue, speaker names, stage directions,
 banter, cold opens, finished narration, or host patter.

@@ -4,6 +4,7 @@ import unittest
 from pathlib import Path
 from typing import Any
 
+from paper_radio.episodes.angles import build_episode_angle_record
 from paper_radio.episodes.audio_review import write_audio_review_template
 from paper_radio.episodes.audit import validate_episode_artifacts
 from paper_radio.episodes.notebooklm_handoff import render_notebooklm_handoff
@@ -50,6 +51,23 @@ NotebookLM should generate a concrete Deep Dive from these facts.
 
 - data/reviews/arxiv-2604.01694.json
 """ + ("Additional factual dossier sentence. " * 40)
+
+ANGLE = {
+    "lead_angle": "Baseline freshness for PEFT claims",
+    "brief_summary": (
+        "This episode frames the roundup around whether adaptation papers earn their claims through fresh, "
+        "budget-matched baselines rather than broad language about compact updates."
+    ),
+    "secondary_angles": ["claim versus evidence"],
+    "angle_reuse_decision": "rotate",
+    "prior_episode_ids": [],
+    "selection_rationale": (
+        "The current batch is best organized around baseline freshness because the reviews focus on comparison "
+        "quality and ablations rather than a repeated generic workflow-proxy frame."
+    ),
+    "supporting_papers": ["arxiv-2604.01694"],
+    "what_to_vary_next_time": ["Revisit this angle only when the candidate set is comparison-heavy."],
+}
 
 
 def write_json(path: Path, data: object) -> None:
@@ -107,6 +125,7 @@ def write_valid_episode(root: Path) -> Path:
         "episode_id": "episode-2026-05-12-01-peft",
         "title": "PEFT papers with stale baselines",
         "episode_type": "comparison",
+        "episode_angle": ANGLE,
         "research_dossier_markdown": DOSSIER,
         "recommended_upload_sources": [],
         "citations": ["data/reviews/arxiv-2604.01694.json"],
@@ -118,6 +137,7 @@ def write_valid_episode(root: Path) -> Path:
     bundle_path.write_text(DOSSIER, encoding="utf-8")
     handoff = render_notebooklm_handoff(source_job, source_output)
     (bundle_path.parent / "HANDOFF.md").write_text(handoff, encoding="utf-8")
+    write_json(episode_path / "episode_angle.json", build_episode_angle_record(root, source_job, source_output))
     write_jsonl(root / "agent_jobs" / "manifests" / "source-dossiers.jsonl", [source_job])
 
     memory_job = {

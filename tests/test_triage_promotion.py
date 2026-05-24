@@ -37,6 +37,28 @@ def candidate_record(paper_id: str, source_id: str, title: str) -> dict[str, obj
     }
 
 
+def triage_record(
+    paper_id: str,
+    title: object,
+    *,
+    decision: str = "advance_to_review",
+    research_score: object = 7.0,
+    podcast_score: object = 8.0,
+    rationale: str = "The paper has enough concrete evidence and podcast value for selected triage.",
+) -> dict[str, object]:
+    return {
+        "paper_id": paper_id,
+        "title": str(title),
+        "core_claim": "The paper makes a concrete claim that can be compared against evidence.",
+        "triage_rationale": rationale,
+        "topic_tags": ["agent-evaluation"],
+        "likely_red_flags": ["Abstract-only evidence may hide benchmark or deployment gaps."],
+        "research_score_estimate": research_score,
+        "podcast_score_estimate": podcast_score,
+        "decision": decision,
+    }
+
+
 class TriagePromotionTest(unittest.TestCase):
     def test_normalize_triage_decision_accepts_agent_variants(self):
         self.assertEqual(normalize_triage_decision("queue"), "queue_for_review")
@@ -76,22 +98,18 @@ class TriagePromotionTest(unittest.TestCase):
             )
             write_json(
                 root / "data" / "triage" / "arxiv-2605.10912.json",
-                {
-                    "paper_id": "arxiv-2605.10912",
-                    "title": selected["title"],
-                    "triage_rationale": "Long-horizon agent benchmark with strong podcast value.",
-                    "research_score_estimate": 7.4,
-                    "podcast_score_estimate": 8.6,
-                    "decision": "queue",
-                },
+                triage_record(
+                    "arxiv-2605.10912",
+                    selected["title"],
+                    decision="queue",
+                    research_score=7.4,
+                    podcast_score=8.6,
+                    rationale="Long-horizon agent benchmark with strong podcast value.",
+                ),
             )
             write_json(
                 root / "data" / "triage" / "arxiv-2605.10916.json",
-                {
-                    "paper_id": "arxiv-2605.10916",
-                    "title": skipped["title"],
-                    "decision": "skip",
-                },
+                triage_record("arxiv-2605.10916", skipped["title"], decision="skip"),
             )
 
             result = promote_triage_results(root)
@@ -122,14 +140,62 @@ class TriagePromotionTest(unittest.TestCase):
             write_jsonl(root / "agent_jobs" / "manifests" / "triage.jsonl", [])
             write_json(
                 root / "data" / "triage" / "arxiv-2605.10912.json",
-                {
-                    "paper_id": "arxiv-2605.10912",
-                    "title": "WildClawBench",
-                    "decision": "advance_to_review",
-                },
+                triage_record("arxiv-2605.10912", "WildClawBench"),
             )
 
             with self.assertRaisesRegex(RuntimeError, "No triage job candidate"):
+                promote_triage_results(root)
+
+    def test_promote_triage_results_rejects_missing_selected_score(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            selected = candidate_record("arxiv-2605.10912", "2605.10912", "Selected")
+            write_jsonl(
+                root / "agent_jobs" / "manifests" / "triage.jsonl",
+                [
+                    {
+                        "job_id": "triage-arxiv-2605.10912",
+                        "kind": "triage",
+                        "paper_id": "arxiv-2605.10912",
+                        "candidate": selected,
+                    }
+                ],
+            )
+            write_json(
+                root / "data" / "triage" / "arxiv-2605.10912.json",
+                triage_record(
+                    "arxiv-2605.10912",
+                    "Selected",
+                    research_score=None,
+                    podcast_score=8.0,
+                    rationale="The paper is selected but the score is missing.",
+                ),
+            )
+
+            with self.assertRaisesRegex(RuntimeError, "invalid 0-10 score"):
+                promote_triage_results(root)
+
+    def test_promote_triage_results_rejects_placeholder_selected_record(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            selected = candidate_record("arxiv-2605.10912", "2605.10912", "Selected")
+            write_jsonl(
+                root / "agent_jobs" / "manifests" / "triage.jsonl",
+                [
+                    {
+                        "job_id": "triage-arxiv-2605.10912",
+                        "kind": "triage",
+                        "paper_id": "arxiv-2605.10912",
+                        "candidate": selected,
+                    }
+                ],
+            )
+            write_json(
+                root / "data" / "triage" / "arxiv-2605.10912.json",
+                triage_record("arxiv-2605.10912", "Selected", rationale="placeholder"),
+            )
+
+            with self.assertRaisesRegex(RuntimeError, "placeholder field"):
                 promote_triage_results(root)
 
     def test_promote_triage_results_can_filter_to_current_paper_ids(self):
@@ -156,22 +222,11 @@ class TriagePromotionTest(unittest.TestCase):
             )
             write_json(
                 root / "data" / "triage" / "arxiv-2605.10912.json",
-                {
-                    "paper_id": "arxiv-2605.10912",
-                    "title": selected["title"],
-                    "triage_rationale": "Selected for this run.",
-                    "decision": "advance_to_review",
-                },
+                triage_record("arxiv-2605.10912", selected["title"], rationale="Selected for this run."),
             )
-            write_json(
-                root / "data" / "triage" / "arxiv-2605.10933.json",
-                {
-                    "paper_id": "arxiv-2605.10933",
-                    "title": stale["title"],
-                    "triage_rationale": "Stale from another run.",
-                    "decision": "advance_to_review",
-                },
-            )
+            stale_triage_path = root / "data" / "triage" / "arxiv-2605.10933.json"
+            stale_triage_path.parent.mkdir(parents=True, exist_ok=True)
+            stale_triage_path.write_text("{not valid json", encoding="utf-8")
 
             result = promote_triage_results(root, paper_ids=["arxiv-2605.10912"])
 
@@ -179,6 +234,34 @@ class TriagePromotionTest(unittest.TestCase):
             self.assertEqual(result.duplicate_paper_ids, [])
             self.assertTrue((root / "data" / "papers" / "arxiv-2605.10912.json").exists())
             self.assertFalse((root / "data" / "papers" / "arxiv-2605.10933.json").exists())
+
+    def test_promote_triage_results_rejects_missing_requested_triage_record(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_jsonl(
+                root / "agent_jobs" / "manifests" / "triage.jsonl",
+                [
+                    {
+                        "job_id": "triage-arxiv-2605.10912",
+                        "kind": "triage",
+                        "paper_id": "arxiv-2605.10912",
+                        "candidate": candidate_record("arxiv-2605.10912", "2605.10912", "Selected"),
+                    }
+                ],
+            )
+
+            with self.assertRaisesRegex(RuntimeError, "Missing triage records"):
+                promote_triage_results(root, paper_ids=["arxiv-2605.10912"])
+
+    def test_promote_triage_results_reports_corrupt_triage_path_context(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            triage_path = root / "data" / "triage" / "arxiv-2605.10912.json"
+            triage_path.parent.mkdir(parents=True)
+            triage_path.write_text("{not valid json", encoding="utf-8")
+
+            with self.assertRaisesRegex(RuntimeError, "Invalid triage JSON"):
+                promote_triage_results(root)
 
     def test_promote_triage_results_skips_papers_used_in_previous_episodes(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -208,12 +291,7 @@ class TriagePromotionTest(unittest.TestCase):
             )
             write_json(
                 root / "data" / "triage" / "arxiv-2605.20176.json",
-                {
-                    "paper_id": "arxiv-2605.20176",
-                    "title": duplicate["title"],
-                    "triage_rationale": "Looks relevant, but it already ran.",
-                    "decision": "advance_to_review",
-                },
+                triage_record("arxiv-2605.20176", duplicate["title"], rationale="Looks relevant, but it already ran."),
             )
 
             result = promote_triage_results(root, paper_ids=["arxiv-2605.20176"])
@@ -250,12 +328,7 @@ class TriagePromotionTest(unittest.TestCase):
             )
             write_json(
                 root / "data" / "triage" / "arxiv-2605.20176.json",
-                {
-                    "paper_id": "arxiv-2605.20176",
-                    "title": paper["title"],
-                    "triage_rationale": "Regenerating the same episode.",
-                    "decision": "advance_to_review",
-                },
+                triage_record("arxiv-2605.20176", paper["title"], rationale="Regenerating the same episode."),
             )
 
             result = promote_triage_results(

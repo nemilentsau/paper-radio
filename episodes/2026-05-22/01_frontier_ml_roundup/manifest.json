@@ -1,0 +1,42 @@
+{
+  "episode_id": "episode-2026-05-22-01-frontier-ml-roundup",
+  "title": "Frontier ML roundup for 2026-05-22",
+  "episode_type": "frontier_ml_roundup",
+  "paper_ids": [
+    "arxiv-2605.22785",
+    "arxiv-2605.22786",
+    "arxiv-2605.22791",
+    "arxiv-2605.22794",
+    "arxiv-2605.22795",
+    "arxiv-2605.22800",
+    "arxiv-2605.22814",
+    "arxiv-2605.22817",
+    "arxiv-2605.22820",
+    "arxiv-2605.22821"
+  ],
+  "paper_titles": {
+    "arxiv-2605.22785": "Evaluating Commercial AI Chatbots as News Intermediaries",
+    "arxiv-2605.22786": "LCGuard: Latent Communication Guard for Safe KV Sharing in Multi-Agent Systems",
+    "arxiv-2605.22791": "Gated DeltaNet-2: Decoupling Erase and Write in Linear Attention",
+    "arxiv-2605.22794": "MOSS: Self-Evolution through Source-Level Rewriting in Autonomous Agent Systems",
+    "arxiv-2605.22795": "Finite-Particle Convergence Rates for Conservative and Non-Conservative Drifting Models",
+    "arxiv-2605.22800": "The Matching Principle: A Geometric Theory of Loss Functions for Nuisance-Robust Representation Learning",
+    "arxiv-2605.22814": "Remember to be Curious: Episodic Context and Persistent Worlds for 3D Exploration",
+    "arxiv-2605.22817": "Vector Policy Optimization: Training for Diversity Improves Test-Time Search",
+    "arxiv-2605.22820": "Integrable Elasticity via Neural Demand Potentials",
+    "arxiv-2605.22821": "Tokenisation via Convex Relaxations"
+  },
+  "paper_paths": {
+    "arxiv-2605.22785": "data/papers/arxiv-2605.22785.md",
+    "arxiv-2605.22786": "data/papers/arxiv-2605.22786.md",
+    "arxiv-2605.22791": "data/papers/arxiv-2605.22791.md",
+    "arxiv-2605.22794": "data/papers/arxiv-2605.22794.md",
+    "arxiv-2605.22795": "data/papers/arxiv-2605.22795.md",
+    "arxiv-2605.22800": "data/papers/arxiv-2605.22800.md",
+    "arxiv-2605.22814": "data/papers/arxiv-2605.22814.md",
+    "arxiv-2605.22817": "data/papers/arxiv-2605.22817.md",
+    "arxiv-2605.22820": "data/papers/arxiv-2605.22820.md",
+    "arxiv-2605.22821": "data/papers/arxiv-2605.22821.md"
+  },
+  "script_job_id": "episode-2026-05-22-01-frontier-ml-roundup-dossier"
+}

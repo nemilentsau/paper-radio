@@ -4,7 +4,11 @@ import unittest
 from pathlib import Path
 
 from paper_radio.episodes.notebooklm_handoff import render_notebooklm_handoff
-from paper_radio.validation.outputs import OutputValidationError, validate_source_dossier_files
+from paper_radio.validation.outputs import (
+    OutputValidationError,
+    validate_source_dossier_files,
+    validate_source_dossier_record,
+)
 
 SUBSTANTIVE_DOSSIER = """## Episode Metadata
 
@@ -50,6 +54,23 @@ NotebookLM should generate a Deep Dive discussion from factual notes, not a stag
 - data/reviews/arxiv-2604.01694.json
 """ + ("Additional factual dossier sentence. " * 40)
 
+ANGLE = {
+    "lead_angle": "Baseline freshness for PEFT claims",
+    "brief_summary": (
+        "This episode frames the roundup around whether adaptation papers earn their claims through fresh, "
+        "budget-matched baselines rather than broad language about compact updates."
+    ),
+    "secondary_angles": ["claim versus evidence"],
+    "angle_reuse_decision": "rotate",
+    "prior_episode_ids": [],
+    "selection_rationale": (
+        "The current batch is best organized around baseline freshness because the reviews focus on comparison "
+        "quality and ablations rather than a repeated generic workflow-proxy frame."
+    ),
+    "supporting_papers": ["arxiv-2604.01694"],
+    "what_to_vary_next_time": ["Revisit this angle only when the candidate set is comparison-heavy."],
+}
+
 
 class NotebookLMHandoffTest(unittest.TestCase):
     def test_render_handoff_uses_llm_recommended_upload_sources(self):
@@ -63,6 +84,7 @@ class NotebookLMHandoffTest(unittest.TestCase):
             "bundle_output_path": "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
         }
         output = {
+            "episode_angle": ANGLE,
             "recommended_upload_sources": [
                 {
                     "paper_id": "arxiv-2604.01694",
@@ -77,6 +99,10 @@ class NotebookLMHandoffTest(unittest.TestCase):
         handoff = render_notebooklm_handoff(job, output)
 
         self.assertIn("## Recommended NotebookLM Upload Set", handoff)
+        self.assertIn("## Episode Angle", handoff)
+        self.assertIn("Baseline freshness for PEFT claims", handoff)
+        self.assertIn("Reuse decision: rotate", handoff)
+        self.assertIn("Respect this editorial continuity decision: rotate", handoff)
         self.assertIn("episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md", handoff)
         self.assertIn("data/papers/pdfs/arxiv-2604.01694.pdf", handoff)
         self.assertIn("## LLM Upload Decision", handoff)
@@ -99,6 +125,7 @@ class NotebookLMHandoffTest(unittest.TestCase):
                 "episode_id": "episode-2026-05-12-01",
                 "title": "PEFT papers with stale baselines",
                 "episode_type": "paper_roundup",
+                "episode_angle": ANGLE,
                 "research_dossier_markdown": SUBSTANTIVE_DOSSIER,
                 "recommended_upload_sources": [],
                 "citations": ["data/reviews/arxiv-2604.01694.json"],
@@ -106,6 +133,22 @@ class NotebookLMHandoffTest(unittest.TestCase):
             }
             output_path.write_text(json.dumps(output), encoding="utf-8")
             bundle_output_path.write_text(SUBSTANTIVE_DOSSIER, encoding="utf-8")
+            angle_path = root / "episodes" / "2026-05-12" / "01_peft" / "episode_angle.json"
+            angle_path.write_text(
+                json.dumps(
+                    {
+                        "episode_id": "episode-2026-05-12-01",
+                        "title": "PEFT papers with stale baselines",
+                        "episode_type": "paper_roundup",
+                        "episode_path": "episodes/2026-05-12/01_peft",
+                        "dossier_path": "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
+                        **ANGLE,
+                    },
+                    indent=2,
+                )
+                + "\n",
+                encoding="utf-8",
+            )
             job = {
                 "episode_id": "episode-2026-05-12-01",
                 "title": "PEFT papers with stale baselines",
@@ -118,6 +161,75 @@ class NotebookLMHandoffTest(unittest.TestCase):
 
             with self.assertRaisesRegex(OutputValidationError, "HANDOFF.md is missing"):
                 validate_source_dossier_files(root, job)
+
+    def test_validate_source_dossier_angle_requires_future_variation_guidance(self):
+        output = {
+            "episode_id": "episode-2026-05-12-01",
+            "title": "PEFT papers with stale baselines",
+            "episode_type": "paper_roundup",
+            "episode_angle": {**ANGLE, "what_to_vary_next_time": []},
+            "research_dossier_markdown": SUBSTANTIVE_DOSSIER,
+            "recommended_upload_sources": [],
+            "citations": ["data/reviews/arxiv-2604.01694.json"],
+            "missing_inputs": [],
+        }
+        job = {
+            "episode_id": "episode-2026-05-12-01",
+            "title": "PEFT papers with stale baselines",
+            "episode_type": "paper_roundup",
+            "paper_ids": ["arxiv-2604.01694"],
+            "review_paths": ["data/reviews/arxiv-2604.01694.json"],
+        }
+
+        with self.assertRaisesRegex(OutputValidationError, "what_to_vary_next_time must not be empty"):
+            validate_source_dossier_record(job, output, root=Path("."))
+
+    def test_validate_source_dossier_angle_requires_explicit_reuse_decision(self):
+        output = {
+            "episode_id": "episode-2026-05-12-01",
+            "title": "PEFT papers with stale baselines",
+            "episode_type": "paper_roundup",
+            "episode_angle": {**ANGLE, "angle_reuse_decision": ""},
+            "research_dossier_markdown": SUBSTANTIVE_DOSSIER,
+            "recommended_upload_sources": [],
+            "citations": ["data/reviews/arxiv-2604.01694.json"],
+            "missing_inputs": [],
+        }
+        job = {
+            "episode_id": "episode-2026-05-12-01",
+            "title": "PEFT papers with stale baselines",
+            "episode_type": "paper_roundup",
+            "paper_ids": ["arxiv-2604.01694"],
+            "review_paths": ["data/reviews/arxiv-2604.01694.json"],
+        }
+
+        with self.assertRaisesRegex(OutputValidationError, "angle_reuse_decision is invalid"):
+            validate_source_dossier_record(job, output, root=Path("."))
+
+    def test_validate_source_dossier_supporting_papers_accepts_short_known_ids(self):
+        output = {
+            "episode_id": "episode-short-id",
+            "title": "Legacy paper ID roundup",
+            "episode_type": "paper_roundup",
+            "episode_angle": {
+                **ANGLE,
+                "supporting_papers": ["cs/0123"],
+                "what_to_vary_next_time": ["Keep the legacy identifier path covered in future validation passes."],
+            },
+            "research_dossier_markdown": SUBSTANTIVE_DOSSIER.replace("arxiv-2604.01694", "cs/0123"),
+            "recommended_upload_sources": [],
+            "citations": ["data/reviews/cs-0123.json"],
+            "missing_inputs": [],
+        }
+        job = {
+            "episode_id": "episode-short-id",
+            "title": "Legacy paper ID roundup",
+            "episode_type": "paper_roundup",
+            "paper_ids": ["cs/0123"],
+            "review_paths": ["data/reviews/cs-0123.json"],
+        }
+
+        validate_source_dossier_record(job, output, root=Path("."))
 
 
 if __name__ == "__main__":

@@ -38,7 +38,7 @@ uv run python -m unittest discover -s tests -v
 - This is the `paper-radio` repo.
 - This repo is standalone for now. Reuse proven patterns from `landscape_of_consciousness`, but do not add a runtime dependency on that project until a shared boundary is obvious.
 - `agent_jobs/manifests/*.jsonl` and `agent_jobs/schemas/*.json` are generated artifacts. Derive schema paths from `paper_radio.agents.contracts`, not from job rows.
-- Do not commit PDFs, extracted paper fulltext, candidate batches, triage records, review JSON, generated job manifests, `script.json`, or NotebookLM audio exports. Keep shareable episode dossiers and curated memory in Git.
+- Do not commit PDFs, extracted paper fulltext, candidate batches, triage records, review JSON, generated job manifests, `script.json`, or NotebookLM audio exports. Keep shareable episode dossiers, `episode_angle.json`, `data/series/episode_angles.jsonl`, and curated memory in Git.
 - NotebookLM is only the final audio handoff target. Research, triage, review, scoring, and source-dossier generation should run through local Python plus headless Codex CLI or Claude Code jobs.
 - For NotebookLM audio, use Deep Dive format with Long length. Do not choose Debate as the NotebookLM format; critique and adversarial framing belong in the custom prompt and factual source dossier.
 - Keep generated paper, review, and episode records schema-shaped so they can be validated, resumed, and used as NotebookLM bundle inputs.
@@ -53,7 +53,7 @@ uv run python -m unittest discover -s tests -v
   1. run every required `review-<paper-id>` job
   2. validate that review records are substantive and not placeholders
   3. run the single source-dossier job for the episode
-  4. prepare the `notebooklm_bundle/research_dossier.md` handoff artifact
+  4. prepare the `notebooklm_bundle/research_dossier.md`, `notebooklm_bundle/HANDOFF.md`, and `episode_angle.json` handoff artifacts
 - `run-job` is low-level debugging/comparison only. Do not use it as the production path for a whole episode.
 
 ## Paper Radio Domain Rules

@@ -10,6 +10,7 @@ This generated directory holds the contracts for headless Codex or Claude Code r
 
 The `manifests/` files are local regenerated work queues and are intentionally
 ignored by Git. The schema files are deterministic generated contracts and stay
-reviewable.
+reviewable. Generated job rows should not carry schema paths; runners derive
+them from `paper_radio.agents.contracts`.
 
 Use `scripts/run_episode` for production episode runs so review readiness is checked before a source dossier is created.

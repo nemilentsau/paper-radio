@@ -6,9 +6,15 @@ from typing import Any
 
 from paper_radio.core.io import read_json
 from paper_radio.core.paths import display_path, resolve_project_path
+from paper_radio.episodes.angles import (
+    ANGLE_REUSE_DECISIONS,
+    build_episode_angle_record,
+    episode_angle_path,
+)
 from paper_radio.episodes.notebooklm_handoff import validate_notebooklm_handoff
 from paper_radio.memory.cards import MemoryValidationError, validate_memory_update_record
 from paper_radio.records.papers import paper_markdown_relpath, paper_pdf_relpath
+from paper_radio.triage.records import TRIAGE_DECISIONS, normalize_triage_decision, read_triage_json
 
 REVIEW_STRING_FIELDS = (
     "one_line_claim",
@@ -31,7 +37,15 @@ REVIEW_SCORE_FIELDS = (
     "replication_interest",
 )
 REVIEW_FIELDS = {"paper_id", *REVIEW_STRING_FIELDS, *REVIEW_LIST_FIELDS, *REVIEW_SCORE_FIELDS}
-
+TRIAGE_STRING_FIELDS = ("paper_id", "title", "core_claim", "triage_rationale")
+TRIAGE_LIST_FIELDS = ("topic_tags", "likely_red_flags")
+TRIAGE_SCORE_FIELDS = ("research_score_estimate", "podcast_score_estimate")
+TRIAGE_FIELDS = {
+    *TRIAGE_STRING_FIELDS,
+    *TRIAGE_LIST_FIELDS,
+    *TRIAGE_SCORE_FIELDS,
+    "decision",
+}
 SOURCE_DOSSIER_SECTIONS = (
     "## Episode Metadata",
     "## Why These Papers Are Grouped",
@@ -48,10 +62,21 @@ SOURCE_DOSSIER_FIELDS = {
     "episode_id",
     "title",
     "episode_type",
+    "episode_angle",
     "research_dossier_markdown",
     "recommended_upload_sources",
     "citations",
     "missing_inputs",
+}
+EPISODE_ANGLE_FIELDS = {
+    "lead_angle",
+    "brief_summary",
+    "secondary_angles",
+    "angle_reuse_decision",
+    "prior_episode_ids",
+    "selection_rationale",
+    "supporting_papers",
+    "what_to_vary_next_time",
 }
 PLACEHOLDER_EXACT_VALUES = {
     "placeholder",
@@ -75,11 +100,24 @@ PLACEHOLDER_PHRASES = (
 )
 MIN_REVIEW_TEXT_CHARS = 24
 MIN_REVIEW_LIST_ITEM_CHARS = 20
+MIN_TRIAGE_TEXT_CHARS = 8
+MIN_TRIAGE_LIST_ITEM_CHARS = 3
 MIN_SOURCE_DOSSIER_CHARS = 1200
 MIN_UPLOAD_RATIONALE_CHARS = 24
+MIN_LEAD_ANGLE_CHARS = 12
+MIN_ANGLE_SUMMARY_CHARS = 80
+MIN_ANGLE_RATIONALE_CHARS = 80
 
 
 class OutputValidationError(RuntimeError):
+    pass
+
+
+class GeneratedArtifactDriftError(OutputValidationError):
+    pass
+
+
+class UnsupportedJobKindError(OutputValidationError):
     pass
 
 
@@ -144,6 +182,67 @@ def validate_review_record(record: Mapping[str, Any], expected_paper_id: str, la
         raise OutputValidationError("Review output is not production-ready:\n- " + "\n- ".join(errors))
 
 
+def validate_triage_record(
+    record: Mapping[str, Any],
+    expected_paper_id: str | None = None,
+    label: str = "triage output",
+) -> None:
+    errors: list[str] = []
+    missing = TRIAGE_FIELDS - set(record)
+    extra = set(record) - TRIAGE_FIELDS
+    if missing:
+        errors.append(f"{label} is missing fields: {', '.join(sorted(missing))}")
+    if extra:
+        errors.append(f"{label} has unexpected fields: {', '.join(sorted(extra))}")
+    paper_id = record.get("paper_id")
+    if expected_paper_id is not None and paper_id != expected_paper_id:
+        errors.append(f"{label} has paper_id {paper_id!r}, expected {expected_paper_id!r}")
+    for field in TRIAGE_STRING_FIELDS:
+        value = record.get(field)
+        if not isinstance(value, str) or len(value.strip()) < MIN_TRIAGE_TEXT_CHARS:
+            errors.append(f"{label} has too-short field `{field}`")
+            continue
+        if _is_placeholder(value):
+            errors.append(f"{label} has placeholder field `{field}`")
+    for field in TRIAGE_LIST_FIELDS:
+        value = record.get(field)
+        if not isinstance(value, list) or not value:
+            errors.append(f"{label} has empty field `{field}`")
+            continue
+        for item in value:
+            if not isinstance(item, str) or len(item.strip()) < MIN_TRIAGE_LIST_ITEM_CHARS:
+                errors.append(f"{label} has too-short item in `{field}`")
+                break
+            if _is_placeholder(item):
+                errors.append(f"{label} has placeholder item in `{field}`")
+                break
+    for field in TRIAGE_SCORE_FIELDS:
+        value = record.get(field)
+        if isinstance(value, bool) or not isinstance(value, int | float) or not 0 <= value <= 10:
+            errors.append(f"{label} has invalid 0-10 score `{field}`")
+    decision = normalize_triage_decision(record.get("decision", ""))
+    if decision not in TRIAGE_DECISIONS:
+        errors.append(f"{label} has invalid decision {record.get('decision')!r}")
+    if errors:
+        raise OutputValidationError("Triage output is not production-ready:\n- " + "\n- ".join(errors))
+
+
+def load_valid_triage_record(
+    output_path: Path,
+    expected_paper_id: str | None = None,
+    label: str | None = None,
+) -> dict[str, Any]:
+    label = label or str(output_path)
+    if not output_path.exists():
+        raise OutputValidationError(f"Triage output is not production-ready:\n- {label} is missing")
+    try:
+        record = read_triage_json(output_path)
+    except RuntimeError as error:
+        raise OutputValidationError(f"Triage output is not production-ready:\n- {error}") from error
+    validate_triage_record(record, expected_paper_id, label)
+    return record
+
+
 def validate_review_file(root: Path, paper_id: str) -> None:
     path = root / "data" / "reviews" / f"{paper_id}.json"
     label = display_path(path, root)
@@ -173,11 +272,74 @@ def validate_source_dossier_record(
         expected = job.get(field)
         if expected is not None and output.get(field) != expected:
             errors.append(f"source dossier output has {field} {output.get(field)!r}, expected {expected!r}")
+    episode_angle = output.get("episode_angle")
+    paper_ids = {str(paper_id) for paper_id in _job_items(job, "paper_ids")}
+    if not isinstance(episode_angle, Mapping):
+        errors.append("source dossier output episode_angle must be an object")
+    else:
+        missing_angle_fields = EPISODE_ANGLE_FIELDS - set(episode_angle)
+        extra_angle_fields = set(episode_angle) - EPISODE_ANGLE_FIELDS
+        if missing_angle_fields:
+            errors.append(
+                "source dossier output episode_angle is missing fields: "
+                + ", ".join(sorted(missing_angle_fields))
+            )
+        if extra_angle_fields:
+            errors.append(
+                "source dossier output episode_angle has unexpected fields: "
+                + ", ".join(sorted(extra_angle_fields))
+            )
+        lead_angle = episode_angle.get("lead_angle")
+        if not isinstance(lead_angle, str) or len(lead_angle.strip()) < MIN_LEAD_ANGLE_CHARS:
+            errors.append("source dossier output episode_angle lead_angle is too short")
+        elif _is_placeholder(lead_angle):
+            errors.append("source dossier output episode_angle lead_angle contains placeholder text")
+        brief_summary = episode_angle.get("brief_summary")
+        if not isinstance(brief_summary, str) or len(brief_summary.strip()) < MIN_ANGLE_SUMMARY_CHARS:
+            errors.append("source dossier output episode_angle brief_summary is too short")
+        elif _is_placeholder(brief_summary):
+            errors.append("source dossier output episode_angle brief_summary contains placeholder text")
+        selection_rationale = episode_angle.get("selection_rationale")
+        if not isinstance(selection_rationale, str) or len(selection_rationale.strip()) < MIN_ANGLE_RATIONALE_CHARS:
+            errors.append("source dossier output episode_angle selection_rationale is too short")
+        elif _is_placeholder(selection_rationale):
+            errors.append("source dossier output episode_angle selection_rationale contains placeholder text")
+        if episode_angle.get("angle_reuse_decision") not in ANGLE_REUSE_DECISIONS:
+            errors.append("source dossier output episode_angle angle_reuse_decision is invalid")
+        for field in ("secondary_angles", "prior_episode_ids", "supporting_papers", "what_to_vary_next_time"):
+            value = episode_angle.get(field)
+            if not isinstance(value, list):
+                errors.append(f"source dossier output episode_angle {field} must be a list")
+                continue
+            for item in value:
+                if not isinstance(item, str):
+                    errors.append(f"source dossier output episode_angle {field} has too-short item")
+                    break
+                if field not in {"prior_episode_ids", "supporting_papers"} and len(item.strip()) < 8:
+                    errors.append(f"source dossier output episode_angle {field} has too-short item")
+                    break
+                if _is_placeholder(item):
+                    errors.append(f"source dossier output episode_angle {field} contains placeholder text")
+                    break
+        supporting_papers = episode_angle.get("supporting_papers")
+        if isinstance(supporting_papers, list):
+            if not supporting_papers:
+                errors.append("source dossier output episode_angle supporting_papers must not be empty")
+            unknown_supporting_papers = sorted(
+                str(paper_id) for paper_id in supporting_papers if str(paper_id) not in paper_ids
+            )
+            if unknown_supporting_papers:
+                errors.append(
+                    "source dossier output episode_angle supporting_papers has unknown paper_ids: "
+                    + ", ".join(unknown_supporting_papers)
+                )
+        what_to_vary_next_time = episode_angle.get("what_to_vary_next_time")
+        if isinstance(what_to_vary_next_time, list) and not what_to_vary_next_time:
+            errors.append("source dossier output episode_angle what_to_vary_next_time must not be empty")
     missing_inputs = output.get("missing_inputs")
     if not isinstance(missing_inputs, list) or missing_inputs:
         errors.append("source dossier output must have missing_inputs == []")
     recommended_upload_sources = output.get("recommended_upload_sources")
-    paper_ids = {str(paper_id) for paper_id in _job_items(job, "paper_ids")}
     if not isinstance(recommended_upload_sources, list):
         errors.append("source dossier output recommended_upload_sources must be a list")
     elif len(recommended_upload_sources) > 2:
@@ -269,9 +431,28 @@ def validate_source_dossier_files(root: Path, job: Mapping[str, object]) -> None
     validate_source_dossier_record(job, output, root=root)
     dossier = output["research_dossier_markdown"]
     if bundle_output_path.read_text(encoding="utf-8") != dossier:
+        raise GeneratedArtifactDriftError(
+            "Source dossier output is not production-ready:\n"
+            "- NotebookLM bundle differs from research_dossier_markdown; preserve or reconcile the manual edit"
+        )
+    angle_path = episode_angle_path(root, job)
+    if not angle_path.exists():
         raise OutputValidationError(
             "Source dossier output is not production-ready:\n"
-            "- NotebookLM bundle does not match research_dossier_markdown"
+            f"- {display_path(angle_path, root)} is missing"
+        )
+    try:
+        angle_record = read_json(angle_path)
+    except json.JSONDecodeError as error:
+        raise OutputValidationError(
+            "Source dossier output is not production-ready:\n"
+            f"- {display_path(angle_path, root)} is not valid JSON: {error}"
+        ) from error
+    expected_angle_record = build_episode_angle_record(root, job, output)
+    if angle_record != expected_angle_record:
+        raise GeneratedArtifactDriftError(
+            "Source dossier output is not production-ready:\n"
+            "- episode_angle.json differs from episode_angle; preserve or reconcile the manual edit"
         )
     try:
         validate_notebooklm_handoff(root, job)
@@ -281,7 +462,10 @@ def validate_source_dossier_files(root: Path, job: Mapping[str, object]) -> None
 
 def validate_job_output(root: Path, job: Mapping[str, object]) -> None:
     kind = str(job.get("kind", ""))
-    if kind == "review":
+    if kind == "triage":
+        output_path = resolve_project_path(root, job["output_path"])
+        load_valid_triage_record(output_path, str(job.get("paper_id", "")), display_path(output_path, root))
+    elif kind == "review":
         validate_review_file(root, str(job["paper_id"]))
     elif kind == "source_dossier":
         validate_source_dossier_files(root, job)
@@ -302,3 +486,5 @@ def validate_job_output(root: Path, job: Mapping[str, object]) -> None:
             validate_memory_update_record(job, output, root=root)
         except MemoryValidationError as error:
             raise OutputValidationError(str(error)) from error
+    else:
+        raise UnsupportedJobKindError(f"Unsupported job kind for output validation: {kind!r}")

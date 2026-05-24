@@ -12,6 +12,12 @@
 - Title: Frontier ML roundup for 2026-05-21
 - Episode type: frontier_ml_roundup
 
+## Episode Angle
+
+- Lead angle: Inspectable mechanisms that still stop before real decisions
+- Brief summary: This frontier episode rewards papers that expose mechanisms such as JIT web-agent planning, deep-research scoring, equilibrium reasoning, transfer scaling, and equivariant reconstruction, then asks what real decision remains unvalidated.
+- Selection rationale: The current papers are strongest when they make mechanisms inspectable, but the reviews repeatedly flag the same gap between inspectable proxy behavior and real workflow decisions. Extending the prior angle is warranted.
+
 ## Papers
 
 - `arxiv-2605.21470`
@@ -84,6 +90,7 @@ provenance. Important review details should be synthesized into `research_dossie
 ```text
 Use the uploaded research dossier as the controlling factual source material for a NotebookLM Deep Dive.
 Keep the tone analytical and concrete.
+Use this lead angle as the organizing frame: Inspectable mechanisms that still stop before real decisions
 Preserve critique, uncertainty, and paper-to-paper comparisons.
 Discuss both research quality and podcast value.
 If one or two original paper sources are also uploaded, use them only to sharpen details about those anchor papers.
