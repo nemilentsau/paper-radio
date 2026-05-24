@@ -15,6 +15,7 @@
 ## Episode Angle
 
 - Lead angle: External arbiters behind frontier claims
+- Reuse decision: hybrid
 - Brief summary: This batch is about frontier systems whose impressive claims become credible only through external scaffolding: motion-capture state for drones, population wearable labels and clinician rubrics for health, Lean verification for math, and LLM judges for political neutrality. The scaffolds are not incidental details; they define what counts as success, which caveats matter, and where the claims can fail outside the paper.
 - Selection rationale: A generic proxy-gap lead would be true, but it would blur what makes this batch specific. Each paper asks the model to operate in a consequential domain, and each paper depends on an external authority channel: global state, retrospective health labels, a formal verifier, or synthetic political judges. That is a sharper frame than a leaderboard or a broad benchmark critique, while still extending the prior hidden-interface and handoff-validation themes.
 
@@ -77,6 +78,7 @@ provenance. Important review details should be synthesized into `research_dossie
 Use the uploaded research dossier as the controlling factual source material for a NotebookLM Deep Dive.
 Keep the tone analytical and concrete.
 Use this lead angle as the organizing frame: External arbiters behind frontier claims
+Respect this editorial continuity decision: hybrid
 Preserve critique, uncertainty, and paper-to-paper comparisons.
 Discuss both research quality and podcast value.
 If one or two original paper sources are also uploaded, use them only to sharpen details about those anchor papers.

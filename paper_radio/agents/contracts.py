@@ -4,6 +4,7 @@ from typing import Any
 
 from paper_radio.contracts.schemas import (
     MEMORY_UPDATE_SCHEMA,
+    RESEARCH_IDEAS_SCHEMA,
     REVIEW_SCHEMA,
     SOURCE_DOSSIER_SCHEMA,
     TRIAGE_SCHEMA,
@@ -62,6 +63,13 @@ JOB_CONTRACTS: tuple[JobContract, ...] = (
         schema_name="source-dossier.schema.json",
         schema=SOURCE_DOSSIER_SCHEMA,
         prompt_contract="notebooklm_factual_source_dossier_v1",
+    ),
+    JobContract(
+        kind="research_ideas",
+        manifest_name="research-ideas.jsonl",
+        schema_name="research-ideas.schema.json",
+        schema=RESEARCH_IDEAS_SCHEMA,
+        prompt_contract="small_research_ideas_v1",
     ),
     JobContract(
         kind="promote_memory",

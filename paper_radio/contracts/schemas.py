@@ -137,6 +137,87 @@ SOURCE_DOSSIER_SCHEMA: dict[str, Any] = {
     "additionalProperties": False,
 }
 
+RESEARCH_IDEAS_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "episode_id": {"type": "string"},
+        "title": {"type": "string"},
+        "episode_type": {"type": "string"},
+        "ideas": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string"},
+                    "seed_papers": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+                    "angle": {
+                        "type": "string",
+                        "description": "The non-obvious standalone take, bridge, or probe motivated by the paper.",
+                    },
+                    "concrete_followup": {
+                        "type": "string",
+                        "description": "A tiny-to-medium next action; not a rerun of the paper's missing baselines.",
+                    },
+                    "why_it_is_interesting": {
+                        "type": "string",
+                        "description": (
+                            "Why this matters on its own as research or analysis, not because it helps an episode."
+                        ),
+                    },
+                    "why_not_just_fixing_the_paper": {
+                        "type": "string",
+                        "description": "How the idea differs from doing the authors' methodological cleanup.",
+                    },
+                    "estimated_effort": {"type": "string", "enum": ["tiny", "small", "medium"]},
+                    "priority": {"type": "string", "enum": ["primary", "secondary"]},
+                    "citations": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+                },
+                "required": [
+                    "title",
+                    "seed_papers",
+                    "angle",
+                    "concrete_followup",
+                    "why_it_is_interesting",
+                    "why_not_just_fixing_the_paper",
+                    "estimated_effort",
+                    "priority",
+                    "citations",
+                ],
+                "additionalProperties": False,
+            },
+        },
+        "backlog_ideas": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string"},
+                    "seed_papers": {"type": "array", "items": {"type": "string"}},
+                    "why_deprioritized": {"type": "string"},
+                    "citations": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["title", "seed_papers", "why_deprioritized", "citations"],
+                "additionalProperties": False,
+            },
+        },
+        "citations": {"type": "array", "items": {"type": "string"}},
+        "missing_inputs": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": [
+        "episode_id",
+        "title",
+        "episode_type",
+        "ideas",
+        "backlog_ideas",
+        "citations",
+        "missing_inputs",
+    ],
+    "additionalProperties": False,
+}
+
 MEMORY_UPDATE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {

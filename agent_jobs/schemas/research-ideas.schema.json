@@ -1,0 +1,140 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "backlog_ideas": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "citations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "seed_papers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "why_deprioritized": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "seed_papers",
+          "why_deprioritized",
+          "citations"
+        ],
+        "type": "object"
+      },
+      "maxItems": 3,
+      "type": "array"
+    },
+    "citations": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "episode_id": {
+      "type": "string"
+    },
+    "episode_type": {
+      "type": "string"
+    },
+    "ideas": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "angle": {
+            "description": "The non-obvious standalone take, bridge, or probe motivated by the paper.",
+            "type": "string"
+          },
+          "citations": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "concrete_followup": {
+            "description": "A tiny-to-medium next action; not a rerun of the paper's missing baselines.",
+            "type": "string"
+          },
+          "estimated_effort": {
+            "enum": [
+              "tiny",
+              "small",
+              "medium"
+            ],
+            "type": "string"
+          },
+          "priority": {
+            "enum": [
+              "primary",
+              "secondary"
+            ],
+            "type": "string"
+          },
+          "seed_papers": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "title": {
+            "type": "string"
+          },
+          "why_it_is_interesting": {
+            "description": "Why this matters on its own as research or analysis, not because it helps an episode.",
+            "type": "string"
+          },
+          "why_not_just_fixing_the_paper": {
+            "description": "How the idea differs from doing the authors' methodological cleanup.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "seed_papers",
+          "angle",
+          "concrete_followup",
+          "why_it_is_interesting",
+          "why_not_just_fixing_the_paper",
+          "estimated_effort",
+          "priority",
+          "citations"
+        ],
+        "type": "object"
+      },
+      "maxItems": 5,
+      "minItems": 1,
+      "type": "array"
+    },
+    "missing_inputs": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "title": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "episode_id",
+    "title",
+    "episode_type",
+    "ideas",
+    "backlog_ideas",
+    "citations",
+    "missing_inputs"
+  ],
+  "type": "object"
+}

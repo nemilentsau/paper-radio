@@ -3,7 +3,13 @@ from pathlib import Path
 from typing import Any
 
 from paper_radio.agents.contracts import manifest_path_for_kind
-from paper_radio.agents.jobs import find_job, promote_memory_job_id, review_job_id, source_dossier_job_id
+from paper_radio.agents.jobs import (
+    find_job,
+    promote_memory_job_id,
+    research_ideas_job_id,
+    review_job_id,
+    source_dossier_job_id,
+)
 from paper_radio.agents.runner import run_job
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.core.io import load_jsonl, read_json
@@ -14,6 +20,7 @@ from paper_radio.episodes.angles import (
     series_angle_index_path,
 )
 from paper_radio.episodes.notebooklm_handoff import handoff_path_for_bundle
+from paper_radio.episodes.research_ideas import research_ideas_markdown_path_for_job
 from paper_radio.episodes.source_outputs import (
     apply_source_dossier_completion_side_effects,
     load_source_dossier_output,
@@ -46,6 +53,10 @@ def _source_dossier_manifest_path(root: Path) -> Path:
 
 def _memory_update_manifest_path(root: Path) -> Path:
     return manifest_path_for_kind(root, "promote_memory")
+
+
+def _research_ideas_manifest_path(root: Path) -> Path:
+    return manifest_path_for_kind(root, "research_ideas")
 
 
 def _paper_ids(manifest: dict[str, Any]) -> list[str]:
@@ -117,6 +128,8 @@ def _job_freshness_output_paths(root: Path, job: dict[str, Any]) -> list[Path]:
                 episode_angle_path(root, job),
             ]
         )
+    elif job.get("kind") == "research_ideas":
+        output_paths.append(research_ideas_markdown_path_for_job(root, job))
     return output_paths
 
 
@@ -246,6 +259,13 @@ def plan_episode_jobs(episode_path: str, root: Path = PROJECT_ROOT) -> list[dict
     )
     plan.append(
         {
+            "kind": "research_ideas",
+            "manifest": str(_research_ideas_manifest_path(root)),
+            "job_id": research_ideas_job_id(str(manifest["episode_id"])),
+        }
+    )
+    plan.append(
+        {
             "kind": "promote_memory",
             "manifest": str(_memory_update_manifest_path(root)),
             "job_id": promote_memory_job_id(str(manifest["episode_id"])),
@@ -287,6 +307,10 @@ def run_episode(
     if review_outputs_changed or not _job_output_is_current(root, source_manifest, source_job_id):
         commands.append(run_job(source_manifest, source_job_id, agent, root=root))
         source_output_changed = True
+    research_ideas_manifest = _research_ideas_manifest_path(root)
+    research_ideas_job_id_value = research_ideas_job_id(episode_id)
+    if source_output_changed or not _job_output_is_current(root, research_ideas_manifest, research_ideas_job_id_value):
+        commands.append(run_job(research_ideas_manifest, research_ideas_job_id_value, agent, root=root))
     memory_manifest = _memory_update_manifest_path(root)
     memory_job_id = promote_memory_job_id(episode_id)
     if source_output_changed or not _job_output_is_current(root, memory_manifest, memory_job_id):

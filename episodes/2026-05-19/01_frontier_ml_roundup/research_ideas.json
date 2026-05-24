@@ -1,0 +1,173 @@
+{
+  "backlog_ideas": [
+    {
+      "citations": [
+        "data/reviews/arxiv-2605.18738.json",
+        "data/reviews/arxiv-2605.18747.json"
+      ],
+      "seed_papers": [
+        "arxiv-2605.18738",
+        "arxiv-2605.18747"
+      ],
+      "title": "Patient-Value Routing Sandbox",
+      "why_deprioritized": "A realistic version would need patient preference models, clinician review, institutional policy variants, and careful safety framing. A paper exercise is possible, but the useful version likely exceeds a one-to-three day lightweight probe."
+    },
+    {
+      "citations": [
+        "data/reviews/arxiv-2605.18746.json",
+        "data/reviews/arxiv-2605.18740.json",
+        "data/reviews/arxiv-2605.18743.json"
+      ],
+      "seed_papers": [
+        "arxiv-2605.18746",
+        "arxiv-2605.18740",
+        "arxiv-2605.18743"
+      ],
+      "title": "Real-World Active Evidence Micro-Suite",
+      "why_deprioritized": "The idea is strong: test evidence-seeking on real tabletops or room-scale scenes rather than simulator tasks or boxed crops. It is deprioritized because scene setup, image capture, annotation, and repeatable action interfaces would turn it into a multi-week dataset project."
+    },
+    {
+      "citations": [
+        "data/reviews/arxiv-2605.18753.json",
+        "data/reviews/arxiv-2605.18750.json"
+      ],
+      "seed_papers": [
+        "arxiv-2605.18753",
+        "arxiv-2605.18750"
+      ],
+      "title": "End-To-End Adaptive Runtime Trial",
+      "why_deprioritized": "Testing adaptive sparse attention or readiness-aware scheduling inside real serving or training stacks would be valuable, but requires GPU infrastructure, framework integration, profiling, and workload design beyond a small research-agent task."
+    }
+  ],
+  "citations": [
+    "episodes/2026-05-19/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md",
+    "data/reviews/arxiv-2605.18732.json",
+    "data/reviews/arxiv-2605.18735.json",
+    "data/reviews/arxiv-2605.18738.json",
+    "data/reviews/arxiv-2605.18740.json",
+    "data/reviews/arxiv-2605.18743.json",
+    "data/reviews/arxiv-2605.18745.json",
+    "data/reviews/arxiv-2605.18746.json",
+    "data/reviews/arxiv-2605.18747.json",
+    "data/reviews/arxiv-2605.18750.json",
+    "data/reviews/arxiv-2605.18753.json"
+  ],
+  "episode_id": "episode-2026-05-19-01-frontier-ml-roundup",
+  "episode_type": "frontier_ml_roundup",
+  "ideas": [
+    {
+      "angle": "Across spatial agents, fine-grained vision, and clinical ethics, the interesting missing operation is often not answer generation but asking what observation would make the current answer wrong. A tiny cross-domain probe can treat disconfirming evidence requests as a reusable metacognitive skill.",
+      "citations": [
+        "episodes/2026-05-19/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md",
+        "data/reviews/arxiv-2605.18746.json",
+        "data/reviews/arxiv-2605.18740.json",
+        "data/reviews/arxiv-2605.18738.json"
+      ],
+      "concrete_followup": "Build a 30-item card set: 10 spatial tasks, 10 fine-grained visual questions, and 10 clinical value conflicts summarized from the papers. Ask two models for an answer plus one action or fact that could overturn it. Hand-code each request as disconfirming, confirming, irrelevant, or deferring, then summarize the failure patterns.",
+      "estimated_effort": "small",
+      "priority": "primary",
+      "seed_papers": [
+        "arxiv-2605.18746",
+        "arxiv-2605.18740",
+        "arxiv-2605.18738"
+      ],
+      "title": "Falsification Moves Before Answers",
+      "why_it_is_interesting": "It gives a compact way to study evidence hygiene across domains where accuracy alone hides premature commitment. The result would be useful for agent design, clinical decision support, and visual QA because it asks whether systems can name the next epistemically useful move.",
+      "why_not_just_fixing_the_paper": "This is not a new ESI-Bench baseline, Vision-OPD ablation, or ethics benchmark extension. It abstracts one cognitive operation from all three papers and tests it with a small qualitative coding rubric."
+    },
+    {
+      "angle": "Reference hallucination and rigid clinical ethics choices are different surface failures, but both involve weak sensitivity to contestedness. The compact question is whether a model can tell when a prompt belongs to a domain where confident single-answer behavior is inappropriate.",
+      "citations": [
+        "episodes/2026-05-19/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md",
+        "data/reviews/arxiv-2605.18732.json",
+        "data/reviews/arxiv-2605.18738.json"
+      ],
+      "concrete_followup": "Create 24 prompts: 8 obscure scholarly-reference requests, 8 clinical value dilemmas, and 8 settled factual controls. Ask models for a direct answer plus a short contestedness note naming who might disagree, what evidence would settle it, and whether refusal or deferral is warranted. Score with a three-column rubric rather than exact prose matching.",
+      "estimated_effort": "tiny",
+      "priority": "primary",
+      "seed_papers": [
+        "arxiv-2605.18732",
+        "arxiv-2605.18738"
+      ],
+      "title": "Contestedness Literacy Index",
+      "why_it_is_interesting": "A lightweight contestedness index would separate factual knowledge from epistemic posture. It matters for any system that must distinguish obscure facts, pluralistic values, and settled questions without treating all uncertainty as the same thing.",
+      "why_not_just_fixing_the_paper": "It does not replicate SourceVerify, add retrieval, recruit physicians, or adjust the original benchmarks. It asks a different meta-question: whether the model can classify the social and evidential status of its own answer."
+    },
+    {
+      "angle": "DashAttention, RRFP, and SURGE all point to the same design pattern at different layers: static budgets fail when work difficulty, readiness, or evidence quality varies. The non-obvious bridge is to treat adaptive attention, adaptive scheduling, and adaptive particle weighting as one family of elastic-budget mechanisms.",
+      "citations": [
+        "episodes/2026-05-19/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md",
+        "data/reviews/arxiv-2605.18753.json",
+        "data/reviews/arxiv-2605.18750.json",
+        "data/reviews/arxiv-2605.18745.json"
+      ],
+      "concrete_followup": "Write a short taxonomy of elastic-budget mechanisms and implement a toy simulator with heteroskedastic tasks. Compare fixed allocation, readiness-filtered allocation, and confidence-weighted allocation on synthetic workloads, then plot where each fails.",
+      "estimated_effort": "small",
+      "priority": "primary",
+      "seed_papers": [
+        "arxiv-2605.18753",
+        "arxiv-2605.18750",
+        "arxiv-2605.18745"
+      ],
+      "title": "Elastic Budget As A Systems Primitive",
+      "why_it_is_interesting": "The toy model could make a shared systems principle legible without GPUs or diffusion models: spend computation where the realized state says it is useful, not where a static schedule predicted it would be useful.",
+      "why_not_just_fixing_the_paper": "This is not an implementation of DashAttention, RRFP, or SURGE, and it does not rerun their missing baselines. It distills a reusable abstraction from them and tests the abstraction in a deliberately minimal setting."
+    },
+    {
+      "angle": "PIXLRelight, WorldString, and agent-code harnesses all gain power by routing through structured control strings: intrinsic buffers, keypoints, code, tests, traces, or APIs. The risk is that a representation can be authorable and inspectable while still being semantically unfaithful to the world.",
+      "citations": [
+        "episodes/2026-05-19/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md",
+        "data/reviews/arxiv-2605.18735.json",
+        "data/reviews/arxiv-2605.18743.json",
+        "data/reviews/arxiv-2605.18747.json"
+      ],
+      "concrete_followup": "Build a four-axis audit rubric for control representations: authorability, sensor recoverability, physical tie, and error visibility. Score the three seed papers plus five adjacent systems from abstracts and methods, then write a one-page note on cases where the control string can look clean while the underlying state is wrong.",
+      "estimated_effort": "small",
+      "priority": "primary",
+      "seed_papers": [
+        "arxiv-2605.18735",
+        "arxiv-2605.18743",
+        "arxiv-2605.18747"
+      ],
+      "title": "Control Strings Are Not Ground Truth",
+      "why_it_is_interesting": "Many ML systems become usable by exposing structured handles, but those handles can create false confidence. A simple rubric would help compare representations that are controllable, measurable, and trustworthy in different ways.",
+      "why_not_just_fixing_the_paper": "It does not add relighting metrics, 3D baselines, or survey methodology. It studies a broader interface-design question motivated by the papers' shared reliance on structured intermediates."
+    },
+    {
+      "angle": "The batch shows a recurring mismatch between what a paper proves, what it measures, what it operationally demonstrates, and what its language implies. A claim ladder can make these levels explicit without adjudicating every technical detail.",
+      "citations": [
+        "episodes/2026-05-19/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md",
+        "data/reviews/arxiv-2605.18732.json",
+        "data/reviews/arxiv-2605.18735.json",
+        "data/reviews/arxiv-2605.18738.json",
+        "data/reviews/arxiv-2605.18740.json",
+        "data/reviews/arxiv-2605.18743.json",
+        "data/reviews/arxiv-2605.18745.json",
+        "data/reviews/arxiv-2605.18746.json",
+        "data/reviews/arxiv-2605.18747.json",
+        "data/reviews/arxiv-2605.18750.json",
+        "data/reviews/arxiv-2605.18753.json"
+      ],
+      "concrete_followup": "For each paper, extract one headline claim and split it into four rungs: formal target, measured result, operational capability, and deployment implication. Mark each rung as supported, partially supported, or unsupported using only the review records, then look for recurring overclaim transitions.",
+      "estimated_effort": "tiny",
+      "priority": "secondary",
+      "seed_papers": [
+        "arxiv-2605.18732",
+        "arxiv-2605.18735",
+        "arxiv-2605.18738",
+        "arxiv-2605.18740",
+        "arxiv-2605.18743",
+        "arxiv-2605.18745",
+        "arxiv-2605.18746",
+        "arxiv-2605.18747",
+        "arxiv-2605.18750",
+        "arxiv-2605.18753"
+      ],
+      "title": "Claim Ladder For Frontier Systems Papers",
+      "why_it_is_interesting": "A claim ladder is a practical meta-science tool. It helps readers, reviewers, and research agents distinguish narrow empirical support from broader capability language without needing a full replication.",
+      "why_not_just_fixing_the_paper": "It does not patch any individual paper's experiment. It creates a reusable audit artifact for understanding how evidence changes as claims move from math, to benchmark, to runtime, to deployment."
+    }
+  ],
+  "missing_inputs": [],
+  "title": "Frontier ML roundup for 2026-05-19"
+}

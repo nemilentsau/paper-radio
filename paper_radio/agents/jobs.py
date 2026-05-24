@@ -18,6 +18,10 @@ def source_dossier_job_id(episode_id: str) -> str:
     return f"{episode_id}-dossier"
 
 
+def research_ideas_job_id(episode_id: str) -> str:
+    return f"{episode_id}-research-ideas"
+
+
 def promote_memory_job_id(episode_id: str) -> str:
     return f"{episode_id}-promote-memory"
 
@@ -29,6 +33,7 @@ This generated directory holds the contracts for headless Codex or Claude Code r
 - `manifests/triage.jsonl`: fast paper triage jobs
 - `manifests/reviews.jsonl`: full paper review jobs
 - `manifests/source-dossiers.jsonl`: episode-level NotebookLM source dossier jobs
+- `manifests/research-ideas.jsonl`: small, episode-level follow-up idea jobs
 - `manifests/memory-updates.jsonl`: post-dossier durable memory promotion jobs
 - `schemas/*.schema.json`: generated structured output contracts passed to headless agents
 

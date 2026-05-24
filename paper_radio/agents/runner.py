@@ -12,6 +12,10 @@ from paper_radio.core.paths import resolve_project_path
 from paper_radio.discovery.source_fetch import validate_review_job_sources
 from paper_radio.episodes.angles import episode_angle_path
 from paper_radio.episodes.notebooklm_handoff import handoff_path_for_bundle
+from paper_radio.episodes.research_ideas import (
+    research_ideas_markdown_path_for_job,
+    write_research_ideas_generated_artifacts,
+)
 from paper_radio.episodes.source_outputs import (
     apply_source_dossier_completion_side_effects,
     write_source_dossier_generated_artifacts,
@@ -111,6 +115,39 @@ def _normalize_source_dossier_output(job: Mapping[str, object], output: Any) -> 
     return normalized
 
 
+def _normalize_research_ideas_output(job: Mapping[str, object], output: Any) -> Any:
+    if job.get("kind") != "research_ideas" or not isinstance(output, dict):
+        return output
+    normalized = dict(output)
+    for field in ("episode_id", "title", "episode_type"):
+        value = job.get(field)
+        if value is not None:
+            normalized[field] = str(value)
+
+    existing_citations = normalized.get("citations", [])
+    if not isinstance(existing_citations, list):
+        existing_citations = []
+    citations = [str(citation) for citation in existing_citations if str(citation)]
+    required_citations: list[object] = []
+    bundle_output_path = job.get("bundle_output_path")
+    if bundle_output_path:
+        required_citations.append(bundle_output_path)
+    review_paths = job.get("review_paths", [])
+    if isinstance(review_paths, list | tuple):
+        required_citations.extend(review_paths)
+    for required_citation in required_citations:
+        citation_text = str(required_citation)
+        if citation_text not in citations:
+            citations.append(citation_text)
+    normalized["citations"] = citations
+    return normalized
+
+
+def _normalize_job_output(job: Mapping[str, object], output: Any) -> Any:
+    output = _normalize_source_dossier_output(job, output)
+    return _normalize_research_ideas_output(job, output)
+
+
 def _extract_claude_output(stdout: str) -> Any:
     payload: Any = json.loads(stdout)
     if isinstance(payload, dict) and "structured_output" in payload:
@@ -132,7 +169,7 @@ def _extract_claude_output(stdout: str) -> Any:
 
 
 def _write_structured_output(job: Mapping[str, object], output: Any, root: Path) -> None:
-    output = _normalize_source_dossier_output(job, output)
+    output = _normalize_job_output(job, output)
     output_path = resolve_project_path(root, job["output_path"])
     output_path.parent.mkdir(parents=True, exist_ok=True)
     if isinstance(output, str):
@@ -141,6 +178,7 @@ def _write_structured_output(job: Mapping[str, object], output: Any, root: Path)
         output_path.write_text(json.dumps(output, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     if isinstance(output, Mapping):
         write_source_dossier_generated_artifacts(root, job, output)
+        write_research_ideas_generated_artifacts(root, job, output)
 
 
 def _write_codex_sidecar_outputs(job: Mapping[str, object], root: Path) -> None:
@@ -151,10 +189,11 @@ def _write_codex_sidecar_outputs(job: Mapping[str, object], root: Path) -> None:
         output = json.loads(output_path.read_text(encoding="utf-8"))
     except json.JSONDecodeError:
         return
-    output = _normalize_source_dossier_output(job, output)
+    output = _normalize_job_output(job, output)
     output_path.write_text(json.dumps(output, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     if isinstance(output, Mapping):
         write_source_dossier_generated_artifacts(root, job, output)
+        write_research_ideas_generated_artifacts(root, job, output)
 
 
 def _remove_invalid_outputs(job: Mapping[str, object], root: Path) -> None:
@@ -165,6 +204,8 @@ def _remove_invalid_outputs(job: Mapping[str, object], root: Path) -> None:
         if bundle_output_path:
             paths.append(handoff_path_for_bundle(resolve_project_path(root, bundle_output_path)))
         paths.append(episode_angle_path(root, job))
+    elif job.get("kind") == "research_ideas":
+        paths.append(research_ideas_markdown_path_for_job(root, job))
     for path in paths:
         if not path:
             continue
@@ -227,7 +268,7 @@ def run_job(
     else:
         result = subprocess.run(command, cwd=root, text=True, capture_output=True, check=True)
         output = _extract_claude_output(result.stdout)
-        output = _normalize_source_dossier_output(job, output)
+        output = _normalize_job_output(job, output)
         if job.get("kind") == "source_dossier" and isinstance(output, Mapping):
             validate_source_dossier_record(job, output, root=root)
         _write_structured_output(job, output, root)

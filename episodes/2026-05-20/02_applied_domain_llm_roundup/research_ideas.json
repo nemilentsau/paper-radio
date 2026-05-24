@@ -1,0 +1,149 @@
+{
+  "backlog_ideas": [
+    {
+      "citations": [
+        "data/reviews/arxiv-2605.19677.json",
+        "data/reviews/arxiv-2605.20158.json",
+        "data/reviews/arxiv-2605.20176.json"
+      ],
+      "seed_papers": [
+        "arxiv-2605.19677",
+        "arxiv-2605.20158",
+        "arxiv-2605.20176"
+      ],
+      "title": "Prospective Human Workflow Trials",
+      "why_deprioritized": "A live wet-lab, clinician, or expert-user study would be valuable, but it needs recruitment, protocol approval, domain supervision, and real task infrastructure. That is well beyond a one-to-three day follow-up."
+    },
+    {
+      "citations": [
+        "data/reviews/arxiv-2605.19747.json"
+      ],
+      "seed_papers": [
+        "arxiv-2605.19747"
+      ],
+      "title": "Disordered-Cathode Barrier Atlas",
+      "why_deprioritized": "A broad NEB or kinetic-Monte-Carlo validation over many NMC811 local environments would directly test the diffusion story, but it requires substantial DFT compute and specialist materials modeling time."
+    },
+    {
+      "citations": [
+        "data/reviews/arxiv-2605.19677.json"
+      ],
+      "seed_papers": [
+        "arxiv-2605.19677"
+      ],
+      "title": "Multi-Objective Cryomicroneedle Campaign",
+      "why_deprioritized": "Optimizing viability together with patch formation, insertion, dissolution, toxicity, sterility, and manufacturability is the right translational direction, but it becomes a full experimental program rather than a lightweight research probe."
+    }
+  ],
+  "citations": [
+    "episodes/2026-05-20/02_applied_domain_llm_roundup/notebooklm_bundle/research_dossier.md",
+    "data/reviews/arxiv-2605.19674.json",
+    "data/reviews/arxiv-2605.19677.json",
+    "data/reviews/arxiv-2605.19747.json",
+    "data/reviews/arxiv-2605.19895.json",
+    "data/reviews/arxiv-2605.20025.json",
+    "data/reviews/arxiv-2605.20098.json",
+    "data/reviews/arxiv-2605.20158.json",
+    "data/reviews/arxiv-2605.20176.json"
+  ],
+  "episode_id": "episode-2026-05-20-02-applied-domain-llm-roundup",
+  "episode_type": "applied_domain_llm_roundup",
+  "ideas": [
+    {
+      "angle": "Applied ML papers often validate the easiest measurable proxy, while the first real-world failure occurs one or two steps downstream. The non-obvious move is to catalog the first product or decision breakpoint, not the headline metric.",
+      "citations": [
+        "episodes/2026-05-20/02_applied_domain_llm_roundup/notebooklm_bundle/research_dossier.md",
+        "data/reviews/arxiv-2605.19677.json",
+        "data/reviews/arxiv-2605.19747.json",
+        "data/reviews/arxiv-2605.20158.json",
+        "data/reviews/arxiv-2605.20176.json"
+      ],
+      "concrete_followup": "Create one-page breakpoint cards for cryomicroneedles, NMC811 diffusion, CXR attribution, and clinical evidence-seeking. For each, fill in: validated proxy, claimed workflow step, first downstream failure, who would notice it, and the cheapest early warning signal.",
+      "estimated_effort": "small",
+      "priority": "primary",
+      "seed_papers": [
+        "arxiv-2605.19677",
+        "arxiv-2605.19747",
+        "arxiv-2605.20158",
+        "arxiv-2605.20176"
+      ],
+      "title": "Proxy-To-Product Breakpoint Cards",
+      "why_it_is_interesting": "It turns a vague complaint about surrogate metrics into a reusable diagnostic artifact for applied ML. The same card format can compare wet-lab optimization, clinical agents, medical explainability, and simulation workflows without pretending they share the same domain science.",
+      "why_not_just_fixing_the_paper": "This does not add a missing endpoint or baseline to any one paper. It studies the structure of proxy failure across domains and asks where evidence stops being decision-relevant."
+    },
+    {
+      "angle": "Clinical agents and fact-checking argument systems expose a deeper confound: a system can look more capable because it has a larger information surface, not because it reasons better over the same evidence.",
+      "citations": [
+        "data/reviews/arxiv-2605.20098.json",
+        "data/reviews/arxiv-2605.20176.json",
+        "episodes/2026-05-20/02_applied_domain_llm_roundup/notebooklm_bundle/research_dossier.md"
+      ],
+      "concrete_followup": "Build an information-surface ledger for 20 tasks drawn from public clinical QA, EHR-agent, or fact-checking examples. Mark whether the answer is available from curated context, raw records, specialized tools, web search, label-vocabulary lookup, or generated arguments without evidence.",
+      "estimated_effort": "small",
+      "priority": "primary",
+      "seed_papers": [
+        "arxiv-2605.20098",
+        "arxiv-2605.20176"
+      ],
+      "title": "Information Surface Ledger",
+      "why_it_is_interesting": "It gives researchers a compact way to distinguish evidence acquisition, tool privilege, label discovery, and reasoning. This matters for any agent benchmark where task success can come from changing what the model is allowed to see.",
+      "why_not_just_fixing_the_paper": "It is not a no-browser or retrieval-only ablation of ClinSeekAgent, and it is not adding retrieval to the argumentation verifier. It is a portable audit vocabulary for evidence access itself."
+    },
+    {
+      "angle": "Procedural faithfulness and external grounding are different properties. An argumentation verifier can be faithful to its generated argument graph while factually ungrounded; a CXR attribution map can overlap a causal box without proving clinical usefulness.",
+      "citations": [
+        "data/reviews/arxiv-2605.20098.json",
+        "data/reviews/arxiv-2605.20158.json",
+        "episodes/2026-05-20/02_applied_domain_llm_roundup/notebooklm_bundle/research_dossier.md"
+      ],
+      "concrete_followup": "Make a 2x2 grid with axes of procedural faithfulness and external grounding. Populate it with 25 examples: claim-verification explanations, CXR heatmaps, generated research reports, chain-of-thought rationales, and source-citing RAG answers. For each, write one sentence on what the artifact licenses a user to trust.",
+      "estimated_effort": "tiny",
+      "priority": "primary",
+      "seed_papers": [
+        "arxiv-2605.20098",
+        "arxiv-2605.20158",
+        "arxiv-2605.20025"
+      ],
+      "title": "Faithful But Ungrounded",
+      "why_it_is_interesting": "It clarifies a common interpretability trap: an explanation can honestly reflect a system's process while still failing to connect to the world. That distinction is useful across medical imaging, claim verification, and research automation.",
+      "why_not_just_fixing_the_paper": "This is not an explanation-quality benchmark or a new attribution method. It is a conceptual bridge that separates two meanings of trust that are often collapsed in evaluations."
+    },
+    {
+      "angle": "The important human-in-the-loop question is not simply how often humans intervene, but whether the intervention occurs before an irreversible or expensive domain commitment.",
+      "citations": [
+        "data/reviews/arxiv-2605.19677.json",
+        "data/reviews/arxiv-2605.20025.json",
+        "data/reviews/arxiv-2605.20176.json"
+      ],
+      "concrete_followup": "Pick three workflows: formulation selection, autonomous research execution, and clinical evidence-seeking. For each, draw a decision timeline and tag steps by reversibility, uncertainty, cost of error, and whether a human can inspect the evidence quickly. Derive a minimal pause policy from those tags.",
+      "estimated_effort": "small",
+      "priority": "primary",
+      "seed_papers": [
+        "arxiv-2605.19677",
+        "arxiv-2605.20025",
+        "arxiv-2605.20176"
+      ],
+      "title": "Irreversibility-Aware Human Checkpoints",
+      "why_it_is_interesting": "It reframes human oversight as a scheduling problem over workflow commitments. That is more precise than generic calls for expert review and can inform agent design, lab automation, and clinical decision support.",
+      "why_not_just_fixing_the_paper": "It does not rerun AutoResearchClaw with different checkpoints or add expert validation to ClinSeekAgent. It abstracts a decision-theoretic oversight pattern from several applied workflows."
+    },
+    {
+      "angle": "Strategic classification assumes a model of how people respond to rules. The small but sharp question is how institutional policy changes when the assumed behavioral model is wrong in type, not just in parameter value.",
+      "citations": [
+        "data/reviews/arxiv-2605.19674.json",
+        "episodes/2026-05-20/02_applied_domain_llm_roundup/notebooklm_bundle/research_dossier.md"
+      ],
+      "concrete_followup": "Create a toy threshold classifier with three non-prospect behavioral archetypes: avoidant applicants who opt out, rumor-followers who change the wrong feature, and broker-assisted applicants who coordinate on one manipulable feature. Trace whether each archetype creates over-defense, under-defense, or welfare-harm incentives.",
+      "estimated_effort": "tiny",
+      "priority": "primary",
+      "seed_papers": [
+        "arxiv-2605.19674"
+      ],
+      "title": "Behavioral Model Type Risk",
+      "why_it_is_interesting": "It makes the social assumption inside strategic classification visible. A policy can be mathematically coherent under one user model and harmful under another, even before fairness law or institutional constraints enter.",
+      "why_not_just_fixing_the_paper": "This is not a bounded-rational baseline for Pro-SF. It is a toy policy-risk probe about model-class misspecification and the incentives created by guessing human behavior."
+    }
+  ],
+  "missing_inputs": [],
+  "title": "Applied-domain LLM roundup"
+}

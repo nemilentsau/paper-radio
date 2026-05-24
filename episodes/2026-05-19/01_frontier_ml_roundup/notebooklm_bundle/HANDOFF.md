@@ -15,6 +15,7 @@
 ## Episode Angle
 
 - Lead angle: Evidence, state, and runtime bottlenecks beyond benchmark accuracy
+- Reuse decision: rotate
 - Brief summary: This episode frames frontier progress around the surrounding systems that make model claims usable: evidence seeking, embodied state, clinical values, adaptive attention, confabulation pressure, and runtime readiness.
 - Selection rationale: The batch is too heterogeneous for a single leaderboard story, but several reviews converge on the same question: what supporting interface or runtime condition must work before the headline model result matters?
 
@@ -91,6 +92,7 @@ provenance. Important review details should be synthesized into `research_dossie
 Use the uploaded research dossier as the controlling factual source material for a NotebookLM Deep Dive.
 Keep the tone analytical and concrete.
 Use this lead angle as the organizing frame: Evidence, state, and runtime bottlenecks beyond benchmark accuracy
+Respect this editorial continuity decision: rotate
 Preserve critique, uncertainty, and paper-to-paper comparisons.
 Discuss both research quality and podcast value.
 If one or two original paper sources are also uploaded, use them only to sharpen details about those anchor papers.

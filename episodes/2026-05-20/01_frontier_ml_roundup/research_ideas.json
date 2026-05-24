@@ -1,0 +1,164 @@
+{
+  "backlog_ideas": [
+    {
+      "citations": [
+        "data/reviews/arxiv-2605.20176.json",
+        "data/reviews/arxiv-2605.20174.json",
+        "data/reviews/arxiv-2605.20167.json"
+      ],
+      "seed_papers": [
+        "arxiv-2605.20176",
+        "arxiv-2605.20174",
+        "arxiv-2605.20167"
+      ],
+      "title": "Evidence-Surface Simulator",
+      "why_deprioritized": "Interesting but likely larger than a one-to-three day probe: building even a toy simulator where agents can trade off evidence cost, latency, privilege, and accuracy would require designing tasks, policies, and scoring rules."
+    },
+    {
+      "citations": [
+        "data/reviews/arxiv-2605.20173.json",
+        "data/reviews/arxiv-2605.20172.json",
+        "data/reviews/arxiv-2605.20179.json"
+      ],
+      "seed_papers": [
+        "arxiv-2605.20173",
+        "arxiv-2605.20172",
+        "arxiv-2605.20179"
+      ],
+      "title": "Runtime Control Pattern Atlas",
+      "why_deprioritized": "A full atlas across LLM agents, symbolic planners, and inference schedulers could become a useful taxonomy, but doing it well would require surveying many systems beyond this episode."
+    },
+    {
+      "citations": [
+        "data/reviews/arxiv-2605.20170.json",
+        "data/reviews/arxiv-2605.20182.json",
+        "data/reviews/arxiv-2605.20177.json"
+      ],
+      "seed_papers": [
+        "arxiv-2605.20170",
+        "arxiv-2605.20182",
+        "arxiv-2605.20177"
+      ],
+      "title": "Discrete Tokens Across Modalities",
+      "why_deprioritized": "A cross-domain theory of learned discrete tokens for graphs, EEG, and vision would be valuable, but it risks becoming a broad survey rather than a compact follow-up unless narrowed aggressively."
+    }
+  ],
+  "citations": [
+    "episodes/2026-05-20/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md",
+    "data/reviews/arxiv-2605.20164.json",
+    "data/reviews/arxiv-2605.20167.json",
+    "data/reviews/arxiv-2605.20170.json",
+    "data/reviews/arxiv-2605.20172.json",
+    "data/reviews/arxiv-2605.20173.json",
+    "data/reviews/arxiv-2605.20174.json",
+    "data/reviews/arxiv-2605.20176.json",
+    "data/reviews/arxiv-2605.20177.json",
+    "data/reviews/arxiv-2605.20179.json",
+    "data/reviews/arxiv-2605.20182.json"
+  ],
+  "episode_id": "episode-2026-05-20-01-frontier-ml-roundup",
+  "episode_type": "frontier_ml_roundup",
+  "ideas": [
+    {
+      "angle": "Many model evaluations silently reward wider access to evidence rather than better reasoning. Treat each task setting as an information budget with dimensions like time horizon, source type, tool specialization, label vocabulary access, and post-cutoff risk.",
+      "citations": [
+        "episodes/2026-05-20/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md",
+        "data/reviews/arxiv-2605.20176.json",
+        "data/reviews/arxiv-2605.20167.json",
+        "data/reviews/arxiv-2605.20174.json"
+      ],
+      "concrete_followup": "Make a one-page evidence-surface ledger and fill it for 15 task conditions across ClinSeekAgent, HaorFloodAlert, and AUDITS. Flag which reported gains could plausibly come from extra evidence, cleaner evidence, or specialized evidence tools.",
+      "estimated_effort": "small",
+      "priority": "primary",
+      "seed_papers": [
+        "arxiv-2605.20176",
+        "arxiv-2605.20167",
+        "arxiv-2605.20174"
+      ],
+      "title": "The Evidence-Surface Ledger",
+      "why_it_is_interesting": "It gives researchers a compact way to separate capability from access. That distinction matters in clinical, disaster, and forensic settings where information privileges can masquerade as intelligence.",
+      "why_not_just_fixing_the_paper": "This does not rerun any benchmark or add a missing baseline. It creates a reusable audit vocabulary for comparing how task setups allocate information."
+    },
+    {
+      "angle": "The stochastic-deterministic boundary and symbolic planning constraints point to the same design question: when should a system turn uncertain proposals into durable world changes? The interesting object is the commit rule, not the model.",
+      "citations": [
+        "data/reviews/arxiv-2605.20173.json",
+        "data/reviews/arxiv-2605.20172.json",
+        "data/reviews/arxiv-2605.20176.json"
+      ],
+      "concrete_followup": "Pick three workflows: clinical evidence retrieval, grid reconfiguration, and contract renewal. For each, write the proposer, verifier, commit artifact, reject signal, and rollback path in a five-row table.",
+      "estimated_effort": "tiny",
+      "priority": "primary",
+      "seed_papers": [
+        "arxiv-2605.20173",
+        "arxiv-2605.20172",
+        "arxiv-2605.20176"
+      ],
+      "title": "Commit Rules Are The Real Agent Architecture",
+      "why_it_is_interesting": "It converts vague agent safety language into operational design objects that can be inspected before deployment: who can commit, what must be verified, and what becomes irreversible.",
+      "why_not_just_fixing_the_paper": "It is not an empirical validation of the agent-architecture paper. It bridges agent runtime design with symbolic constraint systems to produce a small governance artifact."
+    },
+    {
+      "angle": "KoRe graph tokens and EEG microstate tokens both compress structured worlds into discrete symbols, but their trust claims differ: graph tokens compress explicit facts, while EEG tokens compress latent physiological patterns. A taxonomy of token accountability could clarify when discrete representations are inspectable versus merely convenient.",
+      "citations": [
+        "data/reviews/arxiv-2605.20170.json",
+        "data/reviews/arxiv-2605.20182.json",
+        "data/reviews/arxiv-2605.20177.json"
+      ],
+      "concrete_followup": "Create a 2x3 matrix with axes explicit-to-latent source structure and recoverable-to-nonrecoverable semantics. Place KoRe, EEG microstates, visual perception labels, tokenizer vocabularies, and rubric criteria in the matrix with one failure mode each.",
+      "estimated_effort": "tiny",
+      "priority": "primary",
+      "seed_papers": [
+        "arxiv-2605.20170",
+        "arxiv-2605.20182",
+        "arxiv-2605.20177",
+        "arxiv-2605.20164"
+      ],
+      "title": "Token Accountability Map",
+      "why_it_is_interesting": "Discrete tokens are increasingly used as bridges between messy data and model reasoning. This map asks whether those tokens carry auditable meaning or only improve downstream scores.",
+      "why_not_just_fixing_the_paper": "It does not test KoRe or EEG with stronger baselines. It reframes both as cases in a broader representational accountability problem."
+    },
+    {
+      "angle": "Several papers outsource key judgments to models: rubric scoring, perception-error diagnosis, clinical teacher trajectories, and benchmark labels. The question is not whether model judges are bad, but which decisions become institutional defaults when judges are embedded upstream of training or evaluation.",
+      "citations": [
+        "data/reviews/arxiv-2605.20164.json",
+        "data/reviews/arxiv-2605.20177.json",
+        "data/reviews/arxiv-2605.20176.json",
+        "data/reviews/arxiv-2605.20174.json"
+      ],
+      "concrete_followup": "Build a judge-dependence map for four papers. For each model-mediated judgment, mark whether it affects data creation, reward assignment, evaluation, error analysis, or deployment interpretation.",
+      "estimated_effort": "small",
+      "priority": "primary",
+      "seed_papers": [
+        "arxiv-2605.20164",
+        "arxiv-2605.20177",
+        "arxiv-2605.20176",
+        "arxiv-2605.20174"
+      ],
+      "title": "Where The Judge Enters The System",
+      "why_it_is_interesting": "Model-mediated judgment is becoming infrastructure. Mapping where it enters reveals whether a paper is using a judge as a measurement tool, a data generator, a reward function, or a hidden policy authority.",
+      "why_not_just_fixing_the_paper": "This is not a judge-noise ablation or a human-evaluation replacement. It is a structural audit of where judgment affects the research pipeline."
+    },
+    {
+      "angle": "AUDITS, HaorFloodAlert, and EEG tokenization all show that a dataset can become a proxy world with its own physics: masks, SAR labels, subject splits, synthetic history, and channel choices define what counts as reality. A useful follow-up is to name those proxy-world assumptions explicitly.",
+      "citations": [
+        "data/reviews/arxiv-2605.20174.json",
+        "data/reviews/arxiv-2605.20167.json",
+        "data/reviews/arxiv-2605.20182.json"
+      ],
+      "concrete_followup": "Write a compact proxy-world card for each dataset: what is treated as ground truth, what is synthetic, what is temporally or spatially constrained, what real-world mechanism is absent, and what artifact a model might learn.",
+      "estimated_effort": "small",
+      "priority": "primary",
+      "seed_papers": [
+        "arxiv-2605.20174",
+        "arxiv-2605.20167",
+        "arxiv-2605.20182"
+      ],
+      "title": "Proxy Worlds, Not Just Datasets",
+      "why_it_is_interesting": "It sharpens dataset criticism without stopping at generic 'synthetic data' warnings. The card format helps compare very different domains by the assumptions their datasets bake in.",
+      "why_not_just_fixing_the_paper": "It does not expand AUDITS, relabel SAR floods, or redo EEG splits. It produces a portable dataset-reading exercise."
+    }
+  ],
+  "missing_inputs": [],
+  "title": "Frontier ML roundup for 2026-05-20"
+}

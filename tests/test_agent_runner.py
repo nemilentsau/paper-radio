@@ -299,6 +299,80 @@ class AgentRunnerTest(unittest.TestCase):
                 run_job(manifest_path, "episode-2026-05-12-01-dossier", "claude", root=root)
 
     @patch("paper_radio.agents.runner.subprocess.run")
+    def test_run_claude_research_ideas_job_writes_json_and_markdown(self, run):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path = root / "agent_jobs" / "manifests" / "research-ideas.jsonl"
+            manifest_path.parent.mkdir(parents=True)
+            job = {
+                "job_id": "episode-2026-05-12-01-research-ideas",
+                "kind": "research_ideas",
+                "episode_id": "episode-2026-05-12-01",
+                "title": "PEFT papers with stale baselines",
+                "episode_type": "paper_roundup",
+                "paper_ids": ["arxiv-2604.01694"],
+                "review_paths": ["data/reviews/arxiv-2604.01694.json"],
+                "source_output_path": "episodes/2026-05-12/01_peft/script.json",
+                "bundle_output_path": "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
+                "output_path": "episodes/2026-05-12/01_peft/research_ideas.json",
+                "research_ideas_markdown_path": "episodes/2026-05-12/01_peft/research_ideas.md",
+            }
+            manifest_path.write_text(json.dumps(job) + "\n", encoding="utf-8")
+            raw_output = {
+                "episode_id": "episode-2026-05-12-01",
+                "title": "Small Research Follow-Ups For PEFT",
+                "episode_type": "paper_roundup",
+                "ideas": [
+                    {
+                        "title": "Budget pressure as a model-behavior diagnostic",
+                        "seed_papers": ["arxiv-2604.01694"],
+                        "angle": "Use budget language as a diagnostic for when adaptation claims depend on framing.",
+                        "concrete_followup": "Tag five prior claims by whether budget language carries the argument.",
+                        "why_it_is_interesting": (
+                            "It turns review critique into a compact diagnostic for comparing adaptation claims."
+                        ),
+                        "why_not_just_fixing_the_paper": (
+                            "It analyzes framing rather than patching the paper's experiments."
+                        ),
+                        "estimated_effort": "tiny",
+                        "priority": "primary",
+                        "citations": [
+                            "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
+                            "data/reviews/arxiv-2604.01694.json",
+                        ],
+                    }
+                ],
+                "backlog_ideas": [],
+                "citations": [],
+                "missing_inputs": [],
+            }
+            output = {
+                **raw_output,
+                "title": "PEFT papers with stale baselines",
+                "citations": [
+                    "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
+                    "data/reviews/arxiv-2604.01694.json",
+                ],
+            }
+            run.side_effect = [
+                subprocess.CompletedProcess(args=["claude", "--version"], returncode=0, stdout="2.1.138", stderr=""),
+                subprocess.CompletedProcess(
+                    args=["claude", "-p"],
+                    returncode=0,
+                    stdout=json.dumps({"result": raw_output}),
+                ),
+            ]
+
+            run_job(manifest_path, "episode-2026-05-12-01-research-ideas", "claude", root=root)
+
+            output_path = root / "episodes" / "2026-05-12" / "01_peft" / "research_ideas.json"
+            markdown_path = root / "episodes" / "2026-05-12" / "01_peft" / "research_ideas.md"
+            schema_path = root / "agent_jobs" / "schemas" / "research-ideas.schema.json"
+            self.assertEqual(json.loads(output_path.read_text(encoding="utf-8")), output)
+            self.assertIn("# Research Ideas", markdown_path.read_text(encoding="utf-8"))
+            self.assertEqual(json.loads(schema_path.read_text(encoding="utf-8")), schema_for_kind("research_ideas"))
+
+    @patch("paper_radio.agents.runner.subprocess.run")
     def test_check_agent_available_reports_broken_cli_stderr(self, run):
         run.return_value = subprocess.CompletedProcess(
             args=["codex", "--version"],
