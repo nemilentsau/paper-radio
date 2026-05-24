@@ -14,7 +14,7 @@ from paper_radio.episodes.angles import (
 from paper_radio.episodes.notebooklm_handoff import validate_notebooklm_handoff
 from paper_radio.memory.cards import MemoryValidationError, validate_memory_update_record
 from paper_radio.records.papers import paper_markdown_relpath, paper_pdf_relpath
-from paper_radio.triage.promotion import normalize_triage_decision
+from paper_radio.triage.records import TRIAGE_DECISIONS, normalize_triage_decision, read_triage_json
 
 REVIEW_STRING_FIELDS = (
     "one_line_claim",
@@ -46,8 +46,6 @@ TRIAGE_FIELDS = {
     *TRIAGE_SCORE_FIELDS,
     "decision",
 }
-TRIAGE_DECISIONS = ("advance_to_review", "queue_for_review", "skip")
-
 SOURCE_DOSSIER_SECTIONS = (
     "## Episode Metadata",
     "## Why These Papers Are Grouped",
@@ -227,6 +225,22 @@ def validate_triage_record(
         errors.append(f"{label} has invalid decision {record.get('decision')!r}")
     if errors:
         raise OutputValidationError("Triage output is not production-ready:\n- " + "\n- ".join(errors))
+
+
+def load_valid_triage_record(
+    output_path: Path,
+    expected_paper_id: str | None = None,
+    label: str | None = None,
+) -> dict[str, Any]:
+    label = label or str(output_path)
+    if not output_path.exists():
+        raise OutputValidationError(f"Triage output is not production-ready:\n- {label} is missing")
+    try:
+        record = read_triage_json(output_path)
+    except RuntimeError as error:
+        raise OutputValidationError(f"Triage output is not production-ready:\n- {error}") from error
+    validate_triage_record(record, expected_paper_id, label)
+    return record
 
 
 def validate_review_file(root: Path, paper_id: str) -> None:
@@ -450,23 +464,7 @@ def validate_job_output(root: Path, job: Mapping[str, object]) -> None:
     kind = str(job.get("kind", ""))
     if kind == "triage":
         output_path = resolve_project_path(root, job["output_path"])
-        if not output_path.exists():
-            raise OutputValidationError(
-                f"Triage output is not production-ready:\n- {display_path(output_path, root)} is missing"
-            )
-        try:
-            record = read_json(output_path)
-        except json.JSONDecodeError as error:
-            raise OutputValidationError(
-                "Triage output is not production-ready:\n"
-                f"- {display_path(output_path, root)} is not valid JSON: {error}"
-            ) from error
-        if not isinstance(record, Mapping):
-            raise OutputValidationError(
-                "Triage output is not production-ready:\n"
-                f"- {display_path(output_path, root)} must contain an object"
-            )
-        validate_triage_record(record, str(job.get("paper_id", "")), display_path(output_path, root))
+        load_valid_triage_record(output_path, str(job.get("paper_id", "")), display_path(output_path, root))
     elif kind == "review":
         validate_review_file(root, str(job["paper_id"]))
     elif kind == "source_dossier":

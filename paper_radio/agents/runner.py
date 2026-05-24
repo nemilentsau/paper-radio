@@ -10,14 +10,13 @@ from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.core.io import write_json
 from paper_radio.core.paths import resolve_project_path
 from paper_radio.discovery.source_fetch import validate_review_job_sources
-from paper_radio.episodes.angles import (
-    episode_angle_path,
-    upsert_episode_angle_index,
-    write_episode_angle_file,
+from paper_radio.episodes.angles import episode_angle_path
+from paper_radio.episodes.notebooklm_handoff import handoff_path_for_bundle
+from paper_radio.episodes.source_outputs import (
+    apply_source_dossier_completion_side_effects,
+    write_source_dossier_generated_artifacts,
 )
-from paper_radio.episodes.notebooklm_handoff import handoff_path_for_bundle, render_notebooklm_handoff
 from paper_radio.memory.cards import apply_memory_update_file
-from paper_radio.memory.notes import write_memory_note
 from paper_radio.prompts import build_job_prompt
 from paper_radio.validation.outputs import (
     GeneratedArtifactDriftError,
@@ -132,23 +131,6 @@ def _extract_claude_output(stdout: str) -> Any:
     return output
 
 
-def _write_source_dossier_bundle(job: Mapping[str, object], output: Any, root: Path) -> None:
-    if str(job.get("kind", "")) != "source_dossier":
-        return
-    if not isinstance(output, dict):
-        return
-    dossier = output.get("research_dossier_markdown")
-    bundle_output_path = job.get("bundle_output_path")
-    if not isinstance(dossier, str) or not bundle_output_path:
-        return
-    dossier_path = resolve_project_path(root, bundle_output_path)
-    dossier_path.parent.mkdir(parents=True, exist_ok=True)
-    dossier_path.write_text(dossier, encoding="utf-8")
-    handoff_path = handoff_path_for_bundle(dossier_path)
-    handoff_path.write_text(render_notebooklm_handoff(job, output), encoding="utf-8")
-    write_episode_angle_file(root, job, output)
-
-
 def _write_structured_output(job: Mapping[str, object], output: Any, root: Path) -> None:
     output = _normalize_source_dossier_output(job, output)
     output_path = resolve_project_path(root, job["output_path"])
@@ -157,7 +139,8 @@ def _write_structured_output(job: Mapping[str, object], output: Any, root: Path)
         output_path.write_text(output, encoding="utf-8")
     else:
         output_path.write_text(json.dumps(output, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    _write_source_dossier_bundle(job, output, root)
+    if isinstance(output, Mapping):
+        write_source_dossier_generated_artifacts(root, job, output)
 
 
 def _write_codex_sidecar_outputs(job: Mapping[str, object], root: Path) -> None:
@@ -170,7 +153,8 @@ def _write_codex_sidecar_outputs(job: Mapping[str, object], root: Path) -> None:
         return
     output = _normalize_source_dossier_output(job, output)
     output_path.write_text(json.dumps(output, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    _write_source_dossier_bundle(job, output, root)
+    if isinstance(output, Mapping):
+        write_source_dossier_generated_artifacts(root, job, output)
 
 
 def _remove_invalid_outputs(job: Mapping[str, object], root: Path) -> None:
@@ -205,8 +189,7 @@ def _apply_valid_job_side_effects(job: Mapping[str, object], root: Path) -> None
         output_path = resolve_project_path(root, job["output_path"])
         output = json.loads(output_path.read_text(encoding="utf-8"))
         if isinstance(output, Mapping):
-            upsert_episode_angle_index(root, job, output)
-            write_memory_note(root, job, output)
+            apply_source_dossier_completion_side_effects(root, job, output)
     elif kind == "promote_memory":
         apply_memory_update_file(root, job)
 

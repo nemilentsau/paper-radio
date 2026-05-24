@@ -482,7 +482,7 @@ class DailyRunTest(unittest.TestCase):
                 patch("paper_radio.episodes.daily.write_triage_job_manifest", side_effect=fake_plan_triage),
                 patch("paper_radio.episodes.daily.run_job"),
             ):
-                with self.assertRaisesRegex(RuntimeError, "Missing triage record"):
+                with self.assertRaisesRegex(RuntimeError, "is missing"):
                     run_daily(
                         root=root,
                         run_date="2026-05-13",
@@ -539,7 +539,7 @@ class DailyRunTest(unittest.TestCase):
                 patch("paper_radio.episodes.daily.write_triage_job_manifest", side_effect=fake_plan_triage),
                 patch("paper_radio.episodes.daily.run_job"),
             ):
-                with self.assertRaisesRegex(RuntimeError, "Invalid triage score"):
+                with self.assertRaisesRegex(RuntimeError, "invalid 0-10 score"):
                     run_daily(
                         root=root,
                         run_date="2026-05-13",
@@ -596,7 +596,7 @@ class DailyRunTest(unittest.TestCase):
                 patch("paper_radio.episodes.daily.write_triage_job_manifest", side_effect=fake_plan_triage),
                 patch("paper_radio.episodes.daily.run_job"),
             ):
-                with self.assertRaisesRegex(RuntimeError, "Invalid triage score"):
+                with self.assertRaisesRegex(RuntimeError, "invalid 0-10 score"):
                     run_daily(
                         root=root,
                         run_date="2026-05-13",

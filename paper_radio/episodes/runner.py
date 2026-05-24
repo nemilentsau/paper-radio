@@ -9,13 +9,16 @@ from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.core.io import load_jsonl, read_json
 from paper_radio.core.paths import resolve_project_path
 from paper_radio.episodes.angles import (
+    build_episode_angle_record,
     episode_angle_path,
     series_angle_index_path,
-    upsert_episode_angle_index,
-    write_episode_angle_file,
 )
-from paper_radio.episodes.notebooklm_handoff import handoff_path_for_bundle, render_notebooklm_handoff
-from paper_radio.memory.notes import write_memory_note
+from paper_radio.episodes.notebooklm_handoff import handoff_path_for_bundle
+from paper_radio.episodes.source_outputs import (
+    apply_source_dossier_completion_side_effects,
+    load_source_dossier_output,
+    write_source_dossier_generated_artifacts,
+)
 from paper_radio.validation.outputs import (
     GeneratedArtifactDriftError,
     OutputValidationError,
@@ -162,28 +165,27 @@ def _source_side_effects_current(root: Path, job: dict[str, Any]) -> bool:
     if memory_note_path and not resolve_project_path(root, memory_note_path).is_file():
         return False
     episode_id = str(job.get("episode_id", ""))
+    output = load_source_dossier_output(root, job)
+    if output is None:
+        return False
+    expected_angle_record = build_episode_angle_record(root, job, output)
     try:
         angle_rows = load_jsonl(series_angle_index_path(root))
     except (json.JSONDecodeError, ValueError):
         return False
-    return any(str(row.get("episode_id", "")) == episode_id for row in angle_rows)
+    return any(row == expected_angle_record for row in angle_rows if str(row.get("episode_id", "")) == episode_id)
 
 
-def _repair_source_side_effects(root: Path, job: dict[str, Any]) -> None:
-    if job.get("kind") == "source_dossier":
-        output = read_json(resolve_project_path(root, job["output_path"]))
-        if isinstance(output, dict):
-            write_episode_angle_file(root, job, output)
-            bundle_output_path = resolve_project_path(root, job["bundle_output_path"])
-            if bundle_output_path.is_file():
-                handoff_path_for_bundle(bundle_output_path).write_text(
-                    render_notebooklm_handoff(job, output),
-                    encoding="utf-8",
-                )
-            upsert_episode_angle_index(root, job, output)
-            memory_note_path = job.get("memory_note_path")
-            if memory_note_path and not resolve_project_path(root, memory_note_path).is_file():
-                write_memory_note(root, job, output)
+def _repair_source_side_effects(root: Path, job: dict[str, Any]) -> bool:
+    if job.get("kind") != "source_dossier":
+        return True
+    output = load_source_dossier_output(root, job)
+    if output is None:
+        return False
+    if not write_source_dossier_generated_artifacts(root, job, output):
+        return False
+    apply_source_dossier_completion_side_effects(root, job, output)
+    return True
 
 
 def _job_output_is_current(root: Path, manifest_path: Path, job_id: str) -> bool:
@@ -199,7 +201,8 @@ def _job_output_is_current(root: Path, manifest_path: Path, job_id: str) -> bool
         raise
     except OutputValidationError:
         if job.get("kind") == "source_dossier":
-            _repair_source_side_effects(root, job)
+            if not _repair_source_side_effects(root, job):
+                return False
             try:
                 validate_job_output(root, job)
             except GeneratedArtifactDriftError as error:
@@ -219,7 +222,8 @@ def _job_output_is_current(root: Path, manifest_path: Path, job_id: str) -> bool
         if not _memory_side_effects_present(root, job):
             return False
         if not _source_side_effects_current(root, job):
-            _repair_source_side_effects(root, job)
+            if not _repair_source_side_effects(root, job):
+                return False
         return _source_side_effects_current(root, job)
     except KeyError as error:
         raise RuntimeError(f"Job {job_id!r} in {manifest_path} is missing required field {error}") from error

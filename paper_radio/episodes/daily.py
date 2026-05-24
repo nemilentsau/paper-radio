@@ -21,7 +21,9 @@ from paper_radio.episodes.planning import write_episode_job_manifests
 from paper_radio.episodes.runner import run_episode
 from paper_radio.records.papers import load_paper_record
 from paper_radio.triage.planning import TriageJobPlan, write_triage_job_manifest
-from paper_radio.triage.promotion import SELECTED_TRIAGE_DECISIONS, normalize_triage_decision, promote_triage_results
+from paper_radio.triage.promotion import promote_triage_results
+from paper_radio.triage.records import SELECTED_TRIAGE_DECISIONS, normalize_triage_decision, triage_score
+from paper_radio.validation.outputs import load_valid_triage_record
 
 DEFAULT_DAILY_CATEGORIES = ("cs.LG", "cs.CL", "cs.AI")
 DEFAULT_DAILY_MAX_RESULTS = 10
@@ -173,19 +175,6 @@ def _ensure_sources(root: Path, paper_ids: list[str]) -> list[str]:
     return fetched_paper_ids
 
 
-def _triage_score(value: object, *, path: Path, field: str) -> float:
-    if isinstance(value, bool):
-        raise RuntimeError(f"Invalid triage score {field!r} in {path}: expected a number, got {value!r}")
-    if isinstance(value, int | float):
-        return float(value)
-    if isinstance(value, str):
-        try:
-            return float(value)
-        except ValueError:
-            pass
-    raise RuntimeError(f"Invalid triage score {field!r} in {path}: expected a number, got {value!r}")
-
-
 def _limit_episode_paper_ids(
     root: Path,
     paper_ids: list[str],
@@ -200,12 +189,7 @@ def _limit_episode_paper_ids(
         if paper_id in used_paper_ids:
             continue
         triage_path = root / "data" / "triage" / f"{paper_id}.json"
-        try:
-            triage = read_json(triage_path)
-        except FileNotFoundError as error:
-            raise RuntimeError(f"Missing triage record for selected paper {paper_id}: {triage_path}") from error
-        if not isinstance(triage, dict):
-            raise RuntimeError(f"Invalid triage record at {triage_path}: expected an object")
+        triage = load_valid_triage_record(triage_path, expected_paper_id=paper_id)
         decision = normalize_triage_decision(triage.get("decision", ""))
         if decision not in SELECTED_TRIAGE_DECISIONS:
             continue
@@ -214,8 +198,8 @@ def _limit_episode_paper_ids(
             continue
         ranked.append(
             (
-                _triage_score(triage.get("podcast_score_estimate"), path=triage_path, field="podcast_score_estimate"),
-                _triage_score(
+                triage_score(triage.get("podcast_score_estimate"), path=triage_path, field="podcast_score_estimate"),
+                triage_score(
                     triage.get("research_score_estimate"),
                     path=triage_path,
                     field="research_score_estimate",

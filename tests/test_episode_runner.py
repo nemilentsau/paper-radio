@@ -522,6 +522,55 @@ These papers are useful but incomplete. The listener should ask which comparison
                 ["episode-2026-05-12-01"],
             )
 
+    def test_run_episode_reruns_when_source_output_is_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paper_ids = ["arxiv-2604.01694"]
+            self._write_episode_manifest(root, paper_ids)
+            self._write_substantive_review(root, paper_ids[0])
+            source_job = self._source_dossier_job(paper_ids)
+            memory_job = self._memory_job(paper_ids)
+            self._write_job_manifests(root, source_job, memory_job)
+
+            def fake_run_job(manifest: Path, job_id: str, agent: str, *, root: Path) -> list[str]:
+                if job_id == source_job["job_id"]:
+                    self._write_source_outputs(root, source_job)
+                elif job_id == memory_job["job_id"]:
+                    self._write_memory_output(root, memory_job)
+                return [str(manifest), job_id, agent]
+
+            with patch("paper_radio.episodes.runner.run_job", side_effect=fake_run_job):
+                commands = run_episode("episodes/2026-05-12/01_peft", "codex", root=root)
+
+            self.assertEqual(
+                [command[1] for command in commands],
+                ["episode-2026-05-12-01-dossier", "episode-2026-05-12-01-promote-memory"],
+            )
+            self.assertTrue((root / "episodes" / "2026-05-12" / "01_peft" / "script.json").exists())
+
+    def test_run_episode_repairs_stale_angle_index_without_rerunning_dossier(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paper_ids = ["arxiv-2604.01694"]
+            self._write_episode_manifest(root, paper_ids)
+            self._write_substantive_review(root, paper_ids[0])
+            self._write_valid_episode_outputs(root, paper_ids)
+            angle_index = series_angle_index_path(root)
+            angle_index.parent.mkdir(parents=True, exist_ok=True)
+            angle_index.write_text(
+                json.dumps({"episode_id": "episode-2026-05-12-01", "lead_angle": "Stale angle"}) + "\n",
+                encoding="utf-8",
+            )
+
+            def fail_run_job(*args, **kwargs):
+                raise AssertionError("stale generated index should repair without rerunning")
+
+            with patch("paper_radio.episodes.runner.run_job", side_effect=fail_run_job):
+                commands = run_episode("episodes/2026-05-12/01_peft", "codex", root=root)
+
+            self.assertEqual(commands, [])
+            self.assertEqual(load_jsonl(angle_index)[0]["lead_angle"], "Budget-matched PEFT evidence")
+
     def test_run_episode_repairs_missing_angle_sidecar_without_rerunning_dossier(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
