@@ -1,9 +1,9 @@
-import { jsonError, runPaperRadio } from "@/lib/python";
+import { jsonError, runPaperRadioJson } from "@/lib/python";
 
 export async function POST(request: Request) {
   try {
     const body = (await request.json()) as { episode_path?: string; status?: string; notes?: string };
-    const stdout = await runPaperRadio([
+    const row = await runPaperRadioJson([
       "editorial-save-episode-review",
       "--episode-path",
       body.episode_path ?? "",
@@ -11,10 +11,9 @@ export async function POST(request: Request) {
       body.status ?? "",
       "--notes",
       body.notes ?? "",
-    ]);
-    return Response.json(JSON.parse(stdout));
+    ], { invalidateIndex: true });
+    return Response.json(row);
   } catch (error) {
     return jsonError(error);
   }
 }
-
