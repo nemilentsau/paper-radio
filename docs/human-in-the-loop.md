@@ -12,14 +12,14 @@ remembered for future runs.
 - Preserve durable decisions and notes separately from generated intermediate
   artifacts.
 - Keep the pipeline reproducible: every saved decision should point back to
-  candidate, triage, review, source, and episode records.
+  candidate, shortlist, review, source, and episode records.
 - Support both core CS and applied-domain runs with the same review surface.
 
 ## Current Manual Cut
 
 For the 2026-05-21 applied-domain run, use a simple rule:
 
-- sort fresh triage records by `podcast_score_estimate`
+- sort fresh shortlist records by `podcast_score_estimate`
 - exclude papers already used in prior episode manifests
 - use human preference to break close ties
 - keep the top three for in-depth review
@@ -42,7 +42,7 @@ Primary screens:
 
 - Candidate inbox: table of fresh candidates with title, source, categories,
   applied presets, research score, podcast score, decision, and duplicate status.
-- Paper drawer: abstract, source metadata, triage rationale, red flags, links to
+- Paper drawer: abstract, source metadata, shortlist rationale, red flags, links to
   arXiv, local paper record, review record, and episode usage.
 - Selection board: ranked shortlist with drag/drop ordering, score filters, and
   explicit "keep for review" / "skip" actions.
@@ -65,7 +65,7 @@ Useful controls:
 Generated artifacts should stay reproducible and mostly ignored by Git:
 
 - `data/candidates/...`
-- `data/triage/...`
+- `data/triage/shortlists/...`
 - `data/reviews/...`
 - `agent_jobs/manifests/...`
 - PDF and extracted full-text sources
@@ -103,9 +103,8 @@ existing pipeline operations without requiring shell use from the UI.
 Initial endpoints or service commands:
 
 - list candidate batches
-- list candidates with joined triage/review/episode-usage status
+- list candidates with joined shortlist/review/episode-usage status
 - save human selection notes
-- promote selected triage records
 - fetch sources for selected papers
 - create episode manifest
 - plan episode jobs

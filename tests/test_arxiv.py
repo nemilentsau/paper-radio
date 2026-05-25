@@ -14,6 +14,7 @@ from paper_radio.discovery.arxiv import (
     ArxivThrottleError,
     build_arxiv_query_url,
     build_arxiv_search_query_url,
+    build_submitted_date_search_query,
     fetch_arxiv_records,
     fetch_text,
     parse_arxiv_atom,
@@ -53,7 +54,6 @@ SAMPLE_ATOM = """<?xml version="1.0" encoding="UTF-8"?>
 </feed>
 """
 
-
 class FakeResponse:
     def __init__(self, body: bytes) -> None:
         self.body = body
@@ -89,6 +89,14 @@ class ArxivTest(unittest.TestCase):
         self.assertEqual(query["search_query"], [search_query])
         self.assertEqual(query["start"], ["10"])
         self.assertEqual(query["max_results"], ["25"])
+
+    def test_build_submitted_date_search_query_uses_full_target_day_window(self):
+        search_query = build_submitted_date_search_query(["cs.LG", "cs.CL", "cs.AI"], "2026-05-24")
+
+        self.assertEqual(
+            search_query,
+            "(cat:cs.LG OR cat:cs.CL OR cat:cs.AI) AND submittedDate:[202605240000 TO 202605242359]",
+        )
 
     def test_parse_arxiv_atom_returns_paper_records(self):
         papers = parse_arxiv_atom(SAMPLE_ATOM, source_type="arxiv_recent")

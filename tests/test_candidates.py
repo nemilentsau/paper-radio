@@ -41,8 +41,8 @@ class CandidateTest(unittest.TestCase):
             self.assertEqual(candidates[0]["paper_id"], "arxiv-2604.01694")
             self.assertEqual(candidates[0]["author_affiliations"], ["Research Institute for Machine Learning"])
             self.assertEqual(candidates[0]["trusted_orgs"], ["Research Institute for Machine Learning"])
-            self.assertIsNone(candidates[0]["candidate_score"])
-            self.assertEqual(candidates[0]["decision"], "untriaged")
+            self.assertNotIn("candidate_score", candidates[0])
+            self.assertNotIn("decision", candidates[0])
             self.assertIn("arxiv-2604.01694", markdown)
             self.assertIn("MiCA Learns More Knowledge", markdown)
             self.assertIn("Research Institute for Machine Learning", markdown)
@@ -121,7 +121,7 @@ class CandidateTest(unittest.TestCase):
                 papers=[make_paper()],
                 metadata_by_paper_id={"arxiv-2604.01694": {"applied_domain": "bio_medicine"}},
                 metadata_lines_by_paper_id={
-                    "arxiv-2604.01694": ["- Applied selection policy: category_pull_for_agent_triage"]
+                    "arxiv-2604.01694": ["- Applied selection policy: category_pull_for_candidate_shortlist"]
                 },
             )
 

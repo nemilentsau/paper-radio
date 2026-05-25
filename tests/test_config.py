@@ -28,8 +28,9 @@ class ConfigTest(unittest.TestCase):
         self.assertEqual(AUDIO_LANGUAGE, "English")
 
     def test_status_values_cover_daily_paper_radio_flow(self):
+        self.assertIn("candidate", STATUS_VALUES)
         self.assertIn("ingested", STATUS_VALUES)
-        self.assertIn("triaged", STATUS_VALUES)
+        self.assertIn("shortlisted", STATUS_VALUES)
         self.assertIn("review_ready", STATUS_VALUES)
         self.assertIn("source_dossier_ready", STATUS_VALUES)
         self.assertIn("notebooklm_bundle_ready", STATUS_VALUES)

@@ -2,9 +2,10 @@ import fcntl
 import os
 import tempfile
 import time
-from collections.abc import Callable, Collection, Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
+from datetime import date
 from pathlib import Path
 from typing import Any, Protocol
 from urllib.error import HTTPError
@@ -13,7 +14,6 @@ from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
 from paper_radio.discovery.org_signals import annotate_trusted_orgs, load_trusted_orgs
-from paper_radio.records.candidates import CandidatePaths, write_candidate_batch
 from paper_radio.records.papers import (
     PaperRecord,
     normalize_arxiv_paper_id,
@@ -26,6 +26,7 @@ ARXIV_USER_AGENT = "paper-radio/0.1 (mailto:local@example.invalid)"
 ARXIV_REQUEST_TIMEOUT_SECONDS = 30.0
 ARXIV_MIN_REQUEST_INTERVAL_SECONDS = 3.0
 ARXIV_THROTTLE_STATUS = 429
+ARXIV_SUBMITTED_DATE_PAGE_SIZE = 100
 DEFAULT_ARXIV_RATE_STATE_PATH = Path(
     os.environ.get(
         "PAPER_RADIO_ARXIV_RATE_STATE",
@@ -70,6 +71,26 @@ def build_arxiv_query_url(categories: list[str], max_results: int, start: int = 
         max_results=max_results,
         start=start,
     )
+
+
+def submitted_date_window(submitted_date: str) -> tuple[str, str]:
+    parsed_date = date.fromisoformat(submitted_date)
+    formatted_date = parsed_date.strftime("%Y%m%d")
+    return f"{formatted_date}0000", f"{formatted_date}2359"
+
+
+def build_submitted_date_search_query(categories: list[str], submitted_date: str) -> str:
+    if not categories:
+        raise ValueError("At least one arXiv category is required")
+    category_query = " OR ".join(f"cat:{category}" for category in categories)
+    return build_submitted_date_filtered_search_query(category_query, submitted_date)
+
+
+def build_submitted_date_filtered_search_query(search_query: str, submitted_date: str) -> str:
+    if not search_query.strip():
+        raise ValueError("search_query is required")
+    start, end = submitted_date_window(submitted_date)
+    return f"({search_query}) AND submittedDate:[{start} TO {end}]"
 
 
 def build_arxiv_id_url(arxiv_ids: list[str]) -> str:
@@ -250,35 +271,37 @@ def fetch_arxiv_records(
     return list(papers_by_id.values())
 
 
-def fetch_recent_candidates(
-    root: Path,
-    categories: list[str],
-    max_results: int,
-    run_date: str,
-    page_size: int | None = None,
+def fetch_arxiv_records_until_exhausted(
+    search_query: str,
+    source_type: str,
+    page_size: int = ARXIV_SUBMITTED_DATE_PAGE_SIZE,
     page_delay_seconds: float = 0.0,
     sleep: Callable[[float], None] = time.sleep,
-    processed_paper_ids: Collection[str] | None = None,
-) -> CandidatePaths:
-    trusted_orgs = load_trusted_orgs(root)
-    papers = [
-        annotate_trusted_orgs(paper, trusted_orgs)
-        for paper in fetch_arxiv_records(
-            search_query=" OR ".join(f"cat:{category}" for category in categories),
-            source_type="arxiv_recent",
-            max_results=max_results,
-            page_size=page_size,
-            page_delay_seconds=page_delay_seconds,
-            sleep=sleep,
+) -> list[PaperRecord]:
+    if page_size <= 0:
+        raise ValueError("page_size must be positive")
+    papers_by_id: dict[str, PaperRecord] = {}
+    start = 0
+    while True:
+        xml_text = fetch_text(
+            build_arxiv_search_query_url(
+                search_query=search_query,
+                max_results=page_size,
+                start=start,
+            )
         )
-    ]
-    return write_candidate_batch(
-        root,
-        run_date=run_date,
-        source="arxiv",
-        papers=papers,
-        processed_paper_ids=processed_paper_ids,
-    )
+        page_papers = parse_arxiv_atom(xml_text, source_type=source_type)
+        if not page_papers:
+            break
+        previous_count = len(papers_by_id)
+        for paper in page_papers:
+            papers_by_id.setdefault(paper.paper_id, paper)
+        if len(papers_by_id) == previous_count:
+            break
+        start += page_size
+        if page_delay_seconds > 0:
+            sleep(page_delay_seconds)
+    return list(papers_by_id.values())
 
 
 def ingest_arxiv_ids(root: Path, arxiv_ids: list[str]) -> list[PaperRecord]:

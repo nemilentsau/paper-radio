@@ -1,0 +1,307 @@
+from collections.abc import Callable, Collection, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+from paper_radio.core.config import PROJECT_ROOT
+from paper_radio.discovery.arxiv import (
+    ARXIV_SUBMITTED_DATE_PAGE_SIZE,
+    build_submitted_date_filtered_search_query,
+    fetch_arxiv_records_until_exhausted,
+    submitted_date_window,
+)
+from paper_radio.discovery.org_signals import annotate_trusted_orgs, load_trusted_orgs
+from paper_radio.records.candidates import CandidatePaths, write_candidate_batch
+from paper_radio.records.deduplication import previously_processed_paper_ids
+from paper_radio.records.papers import PaperRecord
+
+DEFAULT_DISCOVERY_PRESET = "frontier"
+DEFAULT_DISCOVERY_PRESET_PATH = Path("config/discovery_presets.yaml")
+DEFAULT_DISCOVERY_LOOKBACK_DAYS = 3
+
+
+@dataclass(frozen=True)
+class DiscoveryQuery:
+    name: str
+    label: str
+    category_groups: tuple[tuple[str, ...], ...]
+
+
+@dataclass(frozen=True)
+class DiscoveryPreset:
+    name: str
+    output_name: str
+    default_episode_slug: str
+    default_episode_type: str
+    default_title_template: str
+    min_candidates: int
+    queries: tuple[DiscoveryQuery, ...]
+
+    def title_for_run_date(self, run_date: str) -> str:
+        return self.default_title_template.format(run_date=run_date)
+
+
+def _required_mapping(value: object, label: str) -> Mapping[str, object]:
+    if not isinstance(value, Mapping):
+        raise ValueError(f"{label} must be an object")
+    return value
+
+
+def _required_string(value: object, label: str) -> str:
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"{label} must be a non-empty string")
+    return value
+
+
+def _optional_positive_int(value: object, default: int, label: str) -> int:
+    if value is None:
+        return default
+    if not isinstance(value, int) or value <= 0:
+        raise ValueError(f"{label} must be a positive integer")
+    return value
+
+
+def _category_groups(value: object, label: str) -> tuple[tuple[str, ...], ...]:
+    if not isinstance(value, list) or not value:
+        raise ValueError(f"{label} must be a non-empty list")
+    groups: list[tuple[str, ...]] = []
+    for index, group in enumerate(value):
+        if not isinstance(group, list) or not group:
+            raise ValueError(f"{label}[{index}] must be a non-empty list")
+        categories = tuple(_required_string(category, f"{label}[{index}] category") for category in group)
+        groups.append(categories)
+    return tuple(groups)
+
+
+def load_discovery_presets(root: Path, config_path: Path = DEFAULT_DISCOVERY_PRESET_PATH) -> dict[str, DiscoveryPreset]:
+    if config_path.is_absolute():
+        resolved_path = config_path
+    else:
+        root_path = root / config_path
+        resolved_path = root_path if root_path.exists() else PROJECT_ROOT / config_path
+    raw = yaml.safe_load(resolved_path.read_text(encoding="utf-8"))
+    config = _required_mapping(raw, resolved_path.as_posix())
+    presets_raw = _required_mapping(config.get("presets"), "presets")
+    presets: dict[str, DiscoveryPreset] = {}
+    for preset_name, preset_value in presets_raw.items():
+        name = _required_string(preset_name, "preset name")
+        preset = _required_mapping(preset_value, f"presets.{name}")
+        queries_raw = preset.get("queries")
+        if not isinstance(queries_raw, list) or not queries_raw:
+            raise ValueError(f"presets.{name}.queries must be a non-empty list")
+        queries: list[DiscoveryQuery] = []
+        for index, query_value in enumerate(queries_raw):
+            query = _required_mapping(query_value, f"presets.{name}.queries[{index}]")
+            queries.append(
+                DiscoveryQuery(
+                    name=_required_string(query.get("name"), f"presets.{name}.queries[{index}].name"),
+                    label=_required_string(query.get("label"), f"presets.{name}.queries[{index}].label"),
+                    category_groups=_category_groups(
+                        query.get("category_groups"),
+                        f"presets.{name}.queries[{index}].category_groups",
+                    ),
+                )
+            )
+        presets[name] = DiscoveryPreset(
+            name=name,
+            output_name=_required_string(preset.get("output_name"), f"presets.{name}.output_name"),
+            default_episode_slug=_required_string(
+                preset.get("default_episode_slug"),
+                f"presets.{name}.default_episode_slug",
+            ),
+            default_episode_type=_required_string(
+                preset.get("default_episode_type"),
+                f"presets.{name}.default_episode_type",
+            ),
+            default_title_template=_required_string(
+                preset.get("default_title_template"),
+                f"presets.{name}.default_title_template",
+            ),
+            min_candidates=_optional_positive_int(
+                preset.get("min_candidates"),
+                10,
+                f"presets.{name}.min_candidates",
+            ),
+            queries=tuple(queries),
+        )
+    return presets
+
+
+def load_discovery_preset(root: Path, preset_name: str) -> DiscoveryPreset:
+    presets = load_discovery_presets(root)
+    try:
+        return presets[preset_name]
+    except KeyError as error:
+        choices = ", ".join(sorted(presets))
+        raise ValueError(f"Unknown discovery preset {preset_name!r}. Expected one of: {choices}") from error
+
+
+def default_candidate_dates_for_run(run_date: str, lookback_days: int = DEFAULT_DISCOVERY_LOOKBACK_DAYS) -> list[str]:
+    if lookback_days <= 0:
+        raise ValueError("lookback_days must be positive")
+    parsed_run_date = date.fromisoformat(run_date)
+    return [(parsed_run_date - timedelta(days=offset)).isoformat() for offset in range(1, lookback_days + 1)]
+
+
+def candidate_path_for_preset(root: Path, preset: DiscoveryPreset, run_date: str) -> Path:
+    return root / "data" / "candidates" / run_date / f"{preset.output_name}.json"
+
+
+def _cat_or(categories: Sequence[str]) -> str:
+    return "(" + " OR ".join(f"cat:{category}" for category in categories) + ")"
+
+
+def _query_search(query: DiscoveryQuery) -> str:
+    return " AND ".join(_cat_or(group) for group in query.category_groups)
+
+
+def _paper_matches_query(paper: PaperRecord, query: DiscoveryQuery) -> bool:
+    paper_categories = set(paper.categories)
+    return all(paper_categories.intersection(group) for group in query.category_groups)
+
+
+def _merge_unique(current: object, incoming: object) -> list[str]:
+    current_values = current if isinstance(current, list) else ([] if current is None else [current])
+    incoming_values = incoming if isinstance(incoming, list) else ([] if incoming is None else [incoming])
+    return list(dict.fromkeys([*(str(value) for value in current_values), *(str(value) for value in incoming_values)]))
+
+
+def _merge_metadata(current: dict[str, Any], incoming: dict[str, Any]) -> dict[str, Any]:
+    merged = dict(current)
+    for key, value in incoming.items():
+        if key not in merged:
+            merged[key] = value
+        elif isinstance(merged[key], list) or isinstance(value, list):
+            merged[key] = _merge_unique(merged[key], value)
+    return merged
+
+
+def _merge_paper(current: PaperRecord, incoming: PaperRecord) -> PaperRecord:
+    return PaperRecord.from_dict(
+        {
+            **current.to_dict(),
+            "source_types": list(dict.fromkeys([*current.source_types, *incoming.source_types])),
+            "trusted_orgs": list(dict.fromkeys([*current.trusted_orgs, *incoming.trusted_orgs])),
+        }
+    )
+
+
+def _sort_records(
+    records: list[tuple[PaperRecord, dict[str, Any], tuple[str, ...]]],
+) -> list[tuple[PaperRecord, dict[str, Any], tuple[str, ...]]]:
+    merged: dict[str, tuple[PaperRecord, dict[str, Any], tuple[str, ...]]] = {}
+    for paper, metadata, metadata_lines in records:
+        existing = merged.get(paper.paper_id)
+        if existing is None:
+            merged[paper.paper_id] = (paper, metadata, metadata_lines)
+        else:
+            merged[paper.paper_id] = (
+                _merge_paper(existing[0], paper),
+                _merge_metadata(existing[1], metadata),
+                tuple(dict.fromkeys([*existing[2], *metadata_lines])),
+            )
+    return sorted(
+        merged.values(),
+        key=lambda item: (item[0].updated_at, item[0].published_at, item[0].paper_id),
+        reverse=True,
+    )
+
+
+def _metadata_for_query(
+    *,
+    preset: DiscoveryPreset,
+    query: DiscoveryQuery,
+    run_date: str,
+    submitted_date: str,
+) -> tuple[dict[str, Any], tuple[str, ...]]:
+    submitted_date_start, submitted_date_end = submitted_date_window(submitted_date)
+    categories = [category for group in query.category_groups for category in group]
+    metadata = {
+        "candidate_run_date": run_date,
+        "candidate_submitted_date": submitted_date,
+        "candidate_submitted_date_window": {"start": submitted_date_start, "end": submitted_date_end},
+        "candidate_preset": preset.name,
+        "candidate_query": query.name,
+        "candidate_queries": [query.name],
+        "candidate_query_labels": [query.label],
+        "source_query_categories": categories,
+        "source_query_category_groups": [list(group) for group in query.category_groups],
+    }
+    lines = (
+        f"- Candidate preset: {preset.name}",
+        f"- Candidate query: {query.name}",
+        f"- Candidate query label: {query.label}",
+        f"- Source query categories: {', '.join(categories)}",
+        f"- arXiv submitted-date window: {submitted_date_start} TO {submitted_date_end}",
+    )
+    return metadata, lines
+
+
+def fetch_candidates_for_preset(
+    root: Path,
+    preset: DiscoveryPreset,
+    *,
+    run_date: str,
+    candidate_date: str | None,
+    max_results: int,
+    page_delay_seconds: float = 0.0,
+    sleep: Callable[[float], None] | None = None,
+    processed_paper_ids: Collection[str] | None = None,
+) -> CandidatePaths:
+    import time
+
+    if max_results <= 0:
+        raise ValueError("max_results must be positive")
+    sleep_fn = sleep or time.sleep
+    trusted_orgs = load_trusted_orgs(root)
+    processed_ids = set(
+        processed_paper_ids if processed_paper_ids is not None else previously_processed_paper_ids(root)
+    )
+    submitted_dates = [candidate_date] if candidate_date else default_candidate_dates_for_run(run_date)
+    records: list[tuple[PaperRecord, dict[str, Any], tuple[str, ...]]] = []
+    batch_metadata_lines = [f"- Run date: {run_date}", "- arXiv query mode: submitted-date preset windows"]
+
+    for submitted_date in submitted_dates:
+        submitted_date_start, submitted_date_end = submitted_date_window(submitted_date)
+        batch_metadata_lines.append(f"- arXiv submitted-date window: {submitted_date_start} TO {submitted_date_end}")
+        for query in preset.queries:
+            search_query = build_submitted_date_filtered_search_query(_query_search(query), submitted_date)
+            for paper in fetch_arxiv_records_until_exhausted(
+                search_query,
+                source_type=preset.output_name,
+                page_size=max_results or ARXIV_SUBMITTED_DATE_PAGE_SIZE,
+                page_delay_seconds=page_delay_seconds,
+                sleep=sleep_fn,
+            ):
+                if paper.paper_id in processed_ids or not _paper_matches_query(paper, query):
+                    continue
+                metadata, metadata_lines = _metadata_for_query(
+                    preset=preset,
+                    query=query,
+                    run_date=run_date,
+                    submitted_date=submitted_date,
+                )
+                annotated = annotate_trusted_orgs(paper, trusted_orgs)
+                records.append((annotated, metadata, metadata_lines))
+        if len(_sort_records(records)) >= preset.min_candidates:
+            break
+
+    selected_records = _sort_records(records)
+    selected_papers = [paper for paper, _metadata, _metadata_lines in selected_records]
+    metadata_by_paper_id = {paper.paper_id: metadata for paper, metadata, _metadata_lines in selected_records}
+    metadata_lines_by_paper_id = {
+        paper.paper_id: metadata_lines for paper, _metadata, metadata_lines in selected_records
+    }
+    return write_candidate_batch(
+        root,
+        run_date=run_date,
+        source=preset.output_name,
+        papers=selected_papers,
+        metadata_by_paper_id=metadata_by_paper_id,
+        metadata_lines_by_paper_id=metadata_lines_by_paper_id,
+        batch_metadata_lines=batch_metadata_lines,
+        processed_paper_ids=processed_ids,
+    )

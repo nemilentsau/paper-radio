@@ -31,7 +31,7 @@ def write_paper(root: Path, paper_id: str) -> None:
             pdf_url=f"https://arxiv.org/pdf/{source_id}",
             abs_url=f"https://arxiv.org/abs/{source_id}",
             source_types=("arxiv_recent",),
-            status="triaged",
+            status="shortlisted",
             full_text_path=f"data/papers/fulltext/{paper_id}.txt",
         ),
     )
@@ -198,7 +198,7 @@ class EpisodePlanningTest(unittest.TestCase):
                     pdf_url="https://arxiv.org/pdf/2604.01694",
                     abs_url="https://arxiv.org/abs/2604.01694",
                     source_types=("arxiv_recent",),
-                    status="triaged",
+                    status="shortlisted",
                 ),
             )
 

@@ -24,8 +24,9 @@ AUDIO_PROMPT = (
 
 STATUS_VALUES = (
     "not_started",
+    "candidate",
     "ingested",
-    "triaged",
+    "shortlisted",
     "review_queued",
     "review_ready",
     "episode_planned",

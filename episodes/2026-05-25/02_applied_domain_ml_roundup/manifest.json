@@ -1,0 +1,36 @@
+{
+  "episode_id": "episode-2026-05-25-02-applied-domain-ml-roundup",
+  "title": "Applied-domain ML roundup for 2026-05-25",
+  "episode_type": "applied_domain_ml_roundup",
+  "paper_ids": [
+    "arxiv-2605.23109",
+    "arxiv-2605.23348",
+    "arxiv-2605.23643",
+    "arxiv-2605.23663",
+    "arxiv-2605.23867",
+    "arxiv-2605.23158",
+    "arxiv-2605.23148",
+    "arxiv-2605.23778"
+  ],
+  "paper_titles": {
+    "arxiv-2605.23109": "Inductive Deductive Synthesis: Enabling AI to Generate Formally Verified Systems",
+    "arxiv-2605.23348": "XWind: A Cross-site Router for Large Language Model Inference Serving at Renewable Energy Farms",
+    "arxiv-2605.23643": "Less Effort, Shorter Proofs: Reinforcement Learning for Security Protocol Analysis in Tamarin",
+    "arxiv-2605.23663": "Detecting Drunk Driving Using Off-the-Shelf Smartwatches",
+    "arxiv-2605.23867": "Human Decision-Making with Persuasive and Narrative LLM Explanations",
+    "arxiv-2605.23158": "What Does the Server See? Understanding Privacy Leakage from Large Language Models in Split Inference",
+    "arxiv-2605.23148": "When Symptoms Are Not Enough: Evidence-Weighting Patterns in Large Language Model Psychiatric Screening",
+    "arxiv-2605.23778": "The physics of AI weather models"
+  },
+  "paper_paths": {
+    "arxiv-2605.23109": "data/papers/arxiv-2605.23109.md",
+    "arxiv-2605.23348": "data/papers/arxiv-2605.23348.md",
+    "arxiv-2605.23643": "data/papers/arxiv-2605.23643.md",
+    "arxiv-2605.23663": "data/papers/arxiv-2605.23663.md",
+    "arxiv-2605.23867": "data/papers/arxiv-2605.23867.md",
+    "arxiv-2605.23158": "data/papers/arxiv-2605.23158.md",
+    "arxiv-2605.23148": "data/papers/arxiv-2605.23148.md",
+    "arxiv-2605.23778": "data/papers/arxiv-2605.23778.md"
+  },
+  "script_job_id": "episode-2026-05-25-02-applied-domain-ml-roundup-dossier"
+}

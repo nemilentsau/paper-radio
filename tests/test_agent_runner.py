@@ -102,23 +102,6 @@ class AgentRunnerTest(unittest.TestCase):
         self.assertIn("data/reviews/2604.01694.json", command)
         self.assertEqual(command[-1], prompt)
 
-    def test_build_codex_command_uses_full_model_medium_reasoning_for_triage(self):
-        job = {
-            "kind": "triage",
-            "output_path": "data/triage/arxiv-2604.01694.json",
-        }
-        prompt = "Triage the embedded candidate."
-
-        command = build_codex_command(job, prompt)
-
-        self.assertIn("--ignore-user-config", command)
-        self.assertIn("--model", command)
-        self.assertIn("gpt-5.5", command)
-        self.assertNotIn("mini", " ".join(command))
-        self.assertIn("-c", command)
-        self.assertIn('model_reasoning_effort="medium"', command)
-        self.assertIn("data/triage/arxiv-2604.01694.json", command)
-
     def test_build_codex_command_pins_high_reasoning_for_review_jobs(self):
         job = {
             "kind": "review",
@@ -149,18 +132,27 @@ class AgentRunnerTest(unittest.TestCase):
     def test_run_codex_job_creates_output_parent_before_running_agent(self, run):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            manifest_path = root / "agent_jobs" / "manifests" / "triage.jsonl"
+            manifest_path = root / "agent_jobs" / "manifests" / "candidate-shortlists.jsonl"
             manifest_path.parent.mkdir(parents=True)
-            output_path = root / "data" / "triage" / "arxiv-2604.01694.json"
+            candidate_path = root / "data" / "candidates" / "2026-05-25" / "arxiv.json"
+            candidate_path.parent.mkdir(parents=True)
+            candidate_path.write_text(
+                json.dumps(
+                    [
+                        {
+                            "paper_id": "arxiv-2604.01694",
+                            "title": "A Useful Machine Learning Paper",
+                        }
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            output_path = root / "data" / "triage" / "shortlists" / "2026-05-25" / "arxiv.json"
             job = {
-                "job_id": "triage-arxiv-2604.01694",
-                "kind": "triage",
-                "paper_id": "arxiv-2604.01694",
-                "candidate": {
-                    "paper_id": "arxiv-2604.01694",
-                    "title": "A Useful Paper",
-                },
-                "output_path": "data/triage/arxiv-2604.01694.json",
+                "job_id": "candidate-shortlist-2026-05-25-arxiv",
+                "kind": "candidate_shortlist",
+                "candidate_path": "data/candidates/2026-05-25/arxiv.json",
+                "output_path": "data/triage/shortlists/2026-05-25/arxiv.json",
             }
             manifest_path.write_text(json.dumps(job) + "\n", encoding="utf-8")
 
@@ -171,15 +163,25 @@ class AgentRunnerTest(unittest.TestCase):
                 output_path.write_text(
                     json.dumps(
                         {
-                            "paper_id": "arxiv-2604.01694",
-                            "title": "A Useful Paper",
-                            "core_claim": "The paper makes a concrete claim.",
-                            "triage_rationale": "This candidate has enough signal for review.",
-                            "topic_tags": ["agents"],
-                            "likely_red_flags": ["Only abstract-level evidence is available."],
-                            "research_score_estimate": 6.5,
-                            "podcast_score_estimate": 6.0,
-                            "decision": "queue_for_review",
+                            "candidate_path": "data/candidates/2026-05-25/arxiv.json",
+                            "max_selected": 10,
+                            "selection_mode": "independent",
+                            "prior_angle_use": "Prior angles were checked but did not drive this shortlist.",
+                            "selected_papers": [
+                                {
+                                    "paper_id": "arxiv-2604.01694",
+                                    "title": "A Useful Machine Learning Paper",
+                                    "selection_rationale": "The candidate has a concrete claim worth full review.",
+                                    "expected_episode_value": "It can anchor an episode comparison after review.",
+                                    "relation_to_prior_angles": "independent",
+                                    "research_score_estimate": 6.5,
+                                    "podcast_score_estimate": 6.0,
+                                }
+                            ],
+                            "portfolio_rationale": "The shortlist chooses the strongest non-redundant candidate.",
+                            "notable_rejected_themes": [],
+                            "citations": ["data/candidates/2026-05-25/arxiv.json"],
+                            "missing_inputs": [],
                         }
                     )
                     + "\n",
@@ -189,11 +191,11 @@ class AgentRunnerTest(unittest.TestCase):
 
             run.side_effect = fake_run
 
-            run_job(manifest_path, "triage-arxiv-2604.01694", "codex", root=root)
+            run_job(manifest_path, "candidate-shortlist-2026-05-25-arxiv", "codex", root=root)
 
             self.assertTrue(output_path.exists())
             output = json.loads(output_path.read_text(encoding="utf-8"))
-            self.assertEqual(output["decision"], "queue_for_review")
+            self.assertEqual(output["selected_papers"][0]["paper_id"], "arxiv-2604.01694")
 
     def test_build_claude_command_uses_print_mode_and_json_schema(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -449,35 +451,210 @@ class AgentRunnerTest(unittest.TestCase):
             with self.assertRaisesRegex(UnsupportedJobKindError, "Unsupported job kind"):
                 validate_job_output(root, {"kind": "source_dossier ", "output_path": "missing.json"})
 
-    def test_validate_job_output_rejects_invalid_triage_record(self):
+    def test_validate_job_output_accepts_candidate_shortlist_record(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            output_path = root / "data" / "triage" / "arxiv-2604.01694.json"
+            candidate_path = root / "data" / "candidates" / "2026-05-25" / "arxiv.json"
+            output_path = root / "data" / "triage" / "shortlists" / "2026-05-25" / "arxiv.json"
+            candidate_path.parent.mkdir(parents=True)
             output_path.parent.mkdir(parents=True)
+            candidate_path.write_text(
+                json.dumps(
+                    [
+                        {
+                            "paper_id": "arxiv-2605.23904",
+                            "title": "SkillOpt: Executive Strategy for Self-Evolving Agent Skills",
+                        }
+                    ]
+                ),
+                encoding="utf-8",
+            )
             output_path.write_text(
                 json.dumps(
                     {
-                        "paper_id": "arxiv-2604.01694",
-                        "title": "Paper title",
-                        "core_claim": "Concrete abstract claim.",
-                        "triage_rationale": "Specific enough for triage.",
-                        "topic_tags": ["ml"],
-                        "likely_red_flags": ["abstract-only"],
-                        "research_score_estimate": True,
-                        "podcast_score_estimate": 6.0,
-                        "decision": "garbage",
+                        "candidate_path": "data/candidates/2026-05-25/arxiv.json",
+                        "max_selected": 10,
+                        "selection_mode": "independent",
+                        "prior_angle_use": "Prior angles were considered as context, not as a required theme.",
+                        "selected_papers": [
+                            {
+                                "paper_id": "arxiv-2605.23904",
+                                "title": "SkillOpt: Executive Strategy for Self-Evolving Agent Skills",
+                                "selection_rationale": "The abstract makes a concrete optimization claim.",
+                                "expected_episode_value": "It can anchor a useful discussion of agent skill training.",
+                                "relation_to_prior_angles": "independent",
+                                "research_score_estimate": 7.0,
+                                "podcast_score_estimate": 8.0,
+                            }
+                        ],
+                        "portfolio_rationale": (
+                            "The shortlist starts with concrete claims and leaves room for contrast."
+                        ),
+                        "notable_rejected_themes": [],
+                        "citations": ["data/candidates/2026-05-25/arxiv.json"],
+                        "missing_inputs": [],
                     }
                 ),
                 encoding="utf-8",
             )
 
-            with self.assertRaisesRegex(RuntimeError, "invalid 0-10 score"):
+            validate_job_output(
+                root,
+                {
+                    "kind": "candidate_shortlist",
+                    "candidate_path": "data/candidates/2026-05-25/arxiv.json",
+                    "output_path": "data/triage/shortlists/2026-05-25/arxiv.json",
+                    "max_selected": 10,
+                },
+            )
+
+    def test_validate_job_output_rejects_candidate_shortlist_unknown_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            candidate_path = root / "data" / "candidates" / "2026-05-25" / "arxiv.json"
+            output_path = root / "data" / "triage" / "shortlists" / "2026-05-25" / "arxiv.json"
+            candidate_path.parent.mkdir(parents=True)
+            output_path.parent.mkdir(parents=True)
+            candidate_path.write_text(json.dumps([{"paper_id": "arxiv-2605.23904"}]), encoding="utf-8")
+            output_path.write_text(
+                json.dumps(
+                    {
+                        "candidate_path": "data/candidates/2026-05-25/arxiv.json",
+                        "max_selected": 10,
+                        "selection_mode": "independent",
+                        "prior_angle_use": "Prior angles were considered as context, not as a required theme.",
+                        "selected_papers": [
+                            {
+                                "paper_id": "arxiv-unknown",
+                                "title": "Unknown paper selected from nowhere",
+                                "selection_rationale": "This should be rejected because the ID is absent.",
+                                "expected_episode_value": "It cannot be reviewed from the candidate batch.",
+                                "relation_to_prior_angles": "independent",
+                                "research_score_estimate": 7.0,
+                                "podcast_score_estimate": 8.0,
+                            }
+                        ],
+                        "portfolio_rationale": "The shortlist contains an unknown candidate identifier.",
+                        "notable_rejected_themes": [],
+                        "citations": ["data/candidates/2026-05-25/arxiv.json"],
+                        "missing_inputs": [],
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            with self.assertRaisesRegex(RuntimeError, "unknown paper_id"):
                 validate_job_output(
                     root,
                     {
-                        "kind": "triage",
-                        "paper_id": "arxiv-2604.01694",
-                        "output_path": "data/triage/arxiv-2604.01694.json",
+                        "kind": "candidate_shortlist",
+                        "candidate_path": "data/candidates/2026-05-25/arxiv.json",
+                        "output_path": "data/triage/shortlists/2026-05-25/arxiv.json",
+                        "max_selected": 10,
+                    },
+                )
+
+    def test_validate_job_output_accepts_review_backed_episode_selection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output_path = root / "episodes" / "2026-05-25" / "01_frontier_ml_roundup" / "episode_selection.json"
+            output_path.parent.mkdir(parents=True)
+            review_paths = ["data/reviews/arxiv-2605.23904.json", "data/reviews/arxiv-2605.23905.json"]
+            output_path.write_text(
+                json.dumps(
+                    {
+                        "episode_id": "episode-2026-05-25-01-frontier-ml-roundup",
+                        "title": "Daily frontier ML",
+                        "episode_type": "frontier_ml_roundup",
+                        "review_paths": review_paths,
+                        "max_selected": 1,
+                        "selection_rationale": (
+                            "The selected paper is the stronger reviewed anchor; the other paper is less central "
+                            "after comparing full review evidence."
+                        ),
+                        "selected_papers": [
+                            {
+                                "paper_id": "arxiv-2605.23904",
+                                "episode_role": "anchor",
+                                "selection_rationale": "The review shows strong evidence and clear episode value.",
+                                "research_score": 8.0,
+                                "podcast_score": 8.5,
+                            }
+                        ],
+                        "rejected_papers": [
+                            {
+                                "paper_id": "arxiv-2605.23905",
+                                "rejection_rationale": "The review makes this one less central to the final episode.",
+                            }
+                        ],
+                        "citations": review_paths,
+                        "missing_inputs": [],
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            validate_job_output(
+                root,
+                {
+                    "kind": "episode_selection",
+                    "episode_id": "episode-2026-05-25-01-frontier-ml-roundup",
+                    "title": "Daily frontier ML",
+                    "episode_type": "frontier_ml_roundup",
+                    "paper_ids": ["arxiv-2605.23904", "arxiv-2605.23905"],
+                    "review_paths": review_paths,
+                    "output_path": "episodes/2026-05-25/01_frontier_ml_roundup/episode_selection.json",
+                    "max_selected": 1,
+                },
+            )
+
+    def test_validate_job_output_rejects_episode_selection_without_every_reviewed_paper(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output_path = root / "episodes" / "2026-05-25" / "01_frontier_ml_roundup" / "episode_selection.json"
+            output_path.parent.mkdir(parents=True)
+            review_paths = ["data/reviews/arxiv-2605.23904.json", "data/reviews/arxiv-2605.23905.json"]
+            output_path.write_text(
+                json.dumps(
+                    {
+                        "episode_id": "episode-2026-05-25-01-frontier-ml-roundup",
+                        "title": "Daily frontier ML",
+                        "episode_type": "frontier_ml_roundup",
+                        "review_paths": review_paths,
+                        "max_selected": 1,
+                        "selection_rationale": (
+                            "The selection rationale is long enough, but it forgets to make a decision for one "
+                            "reviewed paper."
+                        ),
+                        "selected_papers": [
+                            {
+                                "paper_id": "arxiv-2605.23904",
+                                "episode_role": "anchor",
+                                "selection_rationale": "The review shows strong evidence and clear episode value.",
+                                "research_score": 8.0,
+                                "podcast_score": 8.5,
+                            }
+                        ],
+                        "rejected_papers": [],
+                        "citations": review_paths,
+                        "missing_inputs": [],
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            with self.assertRaisesRegex(RuntimeError, "select or reject every reviewed paper"):
+                validate_job_output(
+                    root,
+                    {
+                        "kind": "episode_selection",
+                        "episode_id": "episode-2026-05-25-01-frontier-ml-roundup",
+                        "title": "Daily frontier ML",
+                        "episode_type": "frontier_ml_roundup",
+                        "paper_ids": ["arxiv-2605.23904", "arxiv-2605.23905"],
+                        "review_paths": review_paths,
+                        "output_path": "episodes/2026-05-25/01_frontier_ml_roundup/episode_selection.json",
+                        "max_selected": 1,
                     },
                 )
 

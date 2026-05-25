@@ -8,9 +8,9 @@ critique, and dossier writing. NotebookLM is only the final audio renderer.
 
 The current system can:
 
-1. Pull recent arXiv candidates.
-2. Pull applied-domain arXiv candidates from category-bounded presets for agent triage.
-3. Triage them into a small episode set.
+1. Pull arXiv candidates through discovery presets.
+2. Use the same shortlist, fetch, review, selection, and dossier pipeline for frontier and applied runs.
+3. Shortlist candidates, review the shortlisted papers, and select the episode from reviews.
 4. Fetch PDFs and extracted full text.
 5. Generate compact paper review records with separate research and podcast scores.
 6. Build one episode-level factual source dossier and compact editorial angle record.
@@ -25,15 +25,14 @@ create or update small durable cards under `data/memory/`.
 Working today:
 
 - arXiv candidate discovery
-- headless Codex or Claude Code jobs for triage, review, and source dossiers
+- headless Codex or Claude Code jobs for shortlist, review, episode selection, and source dossiers
 - ordered single-episode production runner
 - NotebookLM handoff bundle with recommended sources and prompt
 - quality gates for review and dossier outputs
 - episode artifact auditing via `validate-episode` and `audit-episodes`
 - basic promoted memory: episode notes, durable cards, vocab validation, and
   prompt-time retrieval
-- arXiv applied-domain candidate lane with presets for bio/medicine,
-  chemistry/materials, finance modeling, and scientific discovery
+- arXiv discovery presets for frontier ML and applied-domain ML
 - lightweight post-audio review templates for listener feedback
 
 Planned next:
@@ -72,13 +71,19 @@ uv run python -m unittest discover -s tests -v
 
 The simplest production path is `daily-run`.
 
+The candidate batch is stored under `--run-date`, while the arXiv
+submitted-date window starts with the previous day. For example,
+`--run-date 2026-05-25 --preset frontier` first pulls arXiv metadata submitted
+on `2026-05-24` and writes `data/candidates/2026-05-25/arxiv.json`. If fewer
+than 10 candidates are found, it falls back to `2026-05-23`, then `2026-05-22`,
+and stores the combined metadata-only batch under the run date. Use
+`--candidate-date` for an exact one-day backfill or rerun.
+
 ```bash
 uv run python -m paper_radio.cli daily-run \
   --run-date 2026-05-19 \
-  --source arxiv \
-  --category cs.LG \
-  --category cs.CL \
-  --category cs.AI \
+  --candidate-date 2026-05-18 \
+  --preset frontier \
   --max-results 10 \
   --episode-slug 01_frontier_ml_roundup \
   --title "Frontier ML roundup" \
@@ -89,50 +94,42 @@ uv run python -m paper_radio.cli daily-run \
 Add `--fresh` when you want to delete the run-date candidate batch, episode
 folder, and candidate-derived artifacts before rerunning.
 
-For applied-domain episodes, use the applied source directly:
+For applied-domain episodes, switch only the preset:
 
 ```bash
 uv run python -m paper_radio.cli daily-run \
   --run-date 2026-05-21 \
-  --source applied-domain \
+  --preset applied \
   --max-results 25 \
-  --keep-results 10 \
-  --episode-slug 01_applied_domain_llm_roundup \
-  --title "Applied-domain LLM roundup" \
-  --episode-type applied_domain_llm_roundup \
+  --episode-slug 02_applied_domain_ml_roundup \
+  --title "Applied-domain ML roundup" \
+  --episode-type applied_domain_ml_roundup \
   --agent codex
 ```
 
-Use conservative applied-domain fetch sizes. The arXiv Export API is a legacy
-API with strict shared limits; Paper Radio serializes those requests and spaces
-them by at least three seconds. If a candidate fetch returns HTTP 429 or times
-out, stop the run and retry later or reuse a cached candidate batch.
+Use conservative fetch sizes. The arXiv Export API is a legacy API with strict
+shared limits; Paper Radio serializes those requests and spaces them by at least
+three seconds. If a candidate fetch returns HTTP 429 or times out, stop the run
+and retry later or reuse a cached candidate batch.
 
-By default, applied-domain discovery uses a four-preset portfolio:
-`bio_medicine`, `chemistry_materials`, `finance_modeling`, and
-`scientific_discovery`. Repeat `--applied-preset` only when intentionally
-narrowing the portfolio. In applied-domain mode, `--max-results` is per preset.
-`--keep-results` is also per preset before cross-preset dedupe, so the default
-portfolio is not reduced to one globally freshest category slice.
-Each preset queries arXiv with Boolean `AND` between a non-AI domain category
-group and an AI/ML category group. The candidate pull does not hard-filter
-abstracts with keyword rules; Codex or Claude triage decides which
-category-pulled papers are actually applied ML.
+Discovery presets live in `config/discovery_presets.yaml`. `frontier` and
+`applied` use the same D-1/D-2/D-3 submitted-date policy. The applied preset has
+ten category-bounded queries; each query uses Boolean `AND` between a non-AI
+domain category group and an AI/ML category group. The candidate pull does not
+hard-filter abstracts with keyword rules; the shared candidate-shortlist job
+decides which category-pulled papers deserve full review.
 
 All candidate lanes exclude papers that already appear in prior episode
 manifests before writing `data/candidates/...`. This applies to core CS pulls
 and applied-domain pulls alike; intentional repeats must be handled later with
 the episode repeat-paper policy.
 
-For broader applied-domain discovery, fetch candidates in smaller pages first,
-then run the episode from the cached candidate file:
+To fetch candidates without running an episode:
 
 ```bash
-uv run python -m paper_radio.cli candidate-applied-domain \
+uv run python -m paper_radio.cli candidate-preset \
+  --preset applied \
   --max-results 100 \
-  --page-size 20 \
-  --page-delay 5 \
-  --keep-results 10 \
   --run-date 2026-05-21
 ```
 
@@ -142,9 +139,9 @@ You can also reuse an existing candidate batch:
 uv run python -m paper_radio.cli daily-run \
   --run-date 2026-05-21 \
   --candidate-path data/candidates/2026-05-21/arxiv_applied_domain.json \
-  --episode-slug 01_applied_domain_llm_roundup \
-  --title "Applied-domain LLM roundup" \
-  --episode-type applied_domain_llm_roundup \
+  --episode-slug 02_applied_domain_ml_roundup \
+  --title "Applied-domain ML roundup" \
+  --episode-type applied_domain_ml_roundup \
   --agent codex
 ```
 
@@ -189,40 +186,30 @@ The pieces can also be run manually.
 Discover recent arXiv candidates:
 
 ```bash
-uv run python -m paper_radio.cli candidate-arxiv \
-  --category cs.LG \
-  --category cs.CL \
-  --category cs.AI \
+uv run python -m paper_radio.cli candidate-preset \
+  --preset frontier \
+  --run-date 2026-05-25 \
+  --candidate-date 2026-05-24 \
   --max-results 100
 ```
 
 Discover applied-domain LLM/foundation-model candidates:
 
 ```bash
-uv run python -m paper_radio.cli candidate-applied-domain \
+uv run python -m paper_radio.cli candidate-preset \
+  --preset applied \
   --max-results 100 \
-  --keep-results 10 \
   --run-date 2026-05-20
 ```
 
-Available presets:
+Available discovery presets are `frontier` and `applied`.
 
-- `bio_medicine`
-- `chemistry_materials`
-- `finance_modeling`
-- `scientific_discovery`
-
-Create triage jobs:
+Create a candidate shortlist job:
 
 ```bash
-uv run python -m paper_radio.cli plan-triage \
-  --candidate-path data/candidates/2026-05-19/arxiv.json
-```
-
-Promote selected triage outputs into stored paper records:
-
-```bash
-uv run python -m paper_radio.cli promote-triage
+uv run python -m paper_radio.cli plan-shortlist \
+  --candidate-path data/candidates/2026-05-19/arxiv.json \
+  --episode-type frontier_ml_roundup
 ```
 
 Ingest known arXiv IDs:
@@ -305,7 +292,7 @@ Keep shareable episode outputs in Git, especially episode manifests, memory note
 under `data/memory/`, and keep the compact angle index under `data/series/`.
 
 Do not commit raw or easily reproduced pipeline caches: arXiv PDFs, extracted
-paper fulltext, candidate batches, triage records, review JSON, generated job
+paper fulltext, candidate batches, shortlist records, review JSON, generated job
 manifests, `script.json`, or NotebookLM audio exports. These remain local and
 can be regenerated from the production runner.
 

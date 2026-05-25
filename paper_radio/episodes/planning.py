@@ -60,6 +60,12 @@ def _review_job(root: Path, paper_id: str, paper_paths: dict[str, str]) -> dict[
     }
 
 
+def write_review_job_manifest(root: Path, paper_ids: list[str], paper_paths: dict[str, str] | None = None) -> list[str]:
+    review_jobs = [_review_job(root, paper_id, paper_paths or {}) for paper_id in paper_ids]
+    upsert_jsonl_by_key(manifest_path_for_kind(root, "review"), review_jobs)
+    return [str(job["job_id"]) for job in review_jobs]
+
+
 def _source_dossier_job(manifest: dict[str, Any], episode_path: str) -> dict[str, Any]:
     paper_ids = _paper_ids(manifest)
     review_paths = [f"data/reviews/{paper_id}.json" for paper_id in paper_ids]

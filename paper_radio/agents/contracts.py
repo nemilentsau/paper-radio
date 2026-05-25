@@ -3,11 +3,12 @@ from pathlib import Path
 from typing import Any
 
 from paper_radio.contracts.schemas import (
+    CANDIDATE_SHORTLIST_SCHEMA,
+    EPISODE_SELECTION_SCHEMA,
     MEMORY_UPDATE_SCHEMA,
     RESEARCH_IDEAS_SCHEMA,
     REVIEW_SCHEMA,
     SOURCE_DOSSIER_SCHEMA,
-    TRIAGE_SCHEMA,
 )
 from paper_radio.core.config import JOB_MANIFESTS_DIRNAME, JOB_SCHEMAS_DIRNAME
 from paper_radio.core.io import write_json
@@ -42,13 +43,23 @@ class JobContract:
 
 JOB_CONTRACTS: tuple[JobContract, ...] = (
     JobContract(
-        kind="triage",
-        manifest_name="triage.jsonl",
-        schema_name="triage-record.schema.json",
-        schema=TRIAGE_SCHEMA,
-        prompt_contract="paper_triage_v1",
+        kind="candidate_shortlist",
+        manifest_name="candidate-shortlists.jsonl",
+        schema_name="candidate-shortlist.schema.json",
+        schema=CANDIDATE_SHORTLIST_SCHEMA,
+        prompt_contract="candidate_shortlist_v1",
         codex_model=CODEX_MODEL,
-        codex_reasoning_effort="medium",
+        codex_reasoning_effort="high",
+        codex_ignore_user_config=True,
+    ),
+    JobContract(
+        kind="episode_selection",
+        manifest_name="episode-selections.jsonl",
+        schema_name="episode-selection.schema.json",
+        schema=EPISODE_SELECTION_SCHEMA,
+        prompt_contract="review_backed_episode_selection_v1",
+        codex_model=CODEX_MODEL,
+        codex_reasoning_effort="high",
         codex_ignore_user_config=True,
     ),
     JobContract(

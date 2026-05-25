@@ -13,16 +13,17 @@ The plan is intentionally staged. The first compounding layer now exists: daily 
 Implemented and exercised:
 
 1. Daily arXiv candidate discovery for core ML categories.
-2. Cheap triage into a 10-paper episode set.
-3. PDF and full-text fetching for selected papers.
+2. Metadata shortlisting into a 10-paper review set.
+3. PDF and full-text fetching for shortlisted papers.
 4. Headless review jobs with schema-shaped review records.
-5. Ordered production runner via `scripts/run_episode`.
-6. Source-dossier generation for NotebookLM.
-7. NotebookLM bundle generation with `research_dossier.md` and `HANDOFF.md`.
-8. Per-episode `memory_note.md` artifacts.
-9. Promoted durable memory cards under `data/memory/cards/`.
-10. Prompt-time memory retrieval from durable cards plus recent dossiers.
-11. Validation for reviews, source dossiers, NotebookLM handoffs, and memory updates.
+5. Review-backed episode selection.
+6. Ordered production runner via `scripts/run_episode`.
+7. Source-dossier generation for NotebookLM.
+8. NotebookLM bundle generation with `research_dossier.md` and `HANDOFF.md`.
+9. Per-episode `memory_note.md` artifacts.
+10. Promoted durable memory cards under `data/memory/cards/`.
+11. Prompt-time memory retrieval from durable cards plus recent dossiers.
+12. Validation for reviews, source dossiers, NotebookLM handoffs, and memory updates.
 12. Episode-level audit commands for completed artifacts.
 13. Explicit repeat-paper policy when an episode intentionally reuses a paper.
 14. Post-audio review templates so published episodes can feed quality lessons back into future runs.
@@ -180,20 +181,20 @@ Reason:
 
 - It expands the intellectual surface without changing the whole ingestion architecture.
 - It tests the most interesting product direction: LLMs as instruments inside real domain workflows.
-- It can reuse the current arXiv candidate, triage, fetch, review, dossier, and memory machinery.
+- It can reuse the current arXiv candidate, shortlist, fetch, review, review-backed selection, dossier, and memory machinery.
 - It avoids mixing popularity/lab-prestige signals into selection before we have domain criteria.
 
-First version: arXiv-only category pulls followed by agent triage.
+First version: arXiv-only category pulls followed by candidate shortlisting and review-backed episode selection.
 
-Status: first slice implemented. `candidate-applied-domain` can fetch a larger
-arXiv metadata pool from the applied preset portfolio, keep a bounded raw
-category candidate batch for agent triage, and write ordinary candidate
-JSON/Markdown. Each preset uses Boolean `AND` between a non-AI domain category
-group and an AI/ML category group. It does not hard-filter abstracts with
-keyword rules. `daily-run` can use this lane directly with `--source
-applied-domain`, or consume an existing batch with `--candidate-path`.
-Use repeated `--applied-preset <preset>` arguments only when intentionally
-narrowing the run.
+Status: first slice implemented and then collapsed into the shared preset path.
+`candidate-preset --preset applied` fetches the applied metadata batch through
+the same D-1/D-2/D-3 submitted-date fallback used by `--preset frontier`. The
+applied preset keeps its ten category-bounded queries in
+`config/discovery_presets.yaml`; each query uses Boolean `AND` between a non-AI
+domain category group and an AI/ML category group. It does not hard-filter
+abstracts with keyword rules. `daily-run --preset applied` then uses the same
+candidate shortlist, source fetch, review, review-backed episode selection, and
+dossier machinery as frontier runs.
 
 Target episode type:
 
@@ -211,57 +212,65 @@ Initial domain buckets:
 - finance modeling: `q-fin.*`, `econ.*`, `stat.ML`, `cs.AI`
 - scientific literature/discovery: `cs.CL`, `cs.AI`, `cs.IR`, `stat.ML`, `q-bio.QM`
 
-The current implementation uses the four-preset portfolio by default; keep using
-explicit source-mode runs while presets are still being tuned:
+The current implementation exposes two top-level discovery presets:
+`frontier` and `applied`.
 
 ```bash
 uv run python -m paper_radio.cli daily-run \
   --run-date 2026-05-21 \
+  --preset applied \
   --episode-slug 01_applied_domain_llm_roundup \
   --episode-type applied_domain_llm_roundup \
-  --agent codex \
-  ...
+  --agent codex
 ```
 
 The explicit candidate command is:
 
 ```bash
-uv run python -m paper_radio.cli candidate-applied-domain \
+uv run python -m paper_radio.cli candidate-preset \
+  --preset applied \
   --max-results 100 \
-  --page-size 20 \
-  --page-delay 5 \
-  --keep-results 10 \
   --run-date 2026-05-21
 ```
 
-By default, this command uses all four applied presets: `bio_medicine`,
-`chemistry_materials`, `finance_modeling`, and `scientific_discovery`. Repeat
-`--preset` only when intentionally narrowing the run. `--max-results` is per
-preset in the portfolio, and `--keep-results` is applied per preset before
-cross-preset dedupe.
+Both presets write under the run date and use an explicit output name from the
+YAML config, so frontier writes `data/candidates/<run-date>/arxiv.json` and
+applied writes `data/candidates/<run-date>/arxiv_applied_domain.json`.
 
 Candidate batches are source-agnostically filtered against prior episode
 manifests before being written. A paper already used in any previous episode
 should not appear in a fresh CS or applied candidate batch; intentional repeats
 belong in explicit episode manifest repeat policy, not discovery output.
 
-Operational note: the first `--max-results 100` applied-domain fetch observed on 2026-05-21 timed out and an immediate retry triggered arXiv HTTP 429. A later CS smoke query with `--max-results 1` succeeded, but an applied-domain `--max-results 50` query timed out. Treat this as persistent enough to be policy: do not hammer the API after a timeout or 429, keep Export API requests serialized and at least three seconds apart, page broader applied fetches with `--page-size` and `--page-delay`, preserve the four-preset applied portfolio unless deliberately narrowing, and make cached candidate batches or known arXiv IDs the normal retry path.
+Operational note: the first broad applied-domain fetch observed on 2026-05-21
+timed out and an immediate retry triggered arXiv HTTP 429. Treat this as
+persistent enough to be policy: do not hammer the API after a timeout or 429,
+keep Export API requests serialized and at least three seconds apart, use
+conservative `--max-results`, and make cached candidate batches or known arXiv
+IDs the normal retry path.
 
 Current presets:
 
 - `bio_medicine`
+- `clinical_translational`
 - `chemistry_materials`
+- `earth_climate_weather`
 - `finance_modeling`
+- `remote_sensing_geospatial`
+- `robotics_autonomy`
 - `scientific_discovery`
+- `security_software_operations`
+- `social_policy_human_systems`
 
 The current behavior is:
 
-1. Pull a larger arXiv metadata pool from selected domain categories.
-2. Keep the most recent category candidates per preset for agent triage.
-3. Add candidate metadata such as `applied_domain`, preset names, and source query categories.
-4. Triage candidates with domain-use-case criteria.
-5. Select a 10-paper episode set.
-6. Run the existing production pipeline unchanged after selection.
+1. Pull the configured preset's arXiv metadata for D-1, then D-2 and D-3 if needed.
+2. Keep the full metadata candidate batch for candidate shortlisting.
+3. Add candidate metadata such as `candidate_preset`, `candidate_query`, and source query categories.
+4. Shortlist candidates with domain-use-case criteria.
+5. Fetch and review the shortlisted papers.
+6. Select the final episode set from the completed reviews.
+7. Run the existing production pipeline unchanged after selection.
 
 Review prompt additions for this lane:
 
@@ -391,12 +400,12 @@ Build in this order:
 3. Done: `promote-memory` headless job wired into the episode runner after dossier generation.
 4. Done: memory retrieval helper with tag/alias lookup and recent working memory.
 5. Done: retrieved cards + working memory injected into the source-dossier prompt, with memory as framing rather than evidence.
-6. Done: applied-domain LLM arXiv lane and `daily-run --source applied-domain`.
+6. Done: applied-domain ML arXiv preset and `daily-run --preset applied`.
 7. Next: run and inspect more applied-domain episodes, then tune presets and review prompts from observed selection misses.
 8. Then: HF ingest, lab blogs, broader domain indexes, portfolio selection, weekly digest.
 
 The next real milestone:
 
-**A small set of applied-domain LLM episodes runs through the existing production pipeline, still reviewing only about 10 papers each, with selection errors and domain-validation failures fed back into presets, triage guidance, and review prompts.**
+**A small set of applied-domain LLM episodes runs through the existing production pipeline, still reviewing only about 10 papers each, with selection errors and domain-validation failures fed back into presets, shortlist guidance, and review prompts.**
 
 That is the smallest step that changes the system from "frontier ML recent papers" to "frontier ML plus practical domain use cases" without prematurely building a multi-source discovery platform.

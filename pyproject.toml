@@ -5,6 +5,7 @@ description = "Standalone pipeline for turning daily research papers into Notebo
 requires-python = ">=3.12"
 dependencies = [
     "pypdf>=6.11.0",
+    "pyyaml>=6.0.3",
 ]
 
 [project.optional-dependencies]

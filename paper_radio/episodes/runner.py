@@ -242,7 +242,11 @@ def _job_output_is_current(root: Path, manifest_path: Path, job_id: str) -> bool
         raise RuntimeError(f"Job {job_id!r} in {manifest_path} is missing required field {error}") from error
 
 
-def plan_episode_jobs(episode_path: str, root: Path = PROJECT_ROOT) -> list[dict[str, str]]:
+def plan_episode_jobs(
+    episode_path: str,
+    root: Path = PROJECT_ROOT,
+    dossier_only: bool = False,
+) -> list[dict[str, str]]:
     manifest = read_json(_manifest_path(root, episode_path))
     if not isinstance(manifest, dict):
         raise ValueError(f"Expected episode manifest object at {_manifest_path(root, episode_path)}")
@@ -257,6 +261,8 @@ def plan_episode_jobs(episode_path: str, root: Path = PROJECT_ROOT) -> list[dict
             "job_id": _source_dossier_job_id(manifest),
         }
     )
+    if dossier_only:
+        return plan
     plan.append(
         {
             "kind": "research_ideas",
@@ -279,13 +285,17 @@ def run_episode(
     agent: str,
     root: Path = PROJECT_ROOT,
     dry_run: bool = False,
+    dossier_only: bool = False,
 ) -> list[list[str]]:
     manifest = read_json(_manifest_path(root, episode_path))
     if not isinstance(manifest, dict):
         raise ValueError(f"Expected episode manifest object at {_manifest_path(root, episode_path)}")
     paper_ids = _paper_ids(manifest)
     if dry_run:
-        return [[step["manifest"], step["job_id"]] for step in plan_episode_jobs(episode_path, root)]
+        return [
+            [step["manifest"], step["job_id"]]
+            for step in plan_episode_jobs(episode_path, root, dossier_only=dossier_only)
+        ]
 
     commands: list[list[str]] = []
     review_manifest = _review_manifest_path(root)
@@ -307,6 +317,8 @@ def run_episode(
     if review_outputs_changed or not _job_output_is_current(root, source_manifest, source_job_id):
         commands.append(run_job(source_manifest, source_job_id, agent, root=root))
         source_output_changed = True
+    if dossier_only:
+        return commands
     research_ideas_manifest = _research_ideas_manifest_path(root)
     research_ideas_job_id_value = research_ideas_job_id(episode_id)
     if source_output_changed or not _job_output_is_current(root, research_ideas_manifest, research_ideas_job_id_value):

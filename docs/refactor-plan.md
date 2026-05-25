@@ -60,14 +60,10 @@ paper_radio/
   discovery/
     __init__.py
     arxiv.py
-    applied_domains.py
     org_signals.py
+    presets.py
+    shortlist.py
     source_fetch.py
-
-  triage/
-    __init__.py
-    planning.py
-    promotion.py
 
   episodes/
     __init__.py
@@ -106,7 +102,6 @@ paper_radio/
     memory.py
     review.py
     source_dossier.py
-    triage.py
 ```
 
 ## Module Moves
@@ -119,11 +114,8 @@ paper_radio/
 | `paper_radio.papers` | `paper_radio.records.papers` |
 | `paper_radio.candidates` | `paper_radio.records.candidates` |
 | `paper_radio.arxiv` | `paper_radio.discovery.arxiv` |
-| `paper_radio.applied_domains` | `paper_radio.discovery.applied_domains` |
 | `paper_radio.org_signals` | `paper_radio.discovery.org_signals` |
 | `paper_radio.source_fetch` | `paper_radio.discovery.source_fetch` |
-| `paper_radio.triage_planning` | `paper_radio.triage.planning` |
-| `paper_radio.triage_promotion` | `paper_radio.triage.promotion` |
 | `paper_radio.episode_history` | `paper_radio.episodes.history` |
 | `paper_radio.episode_manifest` | `paper_radio.episodes.manifest` |
 | `paper_radio.episode_planning` | `paper_radio.episodes.planning` |
@@ -145,7 +137,6 @@ core
   -> contracts
   -> records
   -> discovery
-  -> triage
   -> memory
   -> prompts
   -> validation
@@ -162,7 +153,6 @@ Expected boundaries:
 - `contracts.schemas` imports only standard-library typing helpers.
 - `records` can use `core`.
 - `discovery` can use `core` and `records`.
-- `triage` can use `core`, `records`, and `episodes.history`.
 - `memory` can use `core`.
 - `prompts` can use `memory` and `core`.
 - `validation` can use `memory` and episode handoff helpers, but should avoid orchestration.

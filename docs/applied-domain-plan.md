@@ -24,10 +24,11 @@ Use a new episode type:
 applied_domain_llm_roundup
 ```
 
-Default discovery now uses a four-preset portfolio and narrows only when a run
+Default discovery now uses a ten-preset portfolio and narrows only when a run
 explicitly asks for one subset.
 Each preset queries arXiv as `(non-AI domain categories) AND (AI/ML
-categories)`, then leaves the actual applied-ML judgment to agent triage.
+categories)`, then leaves the actual applied-ML judgment to the shared
+candidate-shortlist and review-backed selection jobs.
 
 ## Core Selection Question
 
@@ -71,7 +72,7 @@ Candidate categories:
 - `cs.CV`
 - `stat.ML`
 
-Selection is handled by agent triage over title, abstract, categories, and
+Shortlisting is handled from title, abstract, categories, and
 source metadata. Do not hard-filter this bucket with fixed abstract keywords.
 
 ### Chemistry And Materials
@@ -83,7 +84,7 @@ Candidate categories:
 - `cs.LG`
 - `stat.ML`
 
-Selection is handled by agent triage over title, abstract, categories, and
+Shortlisting is handled from title, abstract, categories, and
 source metadata. Do not hard-filter this bucket with fixed abstract keywords.
 
 ### Finance And Economic Modeling
@@ -95,7 +96,7 @@ Candidate categories:
 - `cs.AI`
 - `stat.ML`
 
-Selection is handled by agent triage over title, abstract, categories, and
+Shortlisting is handled from title, abstract, categories, and
 source metadata. Do not hard-filter this bucket with fixed abstract keywords.
 
 ### Scientific Literature And Discovery
@@ -108,7 +109,7 @@ Candidate categories:
 - `stat.ML`
 - `q-bio.QM`
 
-Selection is handled by agent triage over title, abstract, categories, and
+Shortlisting is handled from title, abstract, categories, and
 source metadata. Do not hard-filter this bucket with fixed abstract keywords.
 
 ## V1 Discovery Strategy
@@ -118,10 +119,11 @@ Keep discovery simple.
 1. Pull a larger arXiv candidate batch from selected domain categories.
 2. Require both a non-AI domain category and an AI/ML category for the preset.
 3. Keep a bounded recent category pool per preset, then dedupe across presets.
-4. Let Codex or Claude triage decide whether the paper is actually applied ML.
-5. Triage cheaply from title, abstract, category, source signals, and memory overlap.
-6. Promote around 10 papers into one episode.
-7. Run the existing production pipeline unchanged:
+4. Let Codex or Claude shortlist decide whether the paper is actually applied ML.
+5. Shortlist cheaply from title, abstract, category, source signals, and memory overlap.
+6. Fetch and review the shortlisted papers.
+7. Select final episode papers from the completed reviews.
+8. Run the existing production pipeline unchanged:
    - fetch sources
    - review records
    - dossier
@@ -129,7 +131,7 @@ Keep discovery simple.
    - memory note
    - promote-memory
 
-Do not fetch and parse every candidate PDF.
+Do not fetch and parse every raw candidate PDF; fetch the shortlisted papers.
 
 ## Candidate Scoring Signals
 
@@ -207,17 +209,17 @@ Do not promote one-off domain facts unless they change how future papers should 
 
 Status: first slice implemented and wired into `daily-run`.
 
-1. Add a documented applied-domain preset. Done: four presets are available.
-2. Add or reuse CLI flags for domain categories and preset selection. Done via `candidate-applied-domain`.
-3. Add applied-domain triage prompt guidance. Done.
+1. Add a documented applied-domain preset. Done: ten presets are available.
+2. Add or reuse CLI flags for domain categories and preset selection. Done via `candidate-preset --preset applied`.
+3. Add applied-domain shortlist prompt guidance. Done.
 4. Add applied-domain review prompt guidance. Done.
 5. Add tests that category-pulled jobs do not include stale deterministic filter fields. Done.
 
 Next implementation step:
 
-6. Run more explicit applied-domain episodes through `daily-run --source applied-domain`.
+6. Run more explicit applied-domain episodes through `daily-run --preset applied`.
 7. Inspect whether selected papers are actually domain-useful, not just category matches.
-8. Adjust categories, presets, triage guidance, and review prompts before adding new sources.
+8. Adjust categories, presets, shortlist guidance, and review prompts before adding new sources.
 
 ## Deferred
 
