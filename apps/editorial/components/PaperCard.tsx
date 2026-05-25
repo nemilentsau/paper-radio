@@ -7,10 +7,14 @@ export function PaperCard({
   paper,
   showUsage = true,
   showActions = true,
+  reviewHref,
+  selected = false,
 }: {
   paper: PaperRow;
   showUsage?: boolean;
   showActions?: boolean;
+  reviewHref?: string;
+  selected?: boolean;
 }) {
   const researchScore = paper.review.research_score ?? paper.research_score_estimate;
   const podcastScore = paper.review.podcast_score ?? paper.podcast_score_estimate;
@@ -18,10 +22,18 @@ export function PaperCard({
   const summary = paper.review.verdict || paper.triage_rationale;
 
   return (
-    <article className="border-b border-line py-4 last:border-b-0">
+    <article className={`border-b border-line py-4 last:border-b-0 ${selected ? "bg-paper/70 px-3" : ""}`}>
       <div className="flex flex-col gap-3 xl:flex-row xl:items-start xl:justify-between">
         <div className="min-w-0">
-          <h3 className="text-base font-semibold leading-6 text-ink">{paper.title}</h3>
+          <h3 className="text-base font-semibold leading-6 text-ink">
+            {reviewHref ? (
+              <Link href={reviewHref} className="hover:text-accent">
+                {paper.title}
+              </Link>
+            ) : (
+              paper.title
+            )}
+          </h3>
           <p className="mt-1 text-xs font-semibold text-slate-500">
             {paper.paper_id}
             {paper.source_types.length ? ` · ${paper.source_types.join(", ")}` : paper.source ? ` · ${paper.source}` : ""}

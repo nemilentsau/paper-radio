@@ -8,7 +8,7 @@ import remarkGfm from "remark-gfm";
 import { EpisodeReviewForm } from "@/components/EpisodeReviewForm";
 import { PaperCard } from "@/components/PaperCard";
 import { getEditorialIndex, repoRoot } from "@/lib/python";
-import type { EpisodeRow } from "@/lib/types";
+import type { EpisodeRow, PaperRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -19,10 +19,10 @@ export default async function EpisodeDetailPage({
   searchParams,
 }: {
   params: Promise<{ date: string; slug: string }>;
-  searchParams: Promise<{ tab?: string }>;
+  searchParams: Promise<{ tab?: string; paper?: string }>;
 }) {
   const { date, slug } = await params;
-  const { tab: requestedTab } = await searchParams;
+  const { tab: requestedTab, paper: requestedPaperId } = await searchParams;
   const activeTab = parseEpisodeTab(requestedTab);
   const index = await getEditorialIndex();
   const episode = index.episodes.find((item) => item.date === date && item.slug === slug);
@@ -34,7 +34,11 @@ export default async function EpisodeDetailPage({
   const handoff = await readTextIfExists(path.join(repoRoot, episode.episode_path, "notebooklm_bundle", "HANDOFF.md"));
   const papers = episode.paper_ids
     .map((paperId) => index.papers.find((paper) => paper.paper_id === paperId))
-    .filter(Boolean);
+    .filter(isPaper);
+  const selectedPaper = papers.find((paper) => paper.paper_id === requestedPaperId) ?? papers[0] ?? null;
+  const selectedReview = selectedPaper
+    ? await readJsonIfExists(path.join(repoRoot, "data", "reviews", `${selectedPaper.paper_id}.json`))
+    : null;
   const errors = episode.audit.errors ?? [];
   const warnings = episode.audit.warnings ?? [];
 
@@ -69,10 +73,21 @@ export default async function EpisodeDetailPage({
         <section className="border border-line bg-white p-4">
           <div className="flex flex-col gap-1 border-b border-line pb-3">
             <h2 className="text-xl font-semibold text-ink">Episode Papers</h2>
-            <p className="text-sm text-slate-600">The papers used by this episode, with review scores and decisions.</p>
+            <p className="text-sm text-slate-600">Click a paper to inspect its full review.</p>
           </div>
-          <div className="divide-y-0">
-            {papers.map((paper) => (paper ? <PaperCard key={paper.paper_id} paper={paper} showUsage={false} /> : null))}
+          <div className="grid gap-5 xl:grid-cols-[minmax(0,0.9fr)_minmax(360px,0.65fr)]">
+            <div>
+              {papers.map((paper) => (
+                <PaperCard
+                  key={paper.paper_id}
+                  paper={paper}
+                  showUsage={false}
+                  reviewHref={`/episodes/${date}/${slug}?tab=papers&paper=${paper.paper_id}`}
+                  selected={selectedPaper?.paper_id === paper.paper_id}
+                />
+              ))}
+            </div>
+            <PaperReviewPanel paper={selectedPaper} review={selectedReview} />
           </div>
         </section>
       ) : null}
@@ -87,6 +102,24 @@ async function readTextIfExists(filePath: string) {
   } catch {
     return "";
   }
+}
+
+async function readJsonIfExists(filePath: string) {
+  try {
+    const text = await fs.readFile(filePath, "utf-8");
+    const value = JSON.parse(text) as unknown;
+    return isRecord(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+function isPaper(value: PaperRow | undefined): value is PaperRow {
+  return Boolean(value);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 function HealthSignals({ errors, warnings }: { errors: string[]; warnings: string[] }) {
@@ -205,6 +238,74 @@ function DossierTab({ text, episode }: { text: string; episode: EpisodeRow }) {
       <MarkdownContent text={text} />
     </section>
   );
+}
+
+function PaperReviewPanel({ paper, review }: { paper: PaperRow | null; review: Record<string, unknown> | null }) {
+  if (!paper) {
+    return <aside className="border-l border-line pl-4 text-sm text-slate-600">No paper selected.</aside>;
+  }
+  if (!review) {
+    return (
+      <aside className="border-l border-line pl-4">
+        <h2 className="text-lg font-semibold text-ink">Review</h2>
+        <p className="mt-3 text-sm text-slate-600">No review record found for {paper.paper_id}.</p>
+      </aside>
+    );
+  }
+  return (
+    <aside className="border-l border-line pl-4">
+      <div className="sticky top-4 max-h-[calc(100vh-2rem)] overflow-auto pr-2">
+        <p className="text-xs font-semibold text-slate-500">{paper.paper_id}</p>
+        <h2 className="mt-1 text-lg font-semibold text-ink">Review</h2>
+        <div className="mt-3 flex flex-wrap gap-2 text-xs font-semibold text-slate-700">
+          <span className="rounded-md border border-line px-2 py-1">Research {formatUnknownScore(review.research_score)}</span>
+          <span className="rounded-md border border-line px-2 py-1">Podcast {formatUnknownScore(review.podcast_score)}</span>
+          <span className="rounded-md border border-line px-2 py-1">Overclaim {formatUnknownScore(review.overclaim_score)}</span>
+        </div>
+        <ReviewField title="Claim" value={review.one_line_claim} />
+        <ReviewField title="What They Tested" value={review.what_they_tested} />
+        <ReviewField title="Strongest Point" value={review.strongest_point} />
+        <ReviewField title="Weakest Point" value={review.weakest_point} />
+        <ReviewField title="Verdict" value={review.verdict} />
+        <ReviewList title="Missing Baselines" value={review.missing_baselines} />
+        <ReviewList title="Missing Ablations" value={review.missing_ablations} />
+        <ReviewList title="Red Flags" value={review.red_flags} tone="coral" />
+        <ReviewList title="Positive Signals" value={review.positive_signals} />
+      </div>
+    </aside>
+  );
+}
+
+function ReviewField({ title, value }: { title: string; value: unknown }) {
+  const text = typeof value === "string" ? value.trim() : "";
+  if (!text) return null;
+  return (
+    <section className="mt-4">
+      <h3 className="text-sm font-semibold text-ink">{title}</h3>
+      <p className="mt-1 text-sm leading-6 text-slate-700">{text}</p>
+    </section>
+  );
+}
+
+function ReviewList({ title, value, tone = "slate" }: { title: string; value: unknown; tone?: "slate" | "coral" }) {
+  const items = Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string" && item.trim().length > 0)
+    : [];
+  if (!items.length) return null;
+  return (
+    <section className="mt-4">
+      <h3 className="text-sm font-semibold text-ink">{title}</h3>
+      <ul className={`mt-1 list-disc space-y-1 pl-5 text-sm leading-6 ${tone === "coral" ? "text-coral" : "text-slate-700"}`}>
+        {items.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function formatUnknownScore(value: unknown) {
+  return typeof value === "number" ? value.toFixed(1) : "—";
 }
 
 function MarkdownPanel({ title, text, priority = false }: { title: string; text: string; priority?: boolean }) {
