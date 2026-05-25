@@ -27,11 +27,6 @@ class CandidateSourceContract:
     name: str
     output_name: Callable[[CandidateSourceRequest], str]
     fetch: Callable[[CandidateSourceRequest], CandidatePaths]
-    default_episode_paper_limit: int | None = None
-
-    def __post_init__(self) -> None:
-        if self.default_episode_paper_limit is not None and self.default_episode_paper_limit < 1:
-            raise ValueError("default_episode_paper_limit must be None or a positive integer")
 
     def candidate_path(self, request: CandidateSourceRequest) -> Path:
         return request.root / "data" / "candidates" / request.run_date / f"{self.output_name(request)}.json"
@@ -62,6 +57,7 @@ def _fetch_applied_candidates(request: CandidateSourceRequest) -> CandidatePaths
         request.root,
         preset_names=list(request.applied_presets),
         max_results=request.max_results,
+        candidate_date=request.candidate_date,
         keep_results=request.applied_keep_results,
         run_date=request.run_date,
         page_size=request.applied_page_size,
@@ -79,7 +75,6 @@ CANDIDATE_SOURCE_CONTRACTS: tuple[CandidateSourceContract, ...] = (
         name="applied-domain",
         output_name=_applied_output_name,
         fetch=_fetch_applied_candidates,
-        default_episode_paper_limit=3,
     ),
 )
 
@@ -102,7 +97,3 @@ def candidate_path_for_source(name: str, request: CandidateSourceRequest) -> Pat
 
 def fetch_candidate_source(name: str, request: CandidateSourceRequest) -> CandidatePaths:
     return candidate_source_contract(name).fetch(request)
-
-
-def default_episode_paper_limit_for_source(name: str) -> int | None:
-    return candidate_source_contract(name).default_episode_paper_limit

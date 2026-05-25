@@ -12,7 +12,6 @@ from paper_radio.discovery.applied_domains import DEFAULT_APPLIED_DOMAIN_PRESETS
 from paper_radio.discovery.candidate_sources import (
     CandidateSourceRequest,
     candidate_path_for_source,
-    default_episode_paper_limit_for_source,
     fetch_candidate_source,
 )
 from paper_radio.discovery.source_fetch import SourceFetchError, fetch_paper_source, validate_full_text_source
@@ -22,9 +21,6 @@ from paper_radio.episodes.planning import write_episode_job_manifests, write_rev
 from paper_radio.episodes.runner import run_episode, validate_reviews_ready
 from paper_radio.episodes.selection import read_episode_selection_paper_ids, write_episode_selection_job_manifest
 from paper_radio.records.papers import PaperRecord, load_paper_record, write_paper_record
-from paper_radio.triage.planning import TriageJobPlan, write_triage_job_manifest
-from paper_radio.triage.promotion import promote_triage_results
-from paper_radio.triage.records import SELECTED_TRIAGE_DECISIONS, normalize_triage_decision, triage_score
 from paper_radio.triage.shortlist import (
     DEFAULT_SHORTLIST_LIMIT,
     read_candidate_shortlist_paper_ids,
@@ -32,7 +28,6 @@ from paper_radio.triage.shortlist import (
 )
 from paper_radio.validation.outputs import (
     OutputValidationError,
-    load_valid_triage_record,
     validate_job_output,
     validate_review_file,
 )
@@ -140,24 +135,6 @@ def _remove_candidate_artifacts(root: Path, paper_ids: list[str]) -> None:
             _remove_path(path)
 
 
-def _triage_output_paths(root: Path, triage_plan: TriageJobPlan) -> dict[str, Path]:
-    if triage_plan.output_paths:
-        return {
-            job_id: resolve_project_path(root, output_path)
-            for job_id, output_path in triage_plan.output_paths.items()
-        }
-    unsupported_job_ids = [job_id for job_id in triage_plan.job_ids if not job_id.startswith("triage-")]
-    if unsupported_job_ids:
-        raise RuntimeError(
-            "Cannot infer triage output paths for non-standard job IDs without output_paths: "
-            + ", ".join(unsupported_job_ids)
-        )
-    return {
-        job_id: root / "data" / "triage" / f"{job_id.removeprefix('triage-')}.json"
-        for job_id in triage_plan.job_ids
-    }
-
-
 def _ensure_candidate_batch(
     root: Path,
     run_date: str,
@@ -191,10 +168,6 @@ def _ensure_candidate_batch(
     if resolved_candidate_path.exists() and not fresh:
         return resolved_candidate_path
     return fetch_candidate_source(candidate_source, request).json_path
-
-
-def _default_episode_paper_limit(candidate_source: str, candidate_path: Path | None) -> int | None:
-    return default_episode_paper_limit_for_source(candidate_source)
 
 
 def _ensure_sources(root: Path, paper_ids: list[str]) -> list[str]:
@@ -320,45 +293,6 @@ def _ensure_episode_selection(
     return plan.job_id, output_path, job_run, read_episode_selection_paper_ids(output_path)
 
 
-def _limit_episode_paper_ids(
-    root: Path,
-    paper_ids: list[str],
-    limit: int | None,
-    *,
-    exclude_episode_path: Path | None = None,
-) -> list[str]:
-    used_paper_ids = set(find_episode_paper_usage(root, exclude_episode_path=exclude_episode_path))
-    ranked: list[tuple[float, float, int, str]] = []
-    eligible_paper_ids: list[str] = []
-    for index, paper_id in enumerate(paper_ids):
-        if paper_id in used_paper_ids:
-            continue
-        triage_path = root / "data" / "triage" / f"{paper_id}.json"
-        triage = load_valid_triage_record(triage_path, expected_paper_id=paper_id)
-        decision = normalize_triage_decision(triage.get("decision", ""))
-        if decision not in SELECTED_TRIAGE_DECISIONS:
-            continue
-        eligible_paper_ids.append(paper_id)
-        if limit is None or limit <= 0:
-            continue
-        ranked.append(
-            (
-                triage_score(triage.get("podcast_score_estimate"), path=triage_path, field="podcast_score_estimate"),
-                triage_score(
-                    triage.get("research_score_estimate"),
-                    path=triage_path,
-                    field="research_score_estimate",
-                ),
-                -index,
-                paper_id,
-            )
-        )
-    if limit is None or limit <= 0:
-        return eligible_paper_ids
-    ranked.sort(reverse=True)
-    return [item[3] for item in ranked[:limit]]
-
-
 def run_daily(
     root: Path = PROJECT_ROOT,
     run_date: str = "",
@@ -412,109 +346,64 @@ def run_daily(
     episode_selection_job_id: str | None = None
     episode_selection_path: Path | None = None
     episode_selection_job_run = False
-    triage_paper_ids = candidate_paper_ids
-    selected_review_paper_ids: list[str] | None = None
-    skipped_paper_ids: list[str] = []
-    unrecognized_paper_ids: list[str] = []
     fetched_source_paper_ids: list[str] = []
-    if candidate_source == "arxiv" and len(candidate_paper_ids) > DEFAULT_SHORTLIST_LIMIT:
-        (
-            candidate_shortlist_job_id,
-            candidate_shortlist_path,
-            candidate_shortlist_job_run,
-            shortlisted_paper_ids,
-        ) = _ensure_candidate_shortlist(
-            root=root,
-            candidate_path=resolved_candidate_path,
-            episode_type=episode_type,
-            agent=agent,
-            fresh=fresh,
-        )
-        triage_paper_ids = shortlisted_paper_ids
-        review_candidate_paper_ids = _stage_shortlisted_candidates_for_review(
-            root,
-            resolved_candidate_path,
-            shortlisted_paper_ids,
-            exclude_episode_path=episode_path,
-        )
-        if not review_candidate_paper_ids:
-            raise RuntimeError(f"No papers were selected for review for daily run {run_date}")
-        fetched_source_paper_ids = _ensure_sources(root, review_candidate_paper_ids)
-        write_review_job_manifest(root, review_candidate_paper_ids)
-        for paper_id in review_candidate_paper_ids:
-            try:
-                validate_review_file(root, paper_id)
-                continue
-            except OutputValidationError:
-                pass
-            run_job(manifest_path_for_kind(root, "review"), f"review-{paper_id}", agent, root=root)
-        validate_reviews_ready(root, review_candidate_paper_ids)
-        resolved_episode_paper_limit = (
-            _default_episode_paper_limit(candidate_source, candidate_path)
-            if episode_paper_limit is None
-            else episode_paper_limit
-        )
-        max_selected = (
-            len(review_candidate_paper_ids)
-            if resolved_episode_paper_limit is None or resolved_episode_paper_limit <= 0
-            else min(resolved_episode_paper_limit, len(review_candidate_paper_ids))
-        )
-        (
-            episode_selection_job_id,
-            episode_selection_path,
-            episode_selection_job_run,
-            selected_review_paper_ids,
-        ) = _ensure_episode_selection(
-            root=root,
-            episode_path=episode_path,
-            episode_id=default_episode_id(episode_path.as_posix()),
-            title=title or default_daily_title(run_date),
-            episode_type=episode_type,
-            paper_ids=review_candidate_paper_ids,
-            max_selected=max_selected,
-            agent=agent,
-            fresh=fresh,
-        )
-
-    triage_plan = (
-        TriageJobPlan(job_ids=[])
-        if shortlisted_paper_ids
-        else write_triage_job_manifest(root, resolved_candidate_path)
+    if not candidate_paper_ids:
+        raise RuntimeError(f"No candidate papers were pulled for daily run {run_date}")
+    (
+        candidate_shortlist_job_id,
+        candidate_shortlist_path,
+        candidate_shortlist_job_run,
+        shortlisted_paper_ids,
+    ) = _ensure_candidate_shortlist(
+        root=root,
+        candidate_path=resolved_candidate_path,
+        episode_type=episode_type,
+        agent=agent,
+        fresh=fresh,
     )
-    triage_outputs = _triage_output_paths(root, triage_plan) if triage_plan.job_ids else {}
-    triage_job_ids_run: list[str] = []
-    for job_id in triage_plan.job_ids:
-        output_path = triage_outputs.get(job_id)
-        if output_path is not None and output_path.exists():
+    review_candidate_paper_ids = _stage_shortlisted_candidates_for_review(
+        root,
+        resolved_candidate_path,
+        shortlisted_paper_ids,
+        exclude_episode_path=episode_path,
+    )
+    if not review_candidate_paper_ids:
+        raise RuntimeError(f"No papers were selected for review for daily run {run_date}")
+    fetched_source_paper_ids = _ensure_sources(root, review_candidate_paper_ids)
+    write_review_job_manifest(root, review_candidate_paper_ids)
+    for paper_id in review_candidate_paper_ids:
+        try:
+            validate_review_file(root, paper_id)
             continue
-        run_job(manifest_path_for_kind(root, "triage"), job_id, agent, root=root)
-        triage_job_ids_run.append(job_id)
-
-    resolved_episode_paper_limit = (
-        _default_episode_paper_limit(candidate_source, candidate_path)
-        if episode_paper_limit is None
-        else episode_paper_limit
+        except OutputValidationError:
+            pass
+        run_job(manifest_path_for_kind(root, "review"), f"review-{paper_id}", agent, root=root)
+    validate_reviews_ready(root, review_candidate_paper_ids)
+    resolved_episode_paper_limit = episode_paper_limit
+    max_selected = (
+        len(review_candidate_paper_ids)
+        if resolved_episode_paper_limit is None or resolved_episode_paper_limit <= 0
+        else min(resolved_episode_paper_limit, len(review_candidate_paper_ids))
     )
-    if selected_review_paper_ids is None:
-        selected_episode_paper_ids = _limit_episode_paper_ids(
-            root,
-            triage_paper_ids,
-            resolved_episode_paper_limit,
-            exclude_episode_path=episode_path,
-        )
-        promotion = promote_triage_results(
-            root,
-            paper_ids=selected_episode_paper_ids,
-            exclude_episode_path=episode_path,
-        )
-        selected_review_paper_ids = promotion.promoted_paper_ids
-        skipped_paper_ids = promotion.skipped_paper_ids
-        unrecognized_paper_ids = promotion.unrecognized_paper_ids
+    (
+        episode_selection_job_id,
+        episode_selection_path,
+        episode_selection_job_run,
+        selected_review_paper_ids,
+    ) = _ensure_episode_selection(
+        root=root,
+        episode_path=episode_path,
+        episode_id=default_episode_id(episode_path.as_posix()),
+        title=title or default_daily_title(run_date),
+        episode_type=episode_type,
+        paper_ids=review_candidate_paper_ids,
+        max_selected=max_selected,
+        agent=agent,
+        fresh=fresh,
+    )
     if not selected_review_paper_ids:
-        raise RuntimeError(f"No papers were promoted for daily run {run_date}")
+        raise RuntimeError(f"No papers were selected for episode for daily run {run_date}")
 
-    if not fetched_source_paper_ids:
-        fetched_source_paper_ids = _ensure_sources(root, selected_review_paper_ids)
     create_episode_manifest(
         root=root,
         episode_path=episode_path.as_posix(),
@@ -536,11 +425,11 @@ def run_daily(
         episode_selection_job_id=episode_selection_job_id,
         episode_selection_path=episode_selection_path,
         episode_selection_job_run=episode_selection_job_run,
-        triage_job_ids=triage_plan.job_ids,
-        triage_job_ids_run=triage_job_ids_run,
+        triage_job_ids=[],
+        triage_job_ids_run=[],
         promoted_paper_ids=selected_review_paper_ids,
-        skipped_paper_ids=skipped_paper_ids,
-        unrecognized_paper_ids=unrecognized_paper_ids,
+        skipped_paper_ids=[],
+        unrecognized_paper_ids=[],
         fetched_source_paper_ids=fetched_source_paper_ids,
         episode_path=episode_path,
         review_job_ids=episode_plan.review_job_ids,

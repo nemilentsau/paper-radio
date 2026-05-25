@@ -4,7 +4,12 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from paper_radio.discovery.arxiv import fetch_arxiv_records
+from paper_radio.discovery.arxiv import (
+    ARXIV_SUBMITTED_DATE_PAGE_SIZE,
+    default_candidate_dates_for_run,
+    fetch_arxiv_records_until_exhausted,
+    submitted_date_window,
+)
 from paper_radio.discovery.org_signals import TrustedOrg, annotate_trusted_orgs, load_trusted_orgs
 from paper_radio.records.candidates import CandidatePaths, write_candidate_batch
 from paper_radio.records.deduplication import previously_processed_paper_ids
@@ -81,8 +86,21 @@ def _paper_matches_preset_category_gate(paper: PaperRecord, preset: AppliedDomai
     )
 
 
-def _metadata_for_preset(preset: AppliedDomainPreset) -> dict[str, Any]:
+def _metadata_for_preset(
+    preset: AppliedDomainPreset,
+    *,
+    run_date: str,
+    submitted_date: str,
+) -> dict[str, Any]:
+    submitted_date_start, submitted_date_end = submitted_date_window(submitted_date)
     return {
+        "candidate_run_date": run_date,
+        "candidate_submitted_date": submitted_date,
+        "candidate_submitted_dates": [submitted_date],
+        "candidate_submitted_date_window": {
+            "start": submitted_date_start,
+            "end": submitted_date_end,
+        },
         "applied_domain": preset.name,
         "applied_domain_label": preset.label,
         "applied_domain_presets": [preset.name],
@@ -94,8 +112,15 @@ def _metadata_for_preset(preset: AppliedDomainPreset) -> dict[str, Any]:
     }
 
 
+def _preset_submitted_date_search_query(preset: AppliedDomainPreset, submitted_date: str) -> str:
+    start, end = submitted_date_window(submitted_date)
+    return f"{_preset_search_query(preset)} AND submittedDate:[{start} TO {end}]"
+
+
 def _candidates_for_preset(
     preset: AppliedDomainPreset,
+    run_date: str,
+    submitted_date: str,
     max_results: int,
     page_size: int | None,
     page_delay_seconds: float,
@@ -103,6 +128,9 @@ def _candidates_for_preset(
     trusted_orgs: tuple[TrustedOrg, ...],
     processed_paper_ids: Collection[str],
 ) -> list[tuple[PaperRecord, dict[str, Any]]]:
+    resolved_page_size = page_size if page_size is not None and page_size > 0 else max_results
+    if resolved_page_size <= 0:
+        resolved_page_size = ARXIV_SUBMITTED_DATE_PAGE_SIZE
     papers = [
         annotate_trusted_orgs(
             replace(paper, source_types=("arxiv_applied_domain", f"applied_domain:{preset.name}")),
@@ -110,18 +138,17 @@ def _candidates_for_preset(
         )
         for paper in (
             paper
-            for paper in fetch_arxiv_records(
-                search_query=_preset_search_query(preset),
+            for paper in fetch_arxiv_records_until_exhausted(
+                search_query=_preset_submitted_date_search_query(preset, submitted_date),
                 source_type="arxiv_applied_domain",
-                max_results=max_results,
-                page_size=page_size,
+                page_size=resolved_page_size,
                 page_delay_seconds=page_delay_seconds,
                 sleep=sleep,
             )
             if _paper_matches_preset_category_gate(paper, preset) and paper.paper_id not in processed_paper_ids
         )
     ]
-    return [(paper, _metadata_for_preset(preset)) for paper in papers]
+    return [(paper, _metadata_for_preset(preset, run_date=run_date, submitted_date=submitted_date)) for paper in papers]
 
 
 def _merge_unique_list_field(current: Mapping[str, Any], incoming: Mapping[str, Any], key: str) -> list[str]:
@@ -133,6 +160,7 @@ def _merge_unique_list_field(current: Mapping[str, Any], incoming: Mapping[str, 
 def _merge_metadata(current: dict[str, Any], incoming: dict[str, Any]) -> dict[str, Any]:
     merged = dict(current)
     for key in (
+        "candidate_submitted_dates",
         "applied_domain_presets",
         "applied_domain_labels",
         "source_query_categories",
@@ -210,31 +238,51 @@ def fetch_applied_domain_candidates(
     preset_name: str,
     max_results: int,
     run_date: str,
+    candidate_date: str | None = None,
     keep_results: int = 10,
     page_size: int | None = None,
     page_delay_seconds: float = 0.0,
     sleep: Callable[[float], None] = time.sleep,
+    minimum_results: int = 10,
+    lookback_days: int = 3,
 ) -> CandidatePaths:
     preset = get_applied_domain_preset(preset_name)
     trusted_orgs = load_trusted_orgs(root)
     processed_paper_ids = previously_processed_paper_ids(root)
-    candidate_records = _limit_for_agent_triage(
-        _candidates_for_preset(
-            preset,
-            max_results=max_results,
-            page_size=page_size,
-            page_delay_seconds=page_delay_seconds,
-            sleep=sleep,
-            trusted_orgs=trusted_orgs,
-            processed_paper_ids=processed_paper_ids,
-        ),
-        keep_results=keep_results,
-    )
-    selected_papers = [paper for paper, _metadata in candidate_records]
-    metadata_by_paper_id = {paper.paper_id: metadata for paper, metadata in candidate_records}
+    submitted_dates = [candidate_date] if candidate_date else default_candidate_dates_for_run(run_date, lookback_days)
+    candidate_records: list[tuple[PaperRecord, dict[str, Any]]] = []
+    submitted_date_windows: list[tuple[str, str, str]] = []
+    for submitted_date in submitted_dates:
+        submitted_date_start, submitted_date_end = submitted_date_window(submitted_date)
+        submitted_date_windows.append((submitted_date, submitted_date_start, submitted_date_end))
+        candidate_records.extend(
+            _limit_for_agent_triage(
+                _candidates_for_preset(
+                    preset,
+                    run_date=run_date,
+                    submitted_date=submitted_date,
+                    max_results=max_results,
+                    page_size=page_size,
+                    page_delay_seconds=page_delay_seconds,
+                    sleep=sleep,
+                    trusted_orgs=trusted_orgs,
+                    processed_paper_ids=processed_paper_ids,
+                ),
+                keep_results=keep_results,
+            )
+        )
+        if len(_sort_for_agent_triage(candidate_records)) >= minimum_results:
+            break
+    selected_records = _sort_for_agent_triage(candidate_records)
+    selected_papers = [paper for paper, _metadata in selected_records]
+    metadata_by_paper_id = {paper.paper_id: metadata for paper, metadata in selected_records}
     metadata_lines_by_paper_id = {
-        paper.paper_id: _metadata_markdown_lines(metadata) for paper, metadata in candidate_records
+        paper.paper_id: _metadata_markdown_lines(metadata) for paper, metadata in selected_records
     }
+    submitted_date_lines = [
+        f"- arXiv submitted-date window: {submitted_date_start} TO {submitted_date_end}"
+        for _submitted_date, submitted_date_start, submitted_date_end in submitted_date_windows
+    ]
     return write_candidate_batch(
         root,
         run_date=run_date,
@@ -242,27 +290,37 @@ def fetch_applied_domain_candidates(
         papers=selected_papers,
         metadata_by_paper_id=metadata_by_paper_id,
         metadata_lines_by_paper_id=metadata_lines_by_paper_id,
+        batch_metadata_lines=[
+            f"- Run date: {run_date}",
+            *submitted_date_lines,
+        ],
         filter_processed=False,
     )
 
 
-def fetch_applied_domain_portfolio_candidates(
-    root: Path,
-    preset_names: list[str] | tuple[str, ...] | None,
-    max_results: int,
+def _applied_submitted_dates(run_date: str, candidate_date: str | None, lookback_days: int) -> list[str]:
+    return [candidate_date] if candidate_date else default_candidate_dates_for_run(run_date, lookback_days)
+
+
+def _candidates_for_portfolio_submitted_date(
+    preset_names: tuple[str, ...],
     run_date: str,
-    keep_results: int = 10,
-    page_size: int | None = None,
-    page_delay_seconds: float = 0.0,
-    sleep: Callable[[float], None] = time.sleep,
-) -> CandidatePaths:
-    resolved_preset_names = tuple(preset_names or DEFAULT_APPLIED_DOMAIN_PRESETS)
-    trusted_orgs = load_trusted_orgs(root)
-    processed_paper_ids = previously_processed_paper_ids(root)
+    submitted_date: str,
+    max_results: int,
+    keep_results: int,
+    page_size: int | None,
+    page_delay_seconds: float,
+    sleep: Callable[[float], None],
+    trusted_orgs: tuple[TrustedOrg, ...],
+    processed_paper_ids: Collection[str],
+) -> list[tuple[PaperRecord, dict[str, Any]]]:
     candidate_records: list[tuple[PaperRecord, dict[str, Any]]] = []
-    for preset_name in resolved_preset_names:
+    for preset_name in preset_names:
+        preset = get_applied_domain_preset(preset_name)
         preset_records = _candidates_for_preset(
-            get_applied_domain_preset(preset_name),
+            preset,
+            run_date=run_date,
+            submitted_date=submitted_date,
             max_results=max_results,
             page_size=page_size,
             page_delay_seconds=page_delay_seconds,
@@ -271,6 +329,46 @@ def fetch_applied_domain_portfolio_candidates(
             processed_paper_ids=processed_paper_ids,
         )
         candidate_records.extend(_limit_for_agent_triage(preset_records, keep_results=keep_results))
+    return candidate_records
+
+
+def fetch_applied_domain_portfolio_candidates(
+    root: Path,
+    preset_names: list[str] | tuple[str, ...] | None,
+    max_results: int,
+    run_date: str,
+    candidate_date: str | None = None,
+    keep_results: int = 10,
+    page_size: int | None = None,
+    page_delay_seconds: float = 0.0,
+    sleep: Callable[[float], None] = time.sleep,
+    minimum_results: int = 10,
+    lookback_days: int = 3,
+) -> CandidatePaths:
+    resolved_preset_names = tuple(preset_names or DEFAULT_APPLIED_DOMAIN_PRESETS)
+    trusted_orgs = load_trusted_orgs(root)
+    processed_paper_ids = previously_processed_paper_ids(root)
+    candidate_records: list[tuple[PaperRecord, dict[str, Any]]] = []
+    submitted_date_windows: list[tuple[str, str, str]] = []
+    for submitted_date in _applied_submitted_dates(run_date, candidate_date, lookback_days):
+        submitted_date_start, submitted_date_end = submitted_date_window(submitted_date)
+        submitted_date_windows.append((submitted_date, submitted_date_start, submitted_date_end))
+        candidate_records.extend(
+            _candidates_for_portfolio_submitted_date(
+                resolved_preset_names,
+                run_date=run_date,
+                submitted_date=submitted_date,
+                max_results=max_results,
+                keep_results=keep_results,
+                page_size=page_size,
+                page_delay_seconds=page_delay_seconds,
+                sleep=sleep,
+                trusted_orgs=trusted_orgs,
+                processed_paper_ids=processed_paper_ids,
+            )
+        )
+        if len(_sort_for_agent_triage(candidate_records)) >= minimum_results:
+            break
     selected_records = _sort_for_agent_triage(candidate_records)
     selected_papers = [paper for paper, _metadata in selected_records]
     metadata_by_paper_id = {paper.paper_id: metadata for paper, metadata in selected_records}
@@ -282,6 +380,10 @@ def fetch_applied_domain_portfolio_candidates(
         if len(resolved_preset_names) == 1
         else "arxiv_applied_domain"
     )
+    submitted_date_lines = [
+        f"- arXiv submitted-date window: {submitted_date_start} TO {submitted_date_end}"
+        for _submitted_date, submitted_date_start, submitted_date_end in submitted_date_windows
+    ]
     return write_candidate_batch(
         root,
         run_date=run_date,
@@ -289,5 +391,9 @@ def fetch_applied_domain_portfolio_candidates(
         papers=selected_papers,
         metadata_by_paper_id=metadata_by_paper_id,
         metadata_lines_by_paper_id=metadata_lines_by_paper_id,
+        batch_metadata_lines=[
+            f"- Run date: {run_date}",
+            *submitted_date_lines,
+        ],
         filter_processed=False,
     )
