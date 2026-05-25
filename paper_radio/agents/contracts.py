@@ -4,6 +4,7 @@ from typing import Any
 
 from paper_radio.contracts.schemas import (
     CANDIDATE_SHORTLIST_SCHEMA,
+    EPISODE_SELECTION_SCHEMA,
     MEMORY_UPDATE_SCHEMA,
     RESEARCH_IDEAS_SCHEMA,
     REVIEW_SCHEMA,
@@ -58,6 +59,16 @@ JOB_CONTRACTS: tuple[JobContract, ...] = (
         schema_name="candidate-shortlist.schema.json",
         schema=CANDIDATE_SHORTLIST_SCHEMA,
         prompt_contract="candidate_shortlist_v1",
+        codex_model=CODEX_MODEL,
+        codex_reasoning_effort="high",
+        codex_ignore_user_config=True,
+    ),
+    JobContract(
+        kind="episode_selection",
+        manifest_name="episode-selections.jsonl",
+        schema_name="episode-selection.schema.json",
+        schema=EPISODE_SELECTION_SCHEMA,
+        prompt_contract="review_backed_episode_selection_v1",
         codex_model=CODEX_MODEL,
         codex_reasoning_effort="high",
         codex_ignore_user_config=True,

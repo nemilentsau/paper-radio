@@ -11,7 +11,7 @@ from paper_radio.records.papers import load_paper_record, paper_markdown_relpath
 MIN_REPEAT_REASON_CHARS = 24
 
 
-def _default_episode_id(episode_path: str) -> str:
+def default_episode_id(episode_path: str) -> str:
     parts = Path(episode_path).parts
     if len(parts) >= 3 and parts[-3] == "episodes":
         date_part = parts[-2]
@@ -63,7 +63,7 @@ def create_episode_manifest(
         raise ValueError("Repeat-paper episodes need a substantive repeat_reason")
 
     paper_records = [load_paper_record(root, paper_id) for paper_id in paper_ids]
-    resolved_episode_id = episode_id or _default_episode_id(relative_episode_path)
+    resolved_episode_id = episode_id or default_episode_id(relative_episode_path)
     manifest: dict[str, Any] = {
         "episode_id": resolved_episode_id,
         "title": title,

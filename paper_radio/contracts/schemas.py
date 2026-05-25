@@ -89,6 +89,71 @@ CANDIDATE_SHORTLIST_SCHEMA: dict[str, Any] = {
     "additionalProperties": False,
 }
 
+EPISODE_SELECTION_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "episode_id": {"type": "string"},
+        "title": {"type": "string"},
+        "episode_type": {"type": "string"},
+        "review_paths": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "max_selected": {"type": "integer"},
+        "selection_rationale": {"type": "string"},
+        "selected_papers": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "paper_id": {"type": "string"},
+                    "episode_role": {
+                        "type": "string",
+                        "enum": ["anchor", "supporting", "contrast"],
+                    },
+                    "selection_rationale": {"type": "string"},
+                    "research_score": {"type": "number"},
+                    "podcast_score": {"type": "number"},
+                },
+                "required": [
+                    "paper_id",
+                    "episode_role",
+                    "selection_rationale",
+                    "research_score",
+                    "podcast_score",
+                ],
+                "additionalProperties": False,
+            },
+        },
+        "rejected_papers": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "paper_id": {"type": "string"},
+                    "rejection_rationale": {"type": "string"},
+                },
+                "required": ["paper_id", "rejection_rationale"],
+                "additionalProperties": False,
+            },
+        },
+        "citations": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "missing_inputs": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": [
+        "episode_id",
+        "title",
+        "episode_type",
+        "review_paths",
+        "max_selected",
+        "selection_rationale",
+        "selected_papers",
+        "rejected_papers",
+        "citations",
+        "missing_inputs",
+    ],
+    "additionalProperties": False,
+}
+
 REVIEW_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {

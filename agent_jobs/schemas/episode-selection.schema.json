@@ -1,0 +1,110 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "citations": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "episode_id": {
+      "type": "string"
+    },
+    "episode_type": {
+      "type": "string"
+    },
+    "max_selected": {
+      "type": "integer"
+    },
+    "missing_inputs": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "rejected_papers": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "paper_id": {
+            "type": "string"
+          },
+          "rejection_rationale": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "paper_id",
+          "rejection_rationale"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "review_paths": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "selected_papers": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "episode_role": {
+            "enum": [
+              "anchor",
+              "supporting",
+              "contrast"
+            ],
+            "type": "string"
+          },
+          "paper_id": {
+            "type": "string"
+          },
+          "podcast_score": {
+            "type": "number"
+          },
+          "research_score": {
+            "type": "number"
+          },
+          "selection_rationale": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "paper_id",
+          "episode_role",
+          "selection_rationale",
+          "research_score",
+          "podcast_score"
+        ],
+        "type": "object"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+    },
+    "selection_rationale": {
+      "type": "string"
+    },
+    "title": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "episode_id",
+    "title",
+    "episode_type",
+    "review_paths",
+    "max_selected",
+    "selection_rationale",
+    "selected_papers",
+    "rejected_papers",
+    "citations",
+    "missing_inputs"
+  ],
+  "type": "object"
+}

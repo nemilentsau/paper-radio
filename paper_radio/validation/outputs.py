@@ -74,6 +74,27 @@ CANDIDATE_SHORTLIST_SELECTION_MODES = {
     "hybrid",
 }
 CANDIDATE_SHORTLIST_PRIOR_RELATIONS = {"independent", "extends", "contrasts", "reuses", "unclear"}
+EPISODE_SELECTION_FIELDS = {
+    "episode_id",
+    "title",
+    "episode_type",
+    "review_paths",
+    "max_selected",
+    "selection_rationale",
+    "selected_papers",
+    "rejected_papers",
+    "citations",
+    "missing_inputs",
+}
+EPISODE_SELECTION_ITEM_FIELDS = {
+    "paper_id",
+    "episode_role",
+    "selection_rationale",
+    "research_score",
+    "podcast_score",
+}
+EPISODE_SELECTION_REJECTED_FIELDS = {"paper_id", "rejection_rationale"}
+EPISODE_SELECTION_ROLES = {"anchor", "supporting", "contrast"}
 SOURCE_DOSSIER_SECTIONS = (
     "## Episode Metadata",
     "## Why These Papers Are Grouped",
@@ -407,6 +428,129 @@ def validate_candidate_shortlist_file(root: Path, job: Mapping[str, object]) -> 
     if not isinstance(record, Mapping):
         raise OutputValidationError("Candidate shortlist output is not production-ready:\n- output must be an object")
     validate_candidate_shortlist_record(job, record, root)
+
+
+def validate_episode_selection_record(job: Mapping[str, object], record: Mapping[str, Any]) -> None:
+    label = "Episode selection output"
+    errors: list[str] = []
+    missing = EPISODE_SELECTION_FIELDS - set(record)
+    extra = set(record) - EPISODE_SELECTION_FIELDS
+    if missing:
+        errors.append(f"{label} is missing fields: {', '.join(sorted(missing))}")
+    if extra:
+        errors.append(f"{label} has unexpected fields: {', '.join(sorted(extra))}")
+    for field in ("episode_id", "title", "episode_type"):
+        expected = job.get(field)
+        if expected is not None and record.get(field) != expected:
+            errors.append(f"{label} has {field} {record.get(field)!r}, expected {expected!r}")
+    max_selected = job.get("max_selected")
+    if not isinstance(max_selected, int):
+        max_selected = 10
+    if record.get("max_selected") != max_selected:
+        errors.append(f"{label} has max_selected {record.get('max_selected')!r}, expected {max_selected!r}")
+    review_paths = [str(path) for path in _job_items(job, "review_paths")]
+    if record.get("review_paths") != review_paths:
+        errors.append(f"{label} review_paths must match the job review_paths")
+    value = record.get("selection_rationale")
+    if not isinstance(value, str) or len(value.strip()) < MIN_ANGLE_RATIONALE_CHARS:
+        errors.append(f"{label} has too-short field `selection_rationale`")
+
+    paper_ids = {str(paper_id) for paper_id in _job_items(job, "paper_ids")}
+    selected_papers = record.get("selected_papers")
+    selected_ids: set[str] = set()
+    if not isinstance(selected_papers, list) or not selected_papers:
+        errors.append(f"{label} has empty field `selected_papers`")
+        selected_papers = []
+    elif len(selected_papers) > max_selected:
+        errors.append(f"{label} selected {len(selected_papers)} papers, expected at most {max_selected}")
+    for index, selected in enumerate(selected_papers):
+        item_label = f"selected_papers[{index}]"
+        if not isinstance(selected, Mapping):
+            errors.append(f"{label} {item_label} must be an object")
+            continue
+        item_missing = EPISODE_SELECTION_ITEM_FIELDS - set(selected)
+        item_extra = set(selected) - EPISODE_SELECTION_ITEM_FIELDS
+        if item_missing:
+            errors.append(f"{label} {item_label} is missing fields: {', '.join(sorted(item_missing))}")
+        if item_extra:
+            errors.append(f"{label} {item_label} has unexpected fields: {', '.join(sorted(item_extra))}")
+        paper_id = str(selected.get("paper_id", ""))
+        if paper_id not in paper_ids:
+            errors.append(f"{label} {item_label} has unknown paper_id {paper_id!r}")
+        if paper_id in selected_ids:
+            errors.append(f"{label} repeats selected paper_id {paper_id!r}")
+        selected_ids.add(paper_id)
+        if selected.get("episode_role") not in EPISODE_SELECTION_ROLES:
+            errors.append(f"{label} {item_label} has invalid episode_role")
+        rationale = selected.get("selection_rationale")
+        if not isinstance(rationale, str) or len(rationale.strip()) < MIN_SHORTLIST_TEXT_CHARS:
+            errors.append(f"{label} {item_label} has too-short field `selection_rationale`")
+        for field in ("research_score", "podcast_score"):
+            score = selected.get(field)
+            if isinstance(score, bool) or not isinstance(score, int | float) or not 0 <= score <= 10:
+                errors.append(f"{label} {item_label} has invalid 0-10 score `{field}`")
+
+    rejected_papers = record.get("rejected_papers")
+    rejected_ids: set[str] = set()
+    if not isinstance(rejected_papers, list):
+        errors.append(f"{label} field `rejected_papers` must be a list")
+        rejected_papers = []
+    for index, rejected in enumerate(rejected_papers):
+        item_label = f"rejected_papers[{index}]"
+        if not isinstance(rejected, Mapping):
+            errors.append(f"{label} {item_label} must be an object")
+            continue
+        item_missing = EPISODE_SELECTION_REJECTED_FIELDS - set(rejected)
+        item_extra = set(rejected) - EPISODE_SELECTION_REJECTED_FIELDS
+        if item_missing:
+            errors.append(f"{label} {item_label} is missing fields: {', '.join(sorted(item_missing))}")
+        if item_extra:
+            errors.append(f"{label} {item_label} has unexpected fields: {', '.join(sorted(item_extra))}")
+        paper_id = str(rejected.get("paper_id", ""))
+        if paper_id not in paper_ids:
+            errors.append(f"{label} {item_label} has unknown paper_id {paper_id!r}")
+        if paper_id in rejected_ids:
+            errors.append(f"{label} repeats rejected paper_id {paper_id!r}")
+        rejected_ids.add(paper_id)
+        rationale = rejected.get("rejection_rationale")
+        if not isinstance(rationale, str) or len(rationale.strip()) < MIN_SHORTLIST_TEXT_CHARS:
+            errors.append(f"{label} {item_label} has too-short field `rejection_rationale`")
+    if selected_ids & rejected_ids:
+        errors.append(f"{label} cannot both select and reject the same paper")
+    if selected_ids | rejected_ids != paper_ids:
+        missing_decisions = sorted(paper_ids - (selected_ids | rejected_ids))
+        errors.append(f"{label} must select or reject every reviewed paper: {', '.join(missing_decisions)}")
+
+    missing_inputs = record.get("missing_inputs")
+    if not isinstance(missing_inputs, list) or missing_inputs:
+        errors.append(f"{label} must have missing_inputs == []")
+    citations = record.get("citations")
+    if not isinstance(citations, list) or not citations:
+        errors.append(f"{label} must cite local review inputs")
+    else:
+        for review_path in review_paths:
+            if review_path not in {str(citation) for citation in citations}:
+                errors.append(f"{label} citations must include {review_path}")
+    if errors:
+        raise OutputValidationError("Episode selection output is not production-ready:\n- " + "\n- ".join(errors))
+
+
+def validate_episode_selection_file(root: Path, job: Mapping[str, object]) -> None:
+    output_path = resolve_project_path(root, job["output_path"])
+    if not output_path.exists():
+        raise OutputValidationError(
+            f"Episode selection output is not production-ready:\n- {display_path(output_path, root)} is missing"
+        )
+    try:
+        record = read_json(output_path)
+    except json.JSONDecodeError as error:
+        raise OutputValidationError(
+            "Episode selection output is not production-ready:\n"
+            f"- {display_path(output_path, root)} is not valid JSON: {error}"
+        ) from error
+    if not isinstance(record, Mapping):
+        raise OutputValidationError("Episode selection output is not production-ready:\n- output must be an object")
+    validate_episode_selection_record(job, record)
 
 
 def validate_review_file(root: Path, paper_id: str) -> None:
@@ -778,6 +922,8 @@ def validate_job_output(root: Path, job: Mapping[str, object]) -> None:
         load_valid_triage_record(output_path, str(job.get("paper_id", "")), display_path(output_path, root))
     elif kind == "candidate_shortlist":
         validate_candidate_shortlist_file(root, job)
+    elif kind == "episode_selection":
+        validate_episode_selection_file(root, job)
     elif kind == "review":
         validate_review_file(root, str(job["paper_id"]))
     elif kind == "source_dossier":

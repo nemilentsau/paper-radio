@@ -1,0 +1,36 @@
+{
+  "episode_id": "episode-2026-05-25-01-frontier-ml-roundup",
+  "title": "Frontier ML roundup for 2026-05-25",
+  "episode_type": "frontier_ml_roundup",
+  "paper_ids": [
+    "arxiv-2605.23574",
+    "arxiv-2605.23215",
+    "arxiv-2605.23170",
+    "arxiv-2605.23628",
+    "arxiv-2605.23825",
+    "arxiv-2605.23243",
+    "arxiv-2605.23857",
+    "arxiv-2605.23362"
+  ],
+  "paper_titles": {
+    "arxiv-2605.23574": "Push Your Agent: Measuring and Enforcing Quantitative Goal Persistence in Long-Horizon LLM Agents",
+    "arxiv-2605.23215": "FastKernels: Benchmarking GPU Kernel Generation in Production",
+    "arxiv-2605.23170": "Positional Failures in Long-Context LLMs: A Blind Spot in Reasoning Benchmarks",
+    "arxiv-2605.23628": "How Hard is it to Rig a Benchmark? A Social Choice Analysis of Leaderboard Robustness",
+    "arxiv-2605.23825": "It's the humans, not the data: Geopolitical bias in LLMs originates in post-training, amplified by the language of the prompt",
+    "arxiv-2605.23243": "Are Frontier LLMs Ready for Cybersecurity? Evidence for Vertical Foundation Models from Dual-Mode Vulnerability Benchmarks",
+    "arxiv-2605.23857": "Strong Teacher Not Needed? On Distillation in LLM Pretraining",
+    "arxiv-2605.23362": "Instance-Optimal Estimation with Multiple LLM Judges on a Budget"
+  },
+  "paper_paths": {
+    "arxiv-2605.23574": "data/papers/arxiv-2605.23574.md",
+    "arxiv-2605.23215": "data/papers/arxiv-2605.23215.md",
+    "arxiv-2605.23170": "data/papers/arxiv-2605.23170.md",
+    "arxiv-2605.23628": "data/papers/arxiv-2605.23628.md",
+    "arxiv-2605.23825": "data/papers/arxiv-2605.23825.md",
+    "arxiv-2605.23243": "data/papers/arxiv-2605.23243.md",
+    "arxiv-2605.23857": "data/papers/arxiv-2605.23857.md",
+    "arxiv-2605.23362": "data/papers/arxiv-2605.23362.md"
+  },
+  "script_job_id": "episode-2026-05-25-01-frontier-ml-roundup-dossier"
+}

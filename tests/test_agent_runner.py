@@ -584,6 +584,110 @@ class AgentRunnerTest(unittest.TestCase):
                     },
                 )
 
+    def test_validate_job_output_accepts_review_backed_episode_selection(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output_path = root / "episodes" / "2026-05-25" / "01_frontier_ml_roundup" / "episode_selection.json"
+            output_path.parent.mkdir(parents=True)
+            review_paths = ["data/reviews/arxiv-2605.23904.json", "data/reviews/arxiv-2605.23905.json"]
+            output_path.write_text(
+                json.dumps(
+                    {
+                        "episode_id": "episode-2026-05-25-01-frontier-ml-roundup",
+                        "title": "Daily frontier ML",
+                        "episode_type": "frontier_ml_roundup",
+                        "review_paths": review_paths,
+                        "max_selected": 1,
+                        "selection_rationale": (
+                            "The selected paper is the stronger reviewed anchor; the other paper is less central "
+                            "after comparing full review evidence."
+                        ),
+                        "selected_papers": [
+                            {
+                                "paper_id": "arxiv-2605.23904",
+                                "episode_role": "anchor",
+                                "selection_rationale": "The review shows strong evidence and clear episode value.",
+                                "research_score": 8.0,
+                                "podcast_score": 8.5,
+                            }
+                        ],
+                        "rejected_papers": [
+                            {
+                                "paper_id": "arxiv-2605.23905",
+                                "rejection_rationale": "The review makes this one less central to the final episode.",
+                            }
+                        ],
+                        "citations": review_paths,
+                        "missing_inputs": [],
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            validate_job_output(
+                root,
+                {
+                    "kind": "episode_selection",
+                    "episode_id": "episode-2026-05-25-01-frontier-ml-roundup",
+                    "title": "Daily frontier ML",
+                    "episode_type": "frontier_ml_roundup",
+                    "paper_ids": ["arxiv-2605.23904", "arxiv-2605.23905"],
+                    "review_paths": review_paths,
+                    "output_path": "episodes/2026-05-25/01_frontier_ml_roundup/episode_selection.json",
+                    "max_selected": 1,
+                },
+            )
+
+    def test_validate_job_output_rejects_episode_selection_without_every_reviewed_paper(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            output_path = root / "episodes" / "2026-05-25" / "01_frontier_ml_roundup" / "episode_selection.json"
+            output_path.parent.mkdir(parents=True)
+            review_paths = ["data/reviews/arxiv-2605.23904.json", "data/reviews/arxiv-2605.23905.json"]
+            output_path.write_text(
+                json.dumps(
+                    {
+                        "episode_id": "episode-2026-05-25-01-frontier-ml-roundup",
+                        "title": "Daily frontier ML",
+                        "episode_type": "frontier_ml_roundup",
+                        "review_paths": review_paths,
+                        "max_selected": 1,
+                        "selection_rationale": (
+                            "The selection rationale is long enough, but it forgets to make a decision for one "
+                            "reviewed paper."
+                        ),
+                        "selected_papers": [
+                            {
+                                "paper_id": "arxiv-2605.23904",
+                                "episode_role": "anchor",
+                                "selection_rationale": "The review shows strong evidence and clear episode value.",
+                                "research_score": 8.0,
+                                "podcast_score": 8.5,
+                            }
+                        ],
+                        "rejected_papers": [],
+                        "citations": review_paths,
+                        "missing_inputs": [],
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            with self.assertRaisesRegex(RuntimeError, "select or reject every reviewed paper"):
+                validate_job_output(
+                    root,
+                    {
+                        "kind": "episode_selection",
+                        "episode_id": "episode-2026-05-25-01-frontier-ml-roundup",
+                        "title": "Daily frontier ML",
+                        "episode_type": "frontier_ml_roundup",
+                        "paper_ids": ["arxiv-2605.23904", "arxiv-2605.23905"],
+                        "review_paths": review_paths,
+                        "output_path": "episodes/2026-05-25/01_frontier_ml_roundup/episode_selection.json",
+                        "max_selected": 1,
+                    },
+                )
+
     @patch("paper_radio.agents.runner.subprocess.run")
     def test_run_job_preserves_drifted_source_sidecars(self, run):
         with tempfile.TemporaryDirectory() as tmp:

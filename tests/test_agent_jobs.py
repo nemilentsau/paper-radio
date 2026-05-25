@@ -22,6 +22,7 @@ class AgentJobsTest(unittest.TestCase):
             schema_path_for_kind("candidate_shortlist"),
             "agent_jobs/schemas/candidate-shortlist.schema.json",
         )
+        self.assertEqual(schema_path_for_kind("episode_selection"), "agent_jobs/schemas/episode-selection.schema.json")
         self.assertEqual(schema_path_for_kind("review"), "agent_jobs/schemas/review-record.schema.json")
         self.assertIn("episode_angle", schema_for_kind("source_dossier")["required"])
         self.assertIn("research_dossier_markdown", schema_for_kind("source_dossier")["required"])
@@ -38,6 +39,7 @@ class AgentJobsTest(unittest.TestCase):
 
         self.assertEqual(contracts["triage"].codex_reasoning_effort, "medium")
         self.assertEqual(contracts["candidate_shortlist"].codex_reasoning_effort, "high")
+        self.assertEqual(contracts["episode_selection"].codex_reasoning_effort, "high")
         self.assertEqual(contracts["review"].codex_reasoning_effort, "high")
         self.assertEqual(contracts["source_dossier"].codex_reasoning_effort, "high")
         self.assertEqual(contracts["research_ideas"].codex_reasoning_effort, "xhigh")
@@ -46,6 +48,7 @@ class AgentJobsTest(unittest.TestCase):
     def test_schemas_define_standalone_paper_radio_records(self):
         triage_schema = self._schema(schema_path_for_kind("triage"))
         shortlist_schema = self._schema(schema_path_for_kind("candidate_shortlist"))
+        selection_schema = self._schema(schema_path_for_kind("episode_selection"))
         review_schema = self._schema(schema_path_for_kind("review"))
         source_schema = self._schema(schema_path_for_kind("source_dossier"))
         research_schema = self._schema(schema_path_for_kind("research_ideas"))
@@ -63,6 +66,9 @@ class AgentJobsTest(unittest.TestCase):
             shortlist_schema["properties"]["selection_mode"]["enum"],
             ["independent", "extends_prior_angle", "contrasts_prior_angle", "hybrid"],
         )
+        self.assertIn("selected_papers", selection_schema["required"])
+        self.assertIn("rejected_papers", selection_schema["required"])
+        self.assertEqual(selection_schema["properties"]["selected_papers"]["maxItems"], 10)
         self.assertIn("research_score", review_schema["properties"])
         self.assertIn("podcast_score", review_schema["properties"])
         self.assertIn("episode_angle", source_schema["required"])
@@ -120,6 +126,7 @@ class AgentJobsTest(unittest.TestCase):
 
             self.assertTrue((root / "agent_jobs" / "schemas" / "triage-record.schema.json").exists())
             self.assertTrue((root / "agent_jobs" / "schemas" / "candidate-shortlist.schema.json").exists())
+            self.assertTrue((root / "agent_jobs" / "schemas" / "episode-selection.schema.json").exists())
             self.assertTrue((root / "agent_jobs" / "schemas" / "review-record.schema.json").exists())
             self.assertTrue((root / "agent_jobs" / "schemas" / "source-dossier.schema.json").exists())
             self.assertTrue((root / "agent_jobs" / "schemas" / "research-ideas.schema.json").exists())

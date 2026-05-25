@@ -80,6 +80,32 @@ class DailyRunTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
+    def write_review_record(self, root: Path, paper_id: str, podcast_score: float = 7.0) -> None:
+        review_dir = root / "data" / "reviews"
+        review_dir.mkdir(parents=True, exist_ok=True)
+        (review_dir / f"{paper_id}.json").write_text(
+            json.dumps(
+                {
+                    "paper_id": paper_id,
+                    "one_line_claim": "The paper makes a concrete and reviewable claim about an ML system.",
+                    "what_they_tested": "The review describes the full-paper experiments and evaluation setup.",
+                    "strongest_point": "The strongest point is a clear mechanism connected to measured evidence.",
+                    "weakest_point": "The weakest point is that deployment validity remains only partly tested.",
+                    "missing_baselines": ["A stronger prior-system baseline is needed for calibration."],
+                    "missing_ablations": ["A direct mechanism ablation is missing from the evidence."],
+                    "red_flags": ["The paper may overstate workflow readiness from proxy evidence."],
+                    "positive_signals": ["The method is evaluated with enough detail to support critique."],
+                    "research_score": 7.0,
+                    "podcast_score": podcast_score,
+                    "overclaim_score": 5.0,
+                    "replication_interest": 6.0,
+                    "verdict": "Worth considering for the episode after comparing it with reviewed peers.",
+                    "citations": [f"data/papers/fulltext/{paper_id}.txt"],
+                }
+            ),
+            encoding="utf-8",
+        )
+
     def test_run_daily_reuses_candidates_runs_missing_triage_and_builds_one_episode(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -207,22 +233,95 @@ class DailyRunTest(unittest.TestCase):
                     encoding="utf-8",
                 )
 
+            final_ids = selected_ids[:4]
+
+            def write_selection_output() -> None:
+                output_path = root / "episodes" / "2026-05-25" / "01_frontier_ml_roundup" / "episode_selection.json"
+                output_path.parent.mkdir(parents=True, exist_ok=True)
+                review_paths = [f"data/reviews/{paper_id}.json" for paper_id in selected_ids]
+                output_path.write_text(
+                    json.dumps(
+                        {
+                            "episode_id": "episode-2026-05-25-01-frontier-ml-roundup",
+                            "title": "Daily frontier ML",
+                            "episode_type": "frontier_ml_roundup",
+                            "review_paths": review_paths,
+                            "max_selected": 10,
+                            "selection_rationale": (
+                                "The selected papers are the strongest reviewed anchors and comparisons for this "
+                                "episode, while the rest are weaker or redundant after reading the reviews."
+                            ),
+                            "selected_papers": [
+                                {
+                                    "paper_id": paper_id,
+                                    "episode_role": "anchor" if index == 0 else "supporting",
+                                    "selection_rationale": (
+                                        "The review shows concrete evidence and strong episode value."
+                                    ),
+                                    "research_score": 7.0,
+                                    "podcast_score": 7.5,
+                                }
+                                for index, paper_id in enumerate(final_ids)
+                            ],
+                            "rejected_papers": [
+                                {
+                                    "paper_id": paper_id,
+                                    "rejection_rationale": (
+                                        "The review makes this paper less central than the selected set."
+                                    ),
+                                }
+                                for paper_id in selected_ids
+                                if paper_id not in final_ids
+                            ],
+                            "citations": review_paths,
+                            "missing_inputs": [],
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+
             def fake_run_job(manifest_path: Path, job_id: str, agent: str, *, root: Path):
                 if job_id == "candidate-shortlist-2026-05-25-arxiv":
                     write_shortlist_output()
                     return []
+                if job_id.startswith("review-"):
+                    self.write_review_record(root, job_id.removeprefix("review-"))
+                    return []
+                if job_id == "episode-2026-05-25-01-frontier-ml-roundup-selection":
+                    write_selection_output()
+                    return []
                 raise AssertionError(f"unexpected job {job_id}")
+
+            def fake_fetch(root: Path, paper_id: str):
+                paper = make_paper(paper_id)
+                pdf_path = root / "data" / "papers" / "pdfs" / f"{paper_id}.pdf"
+                text_path = root / "data" / "papers" / "fulltext" / f"{paper_id}.txt"
+                pdf_path.parent.mkdir(parents=True, exist_ok=True)
+                text_path.parent.mkdir(parents=True, exist_ok=True)
+                pdf_path.write_bytes(b"%PDF fake")
+                text_path.write_text("x" * 1200, encoding="utf-8")
+                write_paper_record(
+                    root,
+                    PaperRecord.from_dict(
+                        {
+                            **paper.to_dict(),
+                            "status": "shortlisted",
+                            "local_pdf_path": pdf_path.relative_to(root).as_posix(),
+                            "full_text_path": text_path.relative_to(root).as_posix(),
+                        }
+                    ),
+                )
 
             with (
                 patch("paper_radio.episodes.daily.write_episode_job_manifests") as plan_episode,
                 patch("paper_radio.episodes.daily.run_job", side_effect=fake_run_job),
                 patch("paper_radio.episodes.daily.promote_triage_results") as promote_triage,
-                patch("paper_radio.episodes.daily.fetch_paper_source"),
+                patch("paper_radio.episodes.daily.fetch_paper_source", side_effect=fake_fetch),
                 patch("paper_radio.episodes.daily.run_episode", return_value=[]),
             ):
                 promote_triage.side_effect = AssertionError("shortlisted frontier papers should skip metadata triage")
                 plan_episode.return_value = EpisodeJobPlan(
-                    review_job_ids=[f"review-{paper_id}" for paper_id in selected_ids],
+                    review_job_ids=[f"review-{paper_id}" for paper_id in final_ids],
                     source_dossier_job_id="episode-2026-05-25-01-frontier-ml-roundup-dossier",
                 )
 
@@ -245,11 +344,15 @@ class DailyRunTest(unittest.TestCase):
             )
             self.assertTrue(report.candidate_shortlist_job_run)
             self.assertEqual(report.shortlisted_paper_ids, selected_ids)
+            self.assertEqual(report.episode_selection_job_id, "episode-2026-05-25-01-frontier-ml-roundup-selection")
+            self.assertTrue(report.episode_selection_job_run)
             self.assertEqual(report.triage_job_ids, [])
-            self.assertEqual(report.promoted_paper_ids, selected_ids)
+            self.assertEqual(report.promoted_paper_ids, final_ids)
+            self.assertEqual(report.fetched_source_paper_ids, selected_ids)
             self.assertFalse((root / "data" / "triage" / f"{paper_ids[0]}.json").exists())
             for paper_id in selected_ids:
                 self.assertTrue((root / "data" / "papers" / f"{paper_id}.json").exists())
+                self.assertTrue((root / "data" / "reviews" / f"{paper_id}.json").exists())
 
     def test_run_daily_can_fetch_applied_domain_candidates(self):
         with tempfile.TemporaryDirectory() as tmp:
