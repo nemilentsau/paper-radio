@@ -57,7 +57,7 @@ class DailyRunTest(unittest.TestCase):
         *,
         episode_type: str,
     ) -> Path:
-        output_path = root / "data" / "shortlists" / run_date / f"{source}.json"
+        output_path = root / "data" / "triage" / "shortlists" / run_date / f"{source}.json"
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(
             json.dumps(
@@ -397,7 +397,7 @@ class DailyRunTest(unittest.TestCase):
             self.write_candidates(root, "2026-05-13", ["arxiv-2605.00001"])
             (root / "episodes" / "2026-05-13" / "01_frontier_ml_roundup").mkdir(parents=True)
             for path in [
-                root / "data" / "shortlists" / "2026-05-13" / "arxiv.json",
+                root / "data" / "triage" / "shortlists" / "2026-05-13" / "arxiv.json",
                 root / "data" / "papers" / "arxiv-2605.00001.json",
                 root / "data" / "papers" / "arxiv-2605.00001.md",
                 root / "data" / "papers" / "pdfs" / "arxiv-2605.00001.pdf",

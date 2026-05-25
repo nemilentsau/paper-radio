@@ -117,10 +117,9 @@ API with strict shared limits; Paper Radio serializes those requests and spaces
 them by at least three seconds. If a candidate fetch returns HTTP 429 or times
 out, stop the run and retry later or reuse a cached candidate batch.
 
-By default, applied-domain discovery uses a four-preset portfolio:
-`bio_medicine`, `chemistry_materials`, `finance_modeling`, and
-`scientific_discovery`. Repeat `--applied-preset` only when intentionally
-narrowing the portfolio. In applied-domain mode, `--max-results` is per preset.
+By default, applied-domain discovery uses a ten-preset portfolio. Repeat
+`--applied-preset` only when intentionally narrowing the portfolio. In
+applied-domain mode, `--max-results` is per preset.
 `--keep-results` is also per preset before cross-preset dedupe, so the default
 portfolio is not reduced to one globally freshest category slice. Applied-domain
 queries use a rolling recent arXiv pool per preset rather than the frontier
@@ -221,9 +220,15 @@ uv run python -m paper_radio.cli candidate-applied-domain \
 Available presets:
 
 - `bio_medicine`
+- `clinical_translational`
 - `chemistry_materials`
+- `earth_climate_weather`
 - `finance_modeling`
+- `remote_sensing_geospatial`
+- `robotics_autonomy`
 - `scientific_discovery`
+- `security_software_operations`
+- `social_policy_human_systems`
 
 Create a candidate shortlist job:
 

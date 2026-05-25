@@ -213,7 +213,7 @@ Initial domain buckets:
 - finance modeling: `q-fin.*`, `econ.*`, `stat.ML`, `cs.AI`
 - scientific literature/discovery: `cs.CL`, `cs.AI`, `cs.IR`, `stat.ML`, `q-bio.QM`
 
-The current implementation uses the four-preset portfolio by default; keep using
+The current implementation uses the ten-preset portfolio by default; keep using
 explicit source-mode runs while presets are still being tuned:
 
 ```bash
@@ -236,25 +236,30 @@ uv run python -m paper_radio.cli candidate-applied-domain \
   --run-date 2026-05-21
 ```
 
-By default, this command uses all four applied presets: `bio_medicine`,
-`chemistry_materials`, `finance_modeling`, and `scientific_discovery`. Repeat
-`--preset` only when intentionally narrowing the run. `--max-results` is per
-preset in the portfolio, and `--keep-results` is applied per preset before
-cross-preset dedupe.
+By default, this command uses all ten applied presets. Repeat `--preset` only
+when intentionally narrowing the run. `--max-results` is per preset in the
+portfolio, and `--keep-results` is applied per preset before cross-preset
+dedupe.
 
 Candidate batches are source-agnostically filtered against prior episode
 manifests before being written. A paper already used in any previous episode
 should not appear in a fresh CS or applied candidate batch; intentional repeats
 belong in explicit episode manifest repeat policy, not discovery output.
 
-Operational note: the first `--max-results 100` applied-domain fetch observed on 2026-05-21 timed out and an immediate retry triggered arXiv HTTP 429. A later CS smoke query with `--max-results 1` succeeded, but an applied-domain `--max-results 50` query timed out. Treat this as persistent enough to be policy: do not hammer the API after a timeout or 429, keep Export API requests serialized and at least three seconds apart, page broader applied fetches with `--page-size` and `--page-delay`, preserve the four-preset applied portfolio unless deliberately narrowing, and make cached candidate batches or known arXiv IDs the normal retry path.
+Operational note: the first `--max-results 100` applied-domain fetch observed on 2026-05-21 timed out and an immediate retry triggered arXiv HTTP 429. A later CS smoke query with `--max-results 1` succeeded, but an applied-domain `--max-results 50` query timed out. Treat this as persistent enough to be policy: do not hammer the API after a timeout or 429, keep Export API requests serialized and at least three seconds apart, page broader applied fetches with `--page-size` and `--page-delay`, preserve the ten-preset applied portfolio unless deliberately narrowing, and make cached candidate batches or known arXiv IDs the normal retry path.
 
 Current presets:
 
 - `bio_medicine`
+- `clinical_translational`
 - `chemistry_materials`
+- `earth_climate_weather`
 - `finance_modeling`
+- `remote_sensing_geospatial`
+- `robotics_autonomy`
 - `scientific_discovery`
+- `security_software_operations`
+- `social_policy_human_systems`
 
 The current behavior is:
 

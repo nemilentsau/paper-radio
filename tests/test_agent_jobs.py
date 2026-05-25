@@ -105,7 +105,7 @@ class AgentJobsTest(unittest.TestCase):
                     {
                         "job_id": "candidate-shortlist-2026-05-25-arxiv",
                         "kind": "candidate_shortlist",
-                        "output_path": "data/shortlists/2026-05-25/arxiv.json",
+                        "output_path": "data/triage/shortlists/2026-05-25/arxiv.json",
                         "schema_path": "agent_jobs/schemas/candidate-shortlist.schema.json",
                     }
                 )
@@ -316,7 +316,7 @@ class AgentJobsTest(unittest.TestCase):
                 "job_id": "candidate-shortlist-2026-05-25-arxiv",
                 "kind": "candidate_shortlist",
                 "candidate_path": "data/candidates/2026-05-25/arxiv.json",
-                "output_path": "data/shortlists/2026-05-25/arxiv.json",
+                "output_path": "data/triage/shortlists/2026-05-25/arxiv.json",
                 "max_selected": 10,
                 "episode_type": "frontier_ml_roundup",
             }
@@ -327,7 +327,7 @@ class AgentJobsTest(unittest.TestCase):
         self.assertIn("SkillOpt", prompt)
         self.assertIn("Prior agent skills angle", prompt)
         self.assertIn("agent_jobs/schemas/candidate-shortlist.schema.json", prompt)
-        self.assertIn("data/shortlists/2026-05-25/arxiv.json", prompt)
+        self.assertIn("data/triage/shortlists/2026-05-25/arxiv.json", prompt)
         self.assertIn("Do not", prompt)
         self.assertIn("blindly reuse previous Paper Radio themes", prompt)
         self.assertNotIn("pdf_url", prompt)

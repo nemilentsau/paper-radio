@@ -551,7 +551,7 @@ Work:
 - implement arXiv domain category queries with non-AI domain category AND AI/ML category groups
 - add candidate-shortlist criteria for LLM/foundation-model relevance
 - add applied-domain review criteria
-- test one four-preset portfolio run, narrowing only when needed
+- test one ten-preset portfolio run, narrowing only when needed
 - keep review count around 10 papers
 
 ### Milestone 3: Wider Candidate Funnel

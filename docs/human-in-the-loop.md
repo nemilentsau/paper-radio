@@ -65,7 +65,7 @@ Useful controls:
 Generated artifacts should stay reproducible and mostly ignored by Git:
 
 - `data/candidates/...`
-- `data/shortlists/...`
+- `data/triage/shortlists/...`
 - `data/reviews/...`
 - `agent_jobs/manifests/...`
 - PDF and extracted full-text sources

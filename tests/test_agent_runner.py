@@ -147,12 +147,12 @@ class AgentRunnerTest(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
-            output_path = root / "data" / "shortlists" / "2026-05-25" / "arxiv.json"
+            output_path = root / "data" / "triage" / "shortlists" / "2026-05-25" / "arxiv.json"
             job = {
                 "job_id": "candidate-shortlist-2026-05-25-arxiv",
                 "kind": "candidate_shortlist",
                 "candidate_path": "data/candidates/2026-05-25/arxiv.json",
-                "output_path": "data/shortlists/2026-05-25/arxiv.json",
+                "output_path": "data/triage/shortlists/2026-05-25/arxiv.json",
             }
             manifest_path.write_text(json.dumps(job) + "\n", encoding="utf-8")
 
@@ -455,7 +455,7 @@ class AgentRunnerTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             candidate_path = root / "data" / "candidates" / "2026-05-25" / "arxiv.json"
-            output_path = root / "data" / "shortlists" / "2026-05-25" / "arxiv.json"
+            output_path = root / "data" / "triage" / "shortlists" / "2026-05-25" / "arxiv.json"
             candidate_path.parent.mkdir(parents=True)
             output_path.parent.mkdir(parents=True)
             candidate_path.write_text(
@@ -503,7 +503,7 @@ class AgentRunnerTest(unittest.TestCase):
                 {
                     "kind": "candidate_shortlist",
                     "candidate_path": "data/candidates/2026-05-25/arxiv.json",
-                    "output_path": "data/shortlists/2026-05-25/arxiv.json",
+                    "output_path": "data/triage/shortlists/2026-05-25/arxiv.json",
                     "max_selected": 10,
                 },
             )
@@ -512,7 +512,7 @@ class AgentRunnerTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             candidate_path = root / "data" / "candidates" / "2026-05-25" / "arxiv.json"
-            output_path = root / "data" / "shortlists" / "2026-05-25" / "arxiv.json"
+            output_path = root / "data" / "triage" / "shortlists" / "2026-05-25" / "arxiv.json"
             candidate_path.parent.mkdir(parents=True)
             output_path.parent.mkdir(parents=True)
             candidate_path.write_text(json.dumps([{"paper_id": "arxiv-2605.23904"}]), encoding="utf-8")
@@ -549,7 +549,7 @@ class AgentRunnerTest(unittest.TestCase):
                     {
                         "kind": "candidate_shortlist",
                         "candidate_path": "data/candidates/2026-05-25/arxiv.json",
-                        "output_path": "data/shortlists/2026-05-25/arxiv.json",
+                        "output_path": "data/triage/shortlists/2026-05-25/arxiv.json",
                         "max_selected": 10,
                     },
                 )

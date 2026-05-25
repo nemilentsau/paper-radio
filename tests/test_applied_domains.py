@@ -86,6 +86,24 @@ class AppliedDomainsTest(unittest.TestCase):
             ),
         )
 
+    def test_default_applied_domain_presets_cover_ten_lanes(self):
+        self.assertEqual(len(DEFAULT_APPLIED_DOMAIN_PRESETS), 10)
+        self.assertCountEqual(
+            DEFAULT_APPLIED_DOMAIN_PRESETS,
+            [
+                "bio_medicine",
+                "clinical_translational",
+                "chemistry_materials",
+                "earth_climate_weather",
+                "finance_modeling",
+                "remote_sensing_geospatial",
+                "robotics_autonomy",
+                "scientific_discovery",
+                "security_software_operations",
+                "social_policy_human_systems",
+            ],
+        )
+
     def test_applied_candidate_source_keeps_raw_category_batch_for_shortlist(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -258,7 +276,12 @@ class AppliedDomainsTest(unittest.TestCase):
             with patch("paper_radio.discovery.arxiv.fetch_text", side_effect=atoms):
                 paths = self.fetch_applied_candidates(
                     root,
-                    preset_names=None,
+                    preset_names=(
+                        "bio_medicine",
+                        "chemistry_materials",
+                        "finance_modeling",
+                        "scientific_discovery",
+                    ),
                     max_results=10,
                     keep_results=1,
                     run_date="2026-05-20",
@@ -266,7 +289,7 @@ class AppliedDomainsTest(unittest.TestCase):
 
             candidates = json.loads(paths.json_path.read_text(encoding="utf-8"))
 
-        self.assertEqual(len(candidates), len(DEFAULT_APPLIED_DOMAIN_PRESETS))
+        self.assertEqual(len(candidates), 4)
         self.assertCountEqual(
             [candidate["paper_id"] for candidate in candidates],
             ["arxiv-2605.30001", "arxiv-2605.30002", "arxiv-2605.30003", "arxiv-2605.30004"],

@@ -54,7 +54,7 @@ def write_candidate_shortlist_job_manifest(
     relative_candidate_path = project_relative(root, resolved_candidate_path)
     run_date = _run_date_from_candidate_path(resolved_candidate_path)
     source_name = resolved_candidate_path.stem
-    output_path = f"data/shortlists/{run_date}/{source_name}.json"
+    output_path = f"data/triage/shortlists/{run_date}/{source_name}.json"
     job_id = f"candidate-shortlist-{run_date}-{source_name}"
     job: dict[str, Any] = {
         "job_id": job_id,

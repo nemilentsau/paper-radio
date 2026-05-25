@@ -9,20 +9,50 @@ APPLIED_DOMAIN_PRESETS: dict[str, dict[str, Any]] = {
         "domain_categories": ("q-bio.QM", "q-bio.GN", "q-bio.NC"),
         "ai_categories": ("cs.LG", "cs.CL", "cs.AI", "cs.CV", "stat.ML"),
     },
+    "clinical_translational": {
+        "label": "Clinical translation, medical imaging, and biomedical workflows",
+        "domain_categories": ("q-bio.TO", "q-bio.CB", "q-bio.MN", "physics.med-ph"),
+        "ai_categories": ("cs.LG", "cs.CL", "cs.AI", "cs.CV", "stat.ML"),
+    },
     "chemistry_materials": {
         "label": "Chemistry and materials workflows",
         "domain_categories": ("physics.chem-ph", "cond-mat.mtrl-sci"),
         "ai_categories": ("cs.LG", "cs.AI", "stat.ML"),
+    },
+    "earth_climate_weather": {
+        "label": "Earth, climate, and weather systems",
+        "domain_categories": ("physics.ao-ph", "physics.geo-ph", "astro-ph.EP"),
+        "ai_categories": ("cs.LG", "cs.AI", "cs.CV", "stat.ML"),
     },
     "finance_modeling": {
         "label": "Finance and economic modeling workflows",
         "domain_categories": ("q-fin.CP", "q-fin.EC", "q-fin.GN", "q-fin.PM", "q-fin.RM", "econ.EM"),
         "ai_categories": ("cs.LG", "cs.AI", "stat.ML"),
     },
+    "remote_sensing_geospatial": {
+        "label": "Remote sensing and geospatial workflows",
+        "domain_categories": ("eess.IV", "eess.SP", "physics.geo-ph"),
+        "ai_categories": ("cs.LG", "cs.CV", "cs.AI", "stat.ML"),
+    },
+    "robotics_autonomy": {
+        "label": "Robotics, autonomy, and control workflows",
+        "domain_categories": ("cs.RO", "eess.SY"),
+        "ai_categories": ("cs.LG", "cs.AI", "cs.CV", "stat.ML"),
+    },
     "scientific_discovery": {
         "label": "Scientific literature and discovery workflows",
         "domain_categories": ("q-bio.QM", "physics.chem-ph", "cond-mat.mtrl-sci", "astro-ph.CO", "physics.comp-ph"),
         "ai_categories": ("cs.LG", "cs.CL", "cs.AI", "cs.DL", "cs.IR", "stat.ML"),
+    },
+    "security_software_operations": {
+        "label": "Security, software, and infrastructure operations",
+        "domain_categories": ("cs.CR", "cs.SE", "cs.DC"),
+        "ai_categories": ("cs.LG", "cs.CL", "cs.AI", "stat.ML"),
+    },
+    "social_policy_human_systems": {
+        "label": "Social, policy, education, and human-system workflows",
+        "domain_categories": ("cs.CY", "cs.HC", "econ.GN", "stat.AP", "physics.soc-ph"),
+        "ai_categories": ("cs.LG", "cs.CL", "cs.AI", "stat.ML"),
     },
 }
 

@@ -24,7 +24,7 @@ Use a new episode type:
 applied_domain_llm_roundup
 ```
 
-Default discovery now uses a four-preset portfolio and narrows only when a run
+Default discovery now uses a ten-preset portfolio and narrows only when a run
 explicitly asks for one subset.
 Each preset queries arXiv as `(non-AI domain categories) AND (AI/ML
 categories)`, then leaves the actual applied-ML judgment to the shared
@@ -209,7 +209,7 @@ Do not promote one-off domain facts unless they change how future papers should 
 
 Status: first slice implemented and wired into `daily-run`.
 
-1. Add a documented applied-domain preset. Done: four presets are available.
+1. Add a documented applied-domain preset. Done: ten presets are available.
 2. Add or reuse CLI flags for domain categories and preset selection. Done via `candidate-applied-domain`.
 3. Add applied-domain shortlist prompt guidance. Done.
 4. Add applied-domain review prompt guidance. Done.
