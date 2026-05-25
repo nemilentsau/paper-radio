@@ -17,6 +17,7 @@ data/candidates/
 data/papers/
 data/reviews/
 data/triage/
+logs/
 episodes/**/script.json
 episodes/**/episode_selection.json
 episodes/**/memory_update.json
