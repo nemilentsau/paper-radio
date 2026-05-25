@@ -1,4 +1,4 @@
-import { jsonError, runPaperRadio } from "@/lib/python";
+import { invalidateEditorialIndexCache, jsonError, runPaperRadio } from "@/lib/python";
 
 export async function POST(request: Request) {
   try {
@@ -27,9 +27,9 @@ export async function POST(request: Request) {
       args.push("--paper-id", paperId);
     }
     const stdout = await runPaperRadio(args);
+    invalidateEditorialIndexCache();
     return Response.json(JSON.parse(stdout));
   } catch (error) {
     return jsonError(error);
   }
 }
-

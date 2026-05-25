@@ -1,4 +1,4 @@
-import { jsonError, runPaperRadio } from "@/lib/python";
+import { invalidateEditorialIndexCache, jsonError, runPaperRadio } from "@/lib/python";
 
 export async function POST(request: Request) {
   try {
@@ -6,9 +6,9 @@ export async function POST(request: Request) {
     const args = ["run-episode", "--episode-path", body.episode_path ?? "", "--agent", body.agent ?? "codex"];
     if (body.dry_run) args.push("--dry-run");
     const stdout = await runPaperRadio(args);
+    invalidateEditorialIndexCache();
     return Response.json(stdout ? JSON.parse(stdout) : { ok: true });
   } catch (error) {
     return jsonError(error);
   }
 }
-

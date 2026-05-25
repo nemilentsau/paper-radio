@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Bookmark, Star, X } from "lucide-react";
 import type { PaperRow } from "@/lib/types";
@@ -15,16 +15,20 @@ export function PaperDecisionButtons({ paper }: { paper: PaperRow }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState("");
-  const [currentStatus, setCurrentStatus] = useState(paper.editorial?.status ?? "new");
-
-  useEffect(() => {
-    setCurrentStatus(paper.editorial?.status ?? "new");
-  }, [paper.editorial?.status, paper.paper_id]);
+  const serverStatus = paper.editorial?.status ?? "new";
+  const [optimistic, setOptimistic] = useState<{
+    paperId: string;
+    nextStatus: string;
+    previousStatus: string;
+  } | null>(null);
+  const currentStatus =
+    optimistic?.paperId === paper.paper_id && optimistic.previousStatus === serverStatus
+      ? optimistic.nextStatus
+      : serverStatus;
 
   async function save(status: string) {
     setError("");
-    const previousStatus = currentStatus;
-    setCurrentStatus(status);
+    setOptimistic({ paperId: paper.paper_id, nextStatus: status, previousStatus: serverStatus });
     const response = await fetch("/api/paper-decisions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -37,7 +41,7 @@ export function PaperDecisionButtons({ paper }: { paper: PaperRow }) {
     });
     if (!response.ok) {
       const body = await response.json();
-      setCurrentStatus(previousStatus);
+      setOptimistic(null);
       setError(body.error ?? "Unable to save decision");
       return;
     }
