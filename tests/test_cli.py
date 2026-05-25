@@ -26,6 +26,8 @@ class CliTest(unittest.TestCase):
                 "50",
                 "--run-date",
                 "2026-05-12",
+                "--candidate-date",
+                "2026-05-11",
             ]
         )
 
@@ -33,6 +35,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(args.category, ["cs.LG", "cs.CL"])
         self.assertEqual(args.max_results, 50)
         self.assertEqual(args.run_date, "2026-05-12")
+        self.assertEqual(args.candidate_date, "2026-05-11")
 
     def test_parser_accepts_candidate_applied_domain_command(self):
         parser = build_parser()
@@ -138,6 +141,8 @@ class CliTest(unittest.TestCase):
                 "daily-run",
                 "--run-date",
                 "2026-05-13",
+                "--candidate-date",
+                "2026-05-12",
                 "--source",
                 "applied-domain",
                 "--candidate-path",
@@ -168,6 +173,7 @@ class CliTest(unittest.TestCase):
 
         self.assertEqual(args.command, "daily-run")
         self.assertEqual(args.run_date, "2026-05-13")
+        self.assertEqual(args.candidate_date, "2026-05-12")
         self.assertEqual(args.source, "applied-domain")
         self.assertEqual(args.candidate_path, "data/candidates/2026-05-13/arxiv_applied_domain.json")
         self.assertEqual(args.category, ["cs.LG", "cs.CL"])

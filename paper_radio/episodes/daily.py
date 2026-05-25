@@ -131,6 +131,7 @@ def _triage_output_paths(root: Path, triage_plan: TriageJobPlan) -> dict[str, Pa
 def _ensure_candidate_batch(
     root: Path,
     run_date: str,
+    candidate_date: str | None,
     categories: list[str],
     max_results: int,
     fresh: bool,
@@ -146,6 +147,7 @@ def _ensure_candidate_batch(
     request = CandidateSourceRequest(
         root=root,
         run_date=run_date,
+        candidate_date=candidate_date,
         categories=tuple(categories),
         max_results=max_results,
         applied_presets=tuple(applied_presets),
@@ -228,6 +230,7 @@ def run_daily(
     fresh: bool = False,
     candidate_source: str = DEFAULT_CANDIDATE_SOURCE,
     candidate_path: Path | None = None,
+    candidate_date: str | None = None,
     applied_presets: list[str] | None = None,
     applied_keep_results: int = DEFAULT_APPLIED_KEEP_RESULTS,
     applied_page_size: int = DEFAULT_APPLIED_PAGE_SIZE,
@@ -246,6 +249,7 @@ def run_daily(
     resolved_candidate_path = _ensure_candidate_batch(
         root=root,
         run_date=run_date,
+        candidate_date=candidate_date,
         categories=selected_categories,
         max_results=max_results,
         fresh=fresh,

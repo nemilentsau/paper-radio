@@ -5,6 +5,7 @@ import time
 from collections.abc import Callable, Collection, Iterator
 from contextlib import contextmanager
 from dataclasses import replace
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any, Protocol
 from urllib.error import HTTPError
@@ -26,6 +27,9 @@ ARXIV_USER_AGENT = "paper-radio/0.1 (mailto:local@example.invalid)"
 ARXIV_REQUEST_TIMEOUT_SECONDS = 30.0
 ARXIV_MIN_REQUEST_INTERVAL_SECONDS = 3.0
 ARXIV_THROTTLE_STATUS = 429
+ARXIV_SUBMITTED_DATE_PAGE_SIZE = 100
+DEFAULT_ARXIV_MIN_CANDIDATES = 10
+DEFAULT_ARXIV_CANDIDATE_LOOKBACK_DAYS = 3
 DEFAULT_ARXIV_RATE_STATE_PATH = Path(
     os.environ.get(
         "PAPER_RADIO_ARXIV_RATE_STATE",
@@ -70,6 +74,37 @@ def build_arxiv_query_url(categories: list[str], max_results: int, start: int = 
         max_results=max_results,
         start=start,
     )
+
+
+def default_candidate_date_for_run(run_date: str) -> str:
+    return (date.fromisoformat(run_date) - timedelta(days=1)).isoformat()
+
+
+def default_candidate_dates_for_run(
+    run_date: str,
+    lookback_days: int = DEFAULT_ARXIV_CANDIDATE_LOOKBACK_DAYS,
+) -> list[str]:
+    if lookback_days <= 0:
+        raise ValueError("lookback_days must be positive")
+    parsed_run_date = date.fromisoformat(run_date)
+    return [
+        (parsed_run_date - timedelta(days=offset)).isoformat()
+        for offset in range(1, lookback_days + 1)
+    ]
+
+
+def submitted_date_window(submitted_date: str) -> tuple[str, str]:
+    parsed_date = date.fromisoformat(submitted_date)
+    formatted_date = parsed_date.strftime("%Y%m%d")
+    return f"{formatted_date}0000", f"{formatted_date}2359"
+
+
+def build_submitted_date_search_query(categories: list[str], submitted_date: str) -> str:
+    if not categories:
+        raise ValueError("At least one arXiv category is required")
+    start, end = submitted_date_window(submitted_date)
+    category_query = " OR ".join(f"cat:{category}" for category in categories)
+    return f"({category_query}) AND submittedDate:[{start} TO {end}]"
 
 
 def build_arxiv_id_url(arxiv_ids: list[str]) -> str:
@@ -250,33 +285,103 @@ def fetch_arxiv_records(
     return list(papers_by_id.values())
 
 
+def fetch_arxiv_records_until_exhausted(
+    search_query: str,
+    source_type: str,
+    page_size: int = ARXIV_SUBMITTED_DATE_PAGE_SIZE,
+    page_delay_seconds: float = 0.0,
+    sleep: Callable[[float], None] = time.sleep,
+) -> list[PaperRecord]:
+    if page_size <= 0:
+        raise ValueError("page_size must be positive")
+    papers_by_id: dict[str, PaperRecord] = {}
+    start = 0
+    while True:
+        xml_text = fetch_text(
+            build_arxiv_search_query_url(
+                search_query=search_query,
+                max_results=page_size,
+                start=start,
+            )
+        )
+        page_papers = parse_arxiv_atom(xml_text, source_type=source_type)
+        if not page_papers:
+            break
+        previous_count = len(papers_by_id)
+        for paper in page_papers:
+            papers_by_id.setdefault(paper.paper_id, paper)
+        if len(papers_by_id) == previous_count:
+            break
+        start += page_size
+        if page_delay_seconds > 0:
+            sleep(page_delay_seconds)
+    return list(papers_by_id.values())
+
+
 def fetch_recent_candidates(
     root: Path,
     categories: list[str],
     max_results: int,
     run_date: str,
+    candidate_date: str | None = None,
     page_size: int | None = None,
     page_delay_seconds: float = 0.0,
     sleep: Callable[[float], None] = time.sleep,
     processed_paper_ids: Collection[str] | None = None,
+    minimum_results: int = DEFAULT_ARXIV_MIN_CANDIDATES,
+    lookback_days: int = DEFAULT_ARXIV_CANDIDATE_LOOKBACK_DAYS,
 ) -> CandidatePaths:
+    submitted_dates = [candidate_date] if candidate_date else default_candidate_dates_for_run(run_date, lookback_days)
+    resolved_page_size = page_size if page_size is not None and page_size > 0 else max_results
+    if resolved_page_size <= 0:
+        resolved_page_size = ARXIV_SUBMITTED_DATE_PAGE_SIZE
     trusted_orgs = load_trusted_orgs(root)
-    papers = [
-        annotate_trusted_orgs(paper, trusted_orgs)
-        for paper in fetch_arxiv_records(
-            search_query=" OR ".join(f"cat:{category}" for category in categories),
-            source_type="arxiv_recent",
-            max_results=max_results,
-            page_size=page_size,
-            page_delay_seconds=page_delay_seconds,
-            sleep=sleep,
-        )
+    papers_by_id: dict[str, PaperRecord] = {}
+    candidate_metadata: dict[str, dict[str, object]] = {}
+    submitted_date_windows: list[tuple[str, str, str]] = []
+    for submitted_date in submitted_dates:
+        submitted_date_start, submitted_date_end = submitted_date_window(submitted_date)
+        submitted_date_windows.append((submitted_date, submitted_date_start, submitted_date_end))
+        search_query = build_submitted_date_search_query(categories, submitted_date)
+        fetched_papers = [
+            annotate_trusted_orgs(paper, trusted_orgs)
+            for paper in fetch_arxiv_records_until_exhausted(
+                search_query=search_query,
+                source_type="arxiv_recent",
+                page_size=resolved_page_size,
+                page_delay_seconds=page_delay_seconds,
+                sleep=sleep,
+            )
+        ]
+        for paper in fetched_papers:
+            if paper.paper_id in papers_by_id:
+                continue
+            papers_by_id[paper.paper_id] = paper
+            candidate_metadata[paper.paper_id] = {
+                "candidate_run_date": run_date,
+                "candidate_submitted_date": submitted_date,
+                "candidate_submitted_date_window": {
+                    "start": submitted_date_start,
+                    "end": submitted_date_end,
+                },
+            }
+        if len(papers_by_id) >= minimum_results:
+            break
+    papers = list(papers_by_id.values())
+    submitted_date_lines = [
+        f"- arXiv submitted-date window: {submitted_date_start} TO {submitted_date_end}"
+        for _submitted_date, submitted_date_start, submitted_date_end in submitted_date_windows
     ]
     return write_candidate_batch(
         root,
         run_date=run_date,
         source="arxiv",
         papers=papers,
+        metadata_by_paper_id=candidate_metadata,
+        batch_metadata_lines=[
+            f"- Run date: {run_date}",
+            *submitted_date_lines,
+        ],
         processed_paper_ids=processed_paper_ids,
     )
 

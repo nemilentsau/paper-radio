@@ -72,9 +72,18 @@ uv run python -m unittest discover -s tests -v
 
 The simplest production path is `daily-run`.
 
+For frontier arXiv runs, the candidate batch is stored under `--run-date`, while
+the arXiv submitted-date window starts with the previous day. For example,
+`--run-date 2026-05-25` first pulls arXiv metadata submitted on `2026-05-24`
+and writes `data/candidates/2026-05-25/arxiv.json`. If fewer than 10 candidates
+are found, it falls back to `2026-05-23`, then `2026-05-22`, and stores the
+combined metadata-only batch under the run date. Use `--candidate-date` for an
+exact one-day backfill or rerun.
+
 ```bash
 uv run python -m paper_radio.cli daily-run \
   --run-date 2026-05-19 \
+  --candidate-date 2026-05-18 \
   --source arxiv \
   --category cs.LG \
   --category cs.CL \
@@ -193,6 +202,8 @@ uv run python -m paper_radio.cli candidate-arxiv \
   --category cs.LG \
   --category cs.CL \
   --category cs.AI \
+  --run-date 2026-05-25 \
+  --candidate-date 2026-05-24 \
   --max-results 100
 ```
 

@@ -13,6 +13,7 @@ CANDIDATE_SOURCE_CHOICES = ("arxiv", "applied-domain")
 class CandidateSourceRequest:
     root: Path
     run_date: str
+    candidate_date: str | None
     categories: tuple[str, ...]
     max_results: int
     applied_presets: tuple[str, ...]
@@ -46,6 +47,7 @@ def _fetch_arxiv_candidates(request: CandidateSourceRequest) -> CandidatePaths:
         categories=list(request.categories),
         max_results=request.max_results,
         run_date=request.run_date,
+        candidate_date=request.candidate_date,
     )
 
 

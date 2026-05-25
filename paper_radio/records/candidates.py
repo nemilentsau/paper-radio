@@ -28,11 +28,14 @@ def _render_candidate_markdown(
     run_date: str,
     candidates: list[dict[str, Any]],
     metadata_lines_by_paper_id: Mapping[str, Sequence[str]] | None = None,
+    batch_metadata_lines: Sequence[str] | None = None,
 ) -> str:
     lines = [
         f"# {source} Candidates For {run_date}",
         "",
     ]
+    if batch_metadata_lines:
+        lines.extend([*batch_metadata_lines, ""])
     for candidate in candidates:
         affiliations = ", ".join(candidate.get("author_affiliations", []))
         trusted_orgs = ", ".join(candidate.get("trusted_orgs", []))
@@ -63,6 +66,7 @@ def write_candidate_batch(
     papers: list[PaperRecord],
     metadata_by_paper_id: Mapping[str, Mapping[str, Any]] | None = None,
     metadata_lines_by_paper_id: Mapping[str, Sequence[str]] | None = None,
+    batch_metadata_lines: Sequence[str] | None = None,
     processed_paper_ids: Collection[str] | None = None,
     filter_processed: bool = True,
 ) -> CandidatePaths:
@@ -81,7 +85,7 @@ def write_candidate_batch(
     output_dir.mkdir(parents=True, exist_ok=True)
     json_path.write_text(json.dumps(candidates, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     markdown_path.write_text(
-        _render_candidate_markdown(source, run_date, candidates, metadata_lines_by_paper_id),
+        _render_candidate_markdown(source, run_date, candidates, metadata_lines_by_paper_id, batch_metadata_lines),
         encoding="utf-8",
     )
     return CandidatePaths(json_path=json_path, markdown_path=markdown_path)

@@ -49,11 +49,13 @@ def cmd_run_job(args: argparse.Namespace) -> None:
 
 
 def cmd_candidate_arxiv(args: argparse.Namespace) -> None:
+    run_date = args.run_date or date.today().isoformat()
     paths = fetch_recent_candidates(
         PROJECT_ROOT,
         categories=args.category,
         max_results=args.max_results,
-        run_date=args.run_date or date.today().isoformat(),
+        run_date=run_date,
+        candidate_date=args.candidate_date,
     )
     print(json.dumps({"json_path": str(paths.json_path), "markdown_path": str(paths.markdown_path)}, indent=2))
 
@@ -169,6 +171,7 @@ def cmd_daily_run(args: argparse.Namespace) -> None:
         fresh=args.fresh,
         candidate_source=args.source,
         candidate_path=Path(args.candidate_path) if args.candidate_path else None,
+        candidate_date=args.candidate_date,
         applied_presets=args.applied_preset,
         applied_keep_results=args.keep_results,
         applied_page_size=args.page_size,
@@ -267,8 +270,17 @@ def build_parser() -> argparse.ArgumentParser:
         required=True,
         help="arXiv category, e.g. cs.LG. Repeat for multiple categories.",
     )
-    candidate_arxiv_parser.add_argument("--max-results", type=int, default=100, help="Maximum arXiv results to fetch")
+    candidate_arxiv_parser.add_argument(
+        "--max-results",
+        type=int,
+        default=100,
+        help="Page size for the submitted-date arXiv metadata pull",
+    )
     candidate_arxiv_parser.add_argument("--run-date", help="Candidate batch date, defaults to today")
+    candidate_arxiv_parser.add_argument(
+        "--candidate-date",
+        help="arXiv submitted-date window date, defaults to the day before --run-date",
+    )
     candidate_arxiv_parser.set_defaults(func=cmd_candidate_arxiv)
 
     candidate_applied_parser = subparsers.add_parser("candidate-applied-domain")
@@ -383,6 +395,10 @@ def build_parser() -> argparse.ArgumentParser:
     daily_run_parser = subparsers.add_parser("daily-run")
     daily_run_parser.add_argument("--run-date", help="Run date, defaults to today")
     daily_run_parser.add_argument(
+        "--candidate-date",
+        help="arXiv submitted-date window date, defaults to the day before --run-date",
+    )
+    daily_run_parser.add_argument(
         "--source",
         choices=CANDIDATE_SOURCE_CHOICES,
         default=DEFAULT_CANDIDATE_SOURCE,
@@ -401,7 +417,9 @@ def build_parser() -> argparse.ArgumentParser:
         "--max-results",
         type=int,
         default=DEFAULT_DAILY_MAX_RESULTS,
-        help="Maximum arXiv results to fetch; per preset for applied-domain runs",
+        help=(
+            "Page size for arXiv submitted-date pulls; maximum results per preset for applied-domain runs"
+        ),
     )
     daily_run_parser.add_argument("--episode-slug", default=DEFAULT_EPISODE_SLUG, help="Episode directory slug")
     daily_run_parser.add_argument(

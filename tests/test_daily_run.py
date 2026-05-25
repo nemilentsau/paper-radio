@@ -702,7 +702,14 @@ class DailyRunTest(unittest.TestCase):
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("stale", encoding="utf-8")
 
-            def fake_fetch_candidates(root: Path, categories: list[str], max_results: int, run_date: str):
+            def fake_fetch_candidates(
+                root: Path,
+                categories: list[str],
+                max_results: int,
+                run_date: str,
+                candidate_date: str | None = None,
+            ):
+                self.assertIsNone(candidate_date)
                 candidate_path = self.write_candidates(root, run_date, ["arxiv-2605.00001"])
                 return CandidatePaths(json_path=candidate_path, markdown_path=candidate_path.with_suffix(".md"))
 
