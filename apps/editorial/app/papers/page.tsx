@@ -1,13 +1,22 @@
 import Link from "next/link";
 import { PaperDecisionButtons } from "@/components/PaperDecisionButtons";
-import { score } from "@/lib/format";
+import { score, titleCase } from "@/lib/format";
+import {
+  episodePathToHref,
+  filterPapersByStream,
+  paperPodcastScore,
+  paperResearchScore,
+  paperStatus,
+  paperSummary,
+  streamLabel,
+  type PaperStream,
+} from "@/lib/papers";
 import { getEditorialIndex } from "@/lib/python";
 import type { EpisodeRow, PaperRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
 type PapersView = "starred" | "saved" | "rejected";
-type PaperStream = "all" | "frontier" | "applied";
 type SearchParams = {
   view?: string;
   stream?: string;
@@ -113,10 +122,8 @@ function DecisionPaperList({ view, papers, stream }: { view: PapersView; papers:
 }
 
 function PaperQueueRow({ paper }: { paper: PaperRow }) {
-  const researchScore = paper.review.research_score ?? paper.research_score_estimate;
-  const podcastScore = paper.review.podcast_score ?? paper.podcast_score_estimate;
-  const status = paper.editorial?.status ?? paper.triage_decision ?? paper.status;
-  const summary = paper.review.verdict || paper.triage_rationale;
+  const status = paperStatus(paper);
+  const summary = paperSummary(paper);
   return (
     <article className="py-4">
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
@@ -128,9 +135,9 @@ function PaperQueueRow({ paper }: { paper: PaperRow }) {
           </p>
         </div>
         <div className="flex shrink-0 flex-wrap items-start gap-2 text-xs font-semibold text-slate-700">
-          <span className="rounded-md border border-line px-2 py-1">Research {score(researchScore)}</span>
-          <span className="rounded-md border border-line px-2 py-1">Podcast {score(podcastScore)}</span>
-          {status ? <span className="rounded-md bg-paper px-2 py-1 text-slate-600">{status.replaceAll("_", " ")}</span> : null}
+          <span className="rounded-md border border-line px-2 py-1">Research {score(paperResearchScore(paper))}</span>
+          <span className="rounded-md border border-line px-2 py-1">Podcast {score(paperPodcastScore(paper))}</span>
+          {status ? <span className="rounded-md bg-paper px-2 py-1 text-slate-600">{titleCase(status)}</span> : null}
         </div>
       </div>
       {summary ? <p className="mt-2 line-clamp-3 max-w-6xl text-sm leading-6 text-slate-700">{summary}</p> : null}
@@ -165,8 +172,8 @@ function filterDecisionPapers(papers: PaperRow[], view: PapersView) {
         ? papers.filter((paper) => paper.editorial?.status === "saved_for_later")
         : papers.filter((paper) => paper.editorial?.status === "rejected");
   return [...filtered].sort((a, b) => {
-    const aScore = a.review.podcast_score ?? a.podcast_score_estimate ?? 0;
-    const bScore = b.review.podcast_score ?? b.podcast_score_estimate ?? 0;
+    const aScore = paperPodcastScore(a) ?? 0;
+    const bScore = paperPodcastScore(b) ?? 0;
     return bScore - aScore;
   });
 }
@@ -187,44 +194,13 @@ function titleForView(view: PapersView) {
   return view.charAt(0).toUpperCase() + view.slice(1);
 }
 
-function streamLabel(stream: PaperStream) {
-  if (stream === "frontier") return "Frontier";
-  if (stream === "applied") return "Applied";
-  return "All";
-}
-
 function queueCountLabel(stream: PaperStream, paperCount: number) {
   if (stream === "all") return `${paperCount} papers`;
   return `${paperCount} ${streamLabel(stream).toLowerCase()} papers`;
-}
-
-function episodeStream(episode: EpisodeRow): "frontier" | "applied" | "other" {
-  if (episode.episode_type.includes("frontier")) return "frontier";
-  if (episode.episode_type.includes("applied")) return "applied";
-  return "other";
-}
-
-function filterPapersByStream(
-  papers: PaperRow[],
-  stream: PaperStream,
-  episodeByPath: Map<string, EpisodeRow>,
-) {
-  if (stream === "all") return papers;
-  return papers.filter((paper) =>
-    paper.episode_usage.some((episodePath) => {
-      const episode = episodeByPath.get(episodePath);
-      return episode ? episodeStream(episode) === stream : false;
-    }),
-  );
 }
 
 function papersHref({ view, stream }: { view: PapersView; stream: PaperStream }) {
   const params = new URLSearchParams({ view });
   if (stream !== "all") params.set("stream", stream);
   return `/papers?${params.toString()}`;
-}
-
-function episodePathToHref(episodePath: string) {
-  const match = /^episodes\/([^/]+)\/([^/]+)$/.exec(episodePath);
-  return match ? `/episodes/${match[1]}/${match[2]}` : "";
 }

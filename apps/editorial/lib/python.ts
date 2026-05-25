@@ -37,6 +37,19 @@ export async function runPaperRadio(args: string[]) {
   }
 }
 
+export async function runPaperRadioJson<T = unknown>(
+  args: string[],
+  { invalidateIndex = false, defaultValue }: { invalidateIndex?: boolean; defaultValue?: T } = {},
+): Promise<T> {
+  const stdout = await runPaperRadio(args);
+  if (invalidateIndex) invalidateEditorialIndexCache();
+  if (!stdout.trim()) {
+    if (defaultValue !== undefined) return defaultValue;
+    throw new PythonCommandError("Python command returned empty JSON output", "", stdout);
+  }
+  return JSON.parse(stdout) as T;
+}
+
 export function invalidateEditorialIndexCache() {
   editorialIndexCache = null;
 }

@@ -1,4 +1,4 @@
-import { invalidateEditorialIndexCache, jsonError, runPaperRadio } from "@/lib/python";
+import { jsonError, runPaperRadioJson } from "@/lib/python";
 
 export async function POST(request: Request) {
   try {
@@ -14,9 +14,7 @@ export async function POST(request: Request) {
       "--tags",
       (body.tags ?? []).join(","),
     ];
-    const stdout = await runPaperRadio(args);
-    invalidateEditorialIndexCache();
-    return Response.json(JSON.parse(stdout));
+    return Response.json(await runPaperRadioJson(args, { invalidateIndex: true }));
   } catch (error) {
     return jsonError(error);
   }

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { PaperDecisionButtons } from "@/components/PaperDecisionButtons";
 import { score } from "@/lib/format";
+import { paperPodcastScore, paperResearchScore } from "@/lib/papers";
 import type { PaperRow } from "@/lib/types";
 
 type EpisodePapersWorkspaceProps = {
@@ -93,8 +94,6 @@ function EpisodePaperSelector({
       <div className="max-h-[calc(100vh-5.75rem)] divide-y divide-line overflow-y-auto">
         {papers.map((paper) => {
           const isSelected = paper.paper_id === selectedPaperId;
-          const researchScore = paper.review.research_score ?? paper.research_score_estimate;
-          const podcastScore = paper.review.podcast_score ?? paper.podcast_score_estimate;
           return (
             <Link
               key={paper.paper_id}
@@ -108,8 +107,12 @@ function EpisodePaperSelector({
               </p>
               <p className="mt-1 truncate text-xs font-semibold text-slate-500">{paper.paper_id}</p>
               <div className="mt-2 flex flex-wrap gap-1.5 text-[11px] font-semibold text-slate-600">
-                <span className="rounded border border-line bg-white px-1.5 py-0.5">R {score(researchScore)}</span>
-                <span className="rounded border border-line bg-white px-1.5 py-0.5">P {score(podcastScore)}</span>
+                <span className="rounded border border-line bg-white px-1.5 py-0.5">
+                  R {score(paperResearchScore(paper))}
+                </span>
+                <span className="rounded border border-line bg-white px-1.5 py-0.5">
+                  P {score(paperPodcastScore(paper))}
+                </span>
               </div>
             </Link>
           );
