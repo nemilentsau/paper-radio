@@ -12,7 +12,7 @@ import type { EpisodeRow, PaperRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-type EpisodeTab = "dossier" | "papers" | "handoff";
+type EpisodeTab = "dossier" | "papers" | "ideas" | "handoff";
 
 export default async function EpisodeDetailPage({
   params,
@@ -31,6 +31,7 @@ export default async function EpisodeDetailPage({
   const dossier = await readTextIfExists(
     path.join(repoRoot, episode.episode_path, "notebooklm_bundle", "research_dossier.md"),
   );
+  const researchIdeas = await readTextIfExists(path.join(repoRoot, episode.episode_path, "research_ideas.md"));
   const handoff = await readTextIfExists(path.join(repoRoot, episode.episode_path, "notebooklm_bundle", "HANDOFF.md"));
   const papers = episode.paper_ids
     .map((paperId) => index.papers.find((paper) => paper.paper_id === paperId))
@@ -78,6 +79,7 @@ export default async function EpisodeDetailPage({
           slug={slug}
         />
       ) : null}
+      {activeTab === "ideas" ? <MarkdownPanel title="Research Ideas" text={researchIdeas} /> : null}
       {activeTab === "handoff" ? <MarkdownPanel title="Handoff" text={handoff} /> : null}
     </div>
   );
@@ -179,6 +181,7 @@ function EpisodeTabs({
   const tabs: Array<{ key: EpisodeTab; label: string; count?: number }> = [
     { key: "dossier", label: "Research Dossier" },
     { key: "papers", label: "Papers", count: paperCount },
+    { key: "ideas", label: "Research Ideas" },
     { key: "handoff", label: "Handoff" },
   ];
   return (
@@ -205,7 +208,7 @@ function EpisodeTabs({
 }
 
 function parseEpisodeTab(value: string | undefined): EpisodeTab {
-  return value === "papers" || value === "handoff" ? value : "dossier";
+  return value === "papers" || value === "ideas" || value === "handoff" ? value : "dossier";
 }
 
 function DossierTab({ text, episode }: { text: string; episode: EpisodeRow }) {
