@@ -186,14 +186,14 @@ class DailyRunTest(unittest.TestCase):
             ),
         )
 
-    def test_run_daily_shortlists_reviews_and_selects_even_for_small_arxiv_batches(self):
+    def test_run_daily_shortlists_reviews_and_selects_from_full_candidate_pool(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             run_date = "2026-05-25"
             episode_slug = "01_frontier_ml_roundup"
             title = "Daily frontier ML"
             episode_type = "frontier_ml_roundup"
-            paper_ids = ["arxiv-2605.00001", "arxiv-2605.00002"]
+            paper_ids = [f"arxiv-2605.000{index:02d}" for index in range(1, 11)]
             candidate_path = self.write_candidates(root, run_date, paper_ids)
             selected_ids = ["arxiv-2605.00002"]
 
@@ -213,14 +213,14 @@ class DailyRunTest(unittest.TestCase):
                         episode_type,
                         paper_ids,
                         selected_ids,
-                        max_selected=2,
+                        max_selected=10,
                     )
                     return []
                 raise AssertionError(f"unexpected job {job_id}")
 
             with (
                 patch(
-                    "paper_radio.discovery.candidate_sources.fetch_recent_candidates",
+                    "paper_radio.episodes.daily.fetch_candidates_for_preset",
                     side_effect=AssertionError("existing candidate batch should be reused"),
                 ),
                 patch("paper_radio.episodes.daily.run_job", side_effect=fake_run_job),
@@ -236,7 +236,6 @@ class DailyRunTest(unittest.TestCase):
                 report = run_daily(
                     root=root,
                     run_date=run_date,
-                    categories=["cs.LG"],
                     max_results=2,
                     episode_slug=episode_slug,
                     title=title,
@@ -245,14 +244,14 @@ class DailyRunTest(unittest.TestCase):
                 )
 
             self.assertEqual(report.candidate_path, candidate_path)
-            self.assertEqual(report.candidate_source, "arxiv")
+            self.assertEqual(report.preset, "frontier")
             self.assertEqual(report.shortlisted_paper_ids, paper_ids)
             self.assertEqual(report.selected_paper_ids, selected_ids)
             self.assertEqual(report.fetched_source_paper_ids, paper_ids)
             for paper_id in paper_ids:
                 self.assertTrue((root / "data" / "reviews" / f"{paper_id}.json").exists())
 
-    def test_run_daily_uses_same_review_backed_pipeline_for_applied_domain_candidates(self):
+    def test_run_daily_uses_same_review_backed_pipeline_for_non_frontier_preset(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             run_date = "2026-05-25"
@@ -260,14 +259,21 @@ class DailyRunTest(unittest.TestCase):
             title = "Applied-domain ML roundup"
             episode_type = "applied_domain_ml_roundup"
             source = "arxiv_applied_domain"
-            paper_ids = [f"arxiv-2605.0000{index}" for index in range(3, 8)]
+            paper_ids = [f"arxiv-2605.000{index:02d}" for index in range(3, 13)]
             selected_ids = paper_ids[:3]
 
-            def fake_fetch_candidate_source(name: str, request):
-                self.assertEqual(name, "applied-domain")
-                self.assertEqual(request.candidate_date, "2026-05-24")
-                self.assertEqual(request.applied_keep_results, 5)
-                candidate_path = self.write_candidates(request.root, request.run_date, paper_ids, source=source)
+            def fake_fetch_candidates(
+                root: Path,
+                preset,
+                *,
+                run_date: str,
+                candidate_date: str | None,
+                max_results: int,
+            ):
+                self.assertEqual(preset.name, "applied")
+                self.assertEqual(candidate_date, "2026-05-24")
+                self.assertEqual(max_results, 20)
+                candidate_path = self.write_candidates(root, run_date, paper_ids, source=source)
                 return CandidatePaths(json_path=candidate_path, markdown_path=candidate_path.with_suffix(".md"))
 
             def fake_run_job(manifest_path: Path, job_id: str, agent: str, *, root: Path):
@@ -286,16 +292,15 @@ class DailyRunTest(unittest.TestCase):
                         episode_type,
                         paper_ids,
                         selected_ids,
-                        max_selected=5,
+                        max_selected=10,
                     )
                     return []
                 raise AssertionError(f"unexpected job {job_id}")
 
             with (
-                patch("paper_radio.episodes.daily.fetch_candidate_source", side_effect=fake_fetch_candidate_source),
                 patch(
-                    "paper_radio.discovery.candidate_sources.fetch_recent_candidates",
-                    side_effect=AssertionError("frontier arXiv source should not run"),
+                    "paper_radio.episodes.daily.fetch_candidates_for_preset",
+                    side_effect=fake_fetch_candidates,
                 ),
                 patch("paper_radio.episodes.daily.run_job", side_effect=fake_run_job),
                 patch("paper_radio.episodes.daily.fetch_paper_source", side_effect=self.fake_fetch_source),
@@ -316,11 +321,10 @@ class DailyRunTest(unittest.TestCase):
                     title=title,
                     episode_type=episode_type,
                     agent="codex",
-                    candidate_source="applied-domain",
-                    applied_keep_results=5,
+                    preset_name="applied",
                 )
 
-            self.assertEqual(report.candidate_source, "applied-domain")
+            self.assertEqual(report.preset, "applied")
             self.assertEqual(report.candidate_path.name, "arxiv_applied_domain.json")
             self.assertEqual(report.candidate_shortlist_job_id, "candidate-shortlist-2026-05-25-arxiv_applied_domain")
             self.assertEqual(report.shortlisted_paper_ids, paper_ids)
@@ -338,7 +342,7 @@ class DailyRunTest(unittest.TestCase):
             episode_slug = "02_applied_domain_ml_roundup"
             title = "Applied-domain ML roundup"
             episode_type = "applied_domain_ml_roundup"
-            paper_ids = [f"arxiv-2605.1000{index}" for index in range(5)]
+            paper_ids = [f"arxiv-2605.100{index:02d}" for index in range(10)]
             selected_ids = paper_ids[:2]
             self.write_candidates(root, run_date, paper_ids)
 
@@ -394,7 +398,8 @@ class DailyRunTest(unittest.TestCase):
     def test_run_daily_fresh_removes_run_date_candidates_episode_and_candidate_artifacts(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            self.write_candidates(root, "2026-05-13", ["arxiv-2605.00001"])
+            paper_ids = [f"arxiv-2605.000{index:02d}" for index in range(1, 11)]
+            self.write_candidates(root, "2026-05-13", paper_ids)
             (root / "episodes" / "2026-05-13" / "01_frontier_ml_roundup").mkdir(parents=True)
             for path in [
                 root / "data" / "triage" / "shortlists" / "2026-05-13" / "arxiv.json",
@@ -409,13 +414,15 @@ class DailyRunTest(unittest.TestCase):
 
             def fake_fetch_candidates(
                 root: Path,
-                categories: list[str],
-                max_results: int,
+                preset,
+                *,
                 run_date: str,
-                candidate_date: str | None = None,
+                candidate_date: str | None,
+                max_results: int,
             ):
+                self.assertEqual(preset.name, "frontier")
                 self.assertIsNone(candidate_date)
-                candidate_path = self.write_candidates(root, run_date, ["arxiv-2605.00001"])
+                candidate_path = self.write_candidates(root, run_date, paper_ids)
                 return CandidatePaths(json_path=candidate_path, markdown_path=candidate_path.with_suffix(".md"))
 
             def fake_run_job(manifest_path: Path, job_id: str, agent: str, *, root: Path):
@@ -424,7 +431,7 @@ class DailyRunTest(unittest.TestCase):
                         root,
                         "2026-05-13",
                         "arxiv",
-                        ["arxiv-2605.00001"],
+                        paper_ids,
                         episode_type="frontier_ml_roundup",
                     )
                     return []
@@ -438,16 +445,16 @@ class DailyRunTest(unittest.TestCase):
                         "01_frontier_ml_roundup",
                         "Daily frontier ML",
                         "frontier_ml_roundup",
+                        paper_ids,
                         ["arxiv-2605.00001"],
-                        ["arxiv-2605.00001"],
-                        max_selected=1,
+                        max_selected=10,
                     )
                     return []
                 raise AssertionError(f"unexpected job {job_id}")
 
             with (
                 patch(
-                    "paper_radio.discovery.candidate_sources.fetch_recent_candidates",
+                    "paper_radio.episodes.daily.fetch_candidates_for_preset",
                     side_effect=fake_fetch_candidates,
                 ),
                 patch("paper_radio.episodes.daily.run_job", side_effect=fake_run_job),
@@ -462,7 +469,6 @@ class DailyRunTest(unittest.TestCase):
                 run_daily(
                     root=root,
                     run_date="2026-05-13",
-                    categories=["cs.LG"],
                     max_results=1,
                     episode_slug="01_frontier_ml_roundup",
                     title="Daily frontier ML",
@@ -487,12 +493,19 @@ class DailyRunTest(unittest.TestCase):
             (candidate_dir / "arxiv_applied_domain.json").write_text("stale applied", encoding="utf-8")
             (candidate_dir / "arxiv_applied_domain.md").write_text("# stale applied\n", encoding="utf-8")
 
-            def fake_fetch_candidate_source(name: str, request):
-                self.assertEqual(name, "applied-domain")
+            def fake_fetch_candidates(
+                root: Path,
+                preset,
+                *,
+                run_date: str,
+                candidate_date: str | None,
+                max_results: int,
+            ):
+                self.assertEqual(preset.name, "applied")
                 paper_ids = [f"arxiv-2605.000{index:02d}" for index in range(2, 12)]
                 candidate_path = self.write_candidates(
-                    request.root,
-                    request.run_date,
+                    root,
+                    run_date,
                     paper_ids,
                     source="arxiv_applied_domain",
                 )
@@ -528,7 +541,7 @@ class DailyRunTest(unittest.TestCase):
                 raise AssertionError(f"unexpected job {job_id}")
 
             with (
-                patch("paper_radio.episodes.daily.fetch_candidate_source", side_effect=fake_fetch_candidate_source),
+                patch("paper_radio.episodes.daily.fetch_candidates_for_preset", side_effect=fake_fetch_candidates),
                 patch("paper_radio.episodes.daily.run_job", side_effect=fake_run_job),
                 patch("paper_radio.episodes.daily.fetch_paper_source", side_effect=self.fake_fetch_source),
                 patch("paper_radio.episodes.daily.write_episode_job_manifests") as plan_episode,
@@ -546,7 +559,7 @@ class DailyRunTest(unittest.TestCase):
                     title="Applied-domain ML roundup",
                     episode_type="applied_domain_ml_roundup",
                     agent="codex",
-                    candidate_source="applied-domain",
+                    preset_name="applied",
                     fresh=True,
                 )
 

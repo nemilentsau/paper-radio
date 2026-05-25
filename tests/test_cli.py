@@ -33,16 +33,14 @@ class CliTest(unittest.TestCase):
         self.assertTrue(args.dry_run)
         self.assertTrue(args.dossier_only)
 
-    def test_parser_accepts_candidate_arxiv_command(self):
+    def test_parser_accepts_candidate_preset_command(self):
         parser = build_parser()
 
         args = parser.parse_args(
             [
-                "candidate-arxiv",
-                "--category",
-                "cs.LG",
-                "--category",
-                "cs.CL",
+                "candidate-preset",
+                "--preset",
+                "applied",
                 "--max-results",
                 "50",
                 "--run-date",
@@ -52,41 +50,11 @@ class CliTest(unittest.TestCase):
             ]
         )
 
-        self.assertEqual(args.command, "candidate-arxiv")
-        self.assertEqual(args.category, ["cs.LG", "cs.CL"])
+        self.assertEqual(args.command, "candidate-preset")
+        self.assertEqual(args.preset, "applied")
         self.assertEqual(args.max_results, 50)
         self.assertEqual(args.run_date, "2026-05-12")
         self.assertEqual(args.candidate_date, "2026-05-11")
-
-    def test_parser_accepts_candidate_applied_domain_command(self):
-        parser = build_parser()
-
-        args = parser.parse_args(
-            [
-                "candidate-applied-domain",
-                "--max-results",
-                "100",
-                "--keep-results",
-                "10",
-                "--page-size",
-                "20",
-                "--page-delay",
-                "5",
-                "--run-date",
-                "2026-05-20",
-                "--candidate-date",
-                "2026-05-19",
-            ]
-        )
-
-        self.assertEqual(args.command, "candidate-applied-domain")
-        self.assertIsNone(args.preset)
-        self.assertEqual(args.max_results, 100)
-        self.assertEqual(args.keep_results, 10)
-        self.assertEqual(args.page_size, 20)
-        self.assertEqual(args.page_delay, 5.0)
-        self.assertEqual(args.run_date, "2026-05-20")
-        self.assertEqual(args.candidate_date, "2026-05-19")
 
     def test_parser_accepts_ingest_arxiv_command(self):
         parser = build_parser()
@@ -159,14 +127,10 @@ class CliTest(unittest.TestCase):
                 "2026-05-13",
                 "--candidate-date",
                 "2026-05-12",
-                "--source",
-                "applied-domain",
+                "--preset",
+                "applied",
                 "--candidate-path",
                 "data/candidates/2026-05-13/arxiv_applied_domain.json",
-                "--category",
-                "cs.LG",
-                "--category",
-                "cs.CL",
                 "--max-results",
                 "10",
                 "--episode-slug",
@@ -178,31 +142,20 @@ class CliTest(unittest.TestCase):
                 "--agent",
                 "codex",
                 "--fresh",
-                "--keep-results",
-                "8",
-                "--page-size",
-                "20",
-                "--page-delay",
-                "5",
             ]
         )
 
         self.assertEqual(args.command, "daily-run")
         self.assertEqual(args.run_date, "2026-05-13")
         self.assertEqual(args.candidate_date, "2026-05-12")
-        self.assertEqual(args.source, "applied-domain")
+        self.assertEqual(args.preset, "applied")
         self.assertEqual(args.candidate_path, "data/candidates/2026-05-13/arxiv_applied_domain.json")
-        self.assertEqual(args.category, ["cs.LG", "cs.CL"])
         self.assertEqual(args.max_results, 10)
         self.assertEqual(args.episode_slug, "01_frontier_ml_roundup")
         self.assertEqual(args.title, "Daily frontier ML")
         self.assertEqual(args.episode_type, "frontier_ml_roundup")
         self.assertEqual(args.agent, "codex")
         self.assertTrue(args.fresh)
-        self.assertIsNone(args.applied_preset)
-        self.assertEqual(args.keep_results, 8)
-        self.assertEqual(args.page_size, 20)
-        self.assertEqual(args.page_delay, 5.0)
 
     def test_parser_accepts_audit_and_audio_review_commands(self):
         parser = build_parser()

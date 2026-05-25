@@ -2,10 +2,10 @@ import fcntl
 import os
 import tempfile
 import time
-from collections.abc import Callable, Collection, Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, replace
-from datetime import date, timedelta
+from dataclasses import replace
+from datetime import date
 from pathlib import Path
 from typing import Any, Protocol
 from urllib.error import HTTPError
@@ -14,8 +14,6 @@ from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 
 from paper_radio.discovery.org_signals import annotate_trusted_orgs, load_trusted_orgs
-from paper_radio.records.candidates import CandidatePaths, write_candidate_batch
-from paper_radio.records.deduplication import previously_processed_paper_ids
 from paper_radio.records.papers import (
     PaperRecord,
     normalize_arxiv_paper_id,
@@ -29,8 +27,6 @@ ARXIV_REQUEST_TIMEOUT_SECONDS = 30.0
 ARXIV_MIN_REQUEST_INTERVAL_SECONDS = 3.0
 ARXIV_THROTTLE_STATUS = 429
 ARXIV_SUBMITTED_DATE_PAGE_SIZE = 100
-DEFAULT_ARXIV_MIN_CANDIDATES = 10
-DEFAULT_ARXIV_CANDIDATE_LOOKBACK_DAYS = 3
 DEFAULT_ARXIV_RATE_STATE_PATH = Path(
     os.environ.get(
         "PAPER_RADIO_ARXIV_RATE_STATE",
@@ -50,19 +46,6 @@ class ArxivThrottleError(ArxivApiError):
 
 class UrlOpen(Protocol):
     def __call__(self, request: Request, timeout: float) -> Any: ...
-
-
-@dataclass(frozen=True)
-class ArxivQuerySpec:
-    search_query: str
-    source_type: str
-    metadata: dict[str, Any]
-    source_types: tuple[str, ...] | None = None
-    metadata_lines: tuple[str, ...] = ()
-    batch_metadata_lines: tuple[str, ...] = ()
-    required_category_groups: tuple[tuple[str, ...], ...] = ()
-    fetch_until_empty: bool = False
-    keep_results: int = 0
 
 
 def _open_url(request: Request, timeout: float) -> Any:
@@ -90,23 +73,6 @@ def build_arxiv_query_url(categories: list[str], max_results: int, start: int = 
     )
 
 
-def default_candidate_date_for_run(run_date: str) -> str:
-    return (date.fromisoformat(run_date) - timedelta(days=1)).isoformat()
-
-
-def default_candidate_dates_for_run(
-    run_date: str,
-    lookback_days: int = DEFAULT_ARXIV_CANDIDATE_LOOKBACK_DAYS,
-) -> list[str]:
-    if lookback_days <= 0:
-        raise ValueError("lookback_days must be positive")
-    parsed_run_date = date.fromisoformat(run_date)
-    return [
-        (parsed_run_date - timedelta(days=offset)).isoformat()
-        for offset in range(1, lookback_days + 1)
-    ]
-
-
 def submitted_date_window(submitted_date: str) -> tuple[str, str]:
     parsed_date = date.fromisoformat(submitted_date)
     formatted_date = parsed_date.strftime("%Y%m%d")
@@ -116,9 +82,15 @@ def submitted_date_window(submitted_date: str) -> tuple[str, str]:
 def build_submitted_date_search_query(categories: list[str], submitted_date: str) -> str:
     if not categories:
         raise ValueError("At least one arXiv category is required")
-    start, end = submitted_date_window(submitted_date)
     category_query = " OR ".join(f"cat:{category}" for category in categories)
-    return f"({category_query}) AND submittedDate:[{start} TO {end}]"
+    return build_submitted_date_filtered_search_query(category_query, submitted_date)
+
+
+def build_submitted_date_filtered_search_query(search_query: str, submitted_date: str) -> str:
+    if not search_query.strip():
+        raise ValueError("search_query is required")
+    start, end = submitted_date_window(submitted_date)
+    return f"({search_query}) AND submittedDate:[{start} TO {end}]"
 
 
 def build_arxiv_id_url(arxiv_ids: list[str]) -> str:
@@ -330,208 +302,6 @@ def fetch_arxiv_records_until_exhausted(
         if page_delay_seconds > 0:
             sleep(page_delay_seconds)
     return list(papers_by_id.values())
-
-
-def _paper_matches_query_spec(paper: PaperRecord, spec: ArxivQuerySpec) -> bool:
-    paper_categories = set(paper.categories)
-    return all(paper_categories.intersection(group) for group in spec.required_category_groups)
-
-
-def _merge_unique_values(current: object, incoming: object) -> list[str]:
-    current_values = current if isinstance(current, list) else ([] if current is None else [current])
-    incoming_values = incoming if isinstance(incoming, list) else ([] if incoming is None else [incoming])
-    return list(dict.fromkeys([*(str(value) for value in current_values), *(str(value) for value in incoming_values)]))
-
-
-def _merge_candidate_metadata(current: dict[str, Any], incoming: dict[str, Any]) -> dict[str, Any]:
-    merged = dict(current)
-    for key, incoming_value in incoming.items():
-        if key not in merged:
-            merged[key] = incoming_value
-        elif isinstance(merged[key], list) or isinstance(incoming_value, list):
-            merged[key] = _merge_unique_values(merged[key], incoming_value)
-    return merged
-
-
-def _merge_paper_record(current: PaperRecord, incoming: PaperRecord) -> PaperRecord:
-    return replace(
-        current,
-        source_types=tuple(dict.fromkeys([*current.source_types, *incoming.source_types])),
-        trusted_orgs=tuple(dict.fromkeys([*current.trusted_orgs, *incoming.trusted_orgs])),
-    )
-
-
-def _sort_candidate_records(
-    candidate_records: list[tuple[PaperRecord, dict[str, Any], tuple[str, ...]]],
-) -> list[tuple[PaperRecord, dict[str, Any], tuple[str, ...]]]:
-    best_by_paper_id: dict[str, tuple[PaperRecord, dict[str, Any], tuple[str, ...]]] = {}
-    for paper, metadata, metadata_lines in candidate_records:
-        current = best_by_paper_id.get(paper.paper_id)
-        if current is None:
-            best_by_paper_id[paper.paper_id] = (paper, metadata, metadata_lines)
-        else:
-            best_by_paper_id[paper.paper_id] = (
-                _merge_paper_record(current[0], paper),
-                _merge_candidate_metadata(current[1], metadata),
-                tuple(dict.fromkeys([*current[2], *metadata_lines])),
-            )
-    return sorted(
-        best_by_paper_id.values(),
-        key=lambda item: (
-            item[0].updated_at,
-            item[0].published_at,
-            item[0].paper_id,
-        ),
-        reverse=True,
-    )
-
-
-def _limit_query_records(
-    candidate_records: list[tuple[PaperRecord, dict[str, Any], tuple[str, ...]]],
-    keep_results: int,
-) -> list[tuple[PaperRecord, dict[str, Any], tuple[str, ...]]]:
-    sorted_records = _sort_candidate_records(candidate_records)
-    if keep_results <= 0:
-        return sorted_records
-    return sorted_records[:keep_results]
-
-
-def _fetch_records_for_query_spec(
-    spec: ArxivQuerySpec,
-    *,
-    max_results: int,
-    page_size: int | None,
-    page_delay_seconds: float,
-    sleep: Callable[[float], None],
-) -> list[PaperRecord]:
-    if max_results <= 0:
-        return []
-    if spec.fetch_until_empty:
-        resolved_page_size = page_size if page_size is not None and page_size > 0 else max_results
-        if resolved_page_size <= 0:
-            resolved_page_size = ARXIV_SUBMITTED_DATE_PAGE_SIZE
-        return fetch_arxiv_records_until_exhausted(
-            search_query=spec.search_query,
-            source_type=spec.source_type,
-            page_size=resolved_page_size,
-            page_delay_seconds=page_delay_seconds,
-            sleep=sleep,
-        )
-    return fetch_arxiv_records(
-        search_query=spec.search_query,
-        source_type=spec.source_type,
-        max_results=max_results,
-        page_size=page_size,
-        page_delay_seconds=page_delay_seconds,
-        sleep=sleep,
-    )
-
-
-def fetch_arxiv_query_spec_candidates(
-    root: Path,
-    *,
-    run_date: str,
-    source: str,
-    query_specs: list[ArxivQuerySpec],
-    max_results: int,
-    page_size: int | None = None,
-    page_delay_seconds: float = 0.0,
-    sleep: Callable[[float], None] = time.sleep,
-    minimum_results: int = DEFAULT_ARXIV_MIN_CANDIDATES,
-    processed_paper_ids: Collection[str] | None = None,
-    batch_metadata_lines: list[str] | None = None,
-) -> CandidatePaths:
-    trusted_orgs = load_trusted_orgs(root)
-    processed_ids = set(
-        processed_paper_ids if processed_paper_ids is not None else previously_processed_paper_ids(root)
-    )
-    candidate_records: list[tuple[PaperRecord, dict[str, Any], tuple[str, ...]]] = []
-    used_batch_metadata_lines = list(batch_metadata_lines or [f"- Run date: {run_date}"])
-    for spec in query_specs:
-        used_batch_metadata_lines.extend(spec.batch_metadata_lines)
-        spec_records: list[tuple[PaperRecord, dict[str, Any], tuple[str, ...]]] = []
-        for paper in _fetch_records_for_query_spec(
-            spec,
-            max_results=max_results,
-            page_size=page_size,
-            page_delay_seconds=page_delay_seconds,
-            sleep=sleep,
-        ):
-            if paper.paper_id in processed_ids or not _paper_matches_query_spec(paper, spec):
-                continue
-            source_types = spec.source_types or (spec.source_type,)
-            annotated = annotate_trusted_orgs(replace(paper, source_types=source_types), trusted_orgs)
-            spec_records.append((annotated, dict(spec.metadata), spec.metadata_lines))
-        candidate_records.extend(_limit_query_records(spec_records, spec.keep_results))
-        if minimum_results > 0 and len(_sort_candidate_records(candidate_records)) >= minimum_results:
-            break
-
-    selected_records = _sort_candidate_records(candidate_records)
-    selected_papers = [paper for paper, _metadata, _metadata_lines in selected_records]
-    metadata_by_paper_id = {paper.paper_id: metadata for paper, metadata, _metadata_lines in selected_records}
-    metadata_lines_by_paper_id = {
-        paper.paper_id: metadata_lines for paper, _metadata, metadata_lines in selected_records
-    }
-    return write_candidate_batch(
-        root,
-        run_date=run_date,
-        source=source,
-        papers=selected_papers,
-        metadata_by_paper_id=metadata_by_paper_id,
-        metadata_lines_by_paper_id=metadata_lines_by_paper_id,
-        batch_metadata_lines=used_batch_metadata_lines,
-        processed_paper_ids=processed_ids,
-    )
-
-
-def fetch_recent_candidates(
-    root: Path,
-    categories: list[str],
-    max_results: int,
-    run_date: str,
-    candidate_date: str | None = None,
-    page_size: int | None = None,
-    page_delay_seconds: float = 0.0,
-    sleep: Callable[[float], None] = time.sleep,
-    processed_paper_ids: Collection[str] | None = None,
-    minimum_results: int = DEFAULT_ARXIV_MIN_CANDIDATES,
-    lookback_days: int = DEFAULT_ARXIV_CANDIDATE_LOOKBACK_DAYS,
-) -> CandidatePaths:
-    submitted_dates = [candidate_date] if candidate_date else default_candidate_dates_for_run(run_date, lookback_days)
-    query_specs: list[ArxivQuerySpec] = []
-    for submitted_date in submitted_dates:
-        submitted_date_start, submitted_date_end = submitted_date_window(submitted_date)
-        query_specs.append(
-            ArxivQuerySpec(
-                search_query=build_submitted_date_search_query(categories, submitted_date),
-                source_type="arxiv_recent",
-                metadata={
-                    "candidate_run_date": run_date,
-                    "candidate_submitted_date": submitted_date,
-                    "candidate_submitted_date_window": {
-                        "start": submitted_date_start,
-                        "end": submitted_date_end,
-                    },
-                },
-                batch_metadata_lines=(
-                    f"- arXiv submitted-date window: {submitted_date_start} TO {submitted_date_end}",
-                ),
-                fetch_until_empty=True,
-            )
-        )
-    return fetch_arxiv_query_spec_candidates(
-        root,
-        run_date=run_date,
-        source="arxiv",
-        query_specs=query_specs,
-        max_results=max_results,
-        page_size=page_size,
-        page_delay_seconds=page_delay_seconds,
-        sleep=sleep,
-        minimum_results=minimum_results,
-        processed_paper_ids=processed_paper_ids,
-        batch_metadata_lines=[f"- Run date: {run_date}"],
-    )
 
 
 def ingest_arxiv_ids(root: Path, arxiv_ids: list[str]) -> list[PaperRecord]:

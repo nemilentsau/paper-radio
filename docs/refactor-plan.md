@@ -60,8 +60,8 @@ paper_radio/
   discovery/
     __init__.py
     arxiv.py
-    applied_domains.py
     org_signals.py
+    presets.py
     shortlist.py
     source_fetch.py
 
@@ -114,7 +114,6 @@ paper_radio/
 | `paper_radio.papers` | `paper_radio.records.papers` |
 | `paper_radio.candidates` | `paper_radio.records.candidates` |
 | `paper_radio.arxiv` | `paper_radio.discovery.arxiv` |
-| `paper_radio.applied_domains` | `paper_radio.discovery.applied_domains` |
 | `paper_radio.org_signals` | `paper_radio.discovery.org_signals` |
 | `paper_radio.source_fetch` | `paper_radio.discovery.source_fetch` |
 | `paper_radio.episode_history` | `paper_radio.episodes.history` |

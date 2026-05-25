@@ -8,11 +8,11 @@ from paper_radio.agents.runner import run_job
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.core.io import read_json
 from paper_radio.core.paths import resolve_project_path
-from paper_radio.discovery.applied_domains import DEFAULT_APPLIED_DOMAIN_PRESETS
-from paper_radio.discovery.candidate_sources import (
-    CandidateSourceRequest,
-    candidate_path_for_source,
-    fetch_candidate_source,
+from paper_radio.discovery.presets import (
+    DEFAULT_DISCOVERY_PRESET,
+    candidate_path_for_preset,
+    fetch_candidates_for_preset,
+    load_discovery_preset,
 )
 from paper_radio.discovery.shortlist import (
     DEFAULT_SHORTLIST_LIMIT,
@@ -32,20 +32,13 @@ from paper_radio.validation.outputs import (
     validate_review_file,
 )
 
-DEFAULT_DAILY_CATEGORIES = ("cs.LG", "cs.CL", "cs.AI")
 DEFAULT_DAILY_MAX_RESULTS = 10
-DEFAULT_EPISODE_SLUG = "01_frontier_ml_roundup"
-DEFAULT_EPISODE_TYPE = "frontier_ml_roundup"
-DEFAULT_CANDIDATE_SOURCE = "arxiv"
-DEFAULT_APPLIED_KEEP_RESULTS = 10
-DEFAULT_APPLIED_PAGE_SIZE = 0
-DEFAULT_APPLIED_PAGE_DELAY_SECONDS = 0.0
 
 
 @dataclass(frozen=True)
 class DailyRunReport:
     run_date: str
-    candidate_source: str
+    preset: str
     candidate_path: Path
     candidate_shortlist_job_id: str | None
     candidate_shortlist_path: Path | None
@@ -68,7 +61,7 @@ class DailyRunReport:
     def to_dict(self) -> dict[str, object]:
         return {
             "run_date": self.run_date,
-            "candidate_source": self.candidate_source,
+            "preset": self.preset,
             "candidate_path": self.candidate_path.as_posix(),
             "candidate_shortlist_job_id": self.candidate_shortlist_job_id,
             "candidate_shortlist_path": (
@@ -95,7 +88,8 @@ class DailyRunReport:
 
 
 def default_daily_title(run_date: str) -> str:
-    return f"Frontier ML roundup for {run_date}"
+    preset = load_discovery_preset(PROJECT_ROOT, DEFAULT_DISCOVERY_PRESET)
+    return preset.title_for_run_date(run_date)
 
 
 def _remove_path(path: Path) -> None:
@@ -114,13 +108,6 @@ def _candidate_paper_ids(candidate_path: Path) -> list[str]:
     return [str(candidate["paper_id"]) for candidate in read_json(candidate_path)]
 
 
-def _minimum_candidate_pool_size(candidate_source: str, max_results: int, applied_keep_results: int) -> int:
-    requested_limit = applied_keep_results if candidate_source == "applied-domain" else max_results
-    if requested_limit <= 0:
-        return DEFAULT_SHORTLIST_LIMIT
-    return min(DEFAULT_SHORTLIST_LIMIT, requested_limit)
-
-
 def _remove_candidate_artifacts(root: Path, paper_ids: list[str]) -> None:
     for paper_id in paper_ids:
         for path in (
@@ -137,35 +124,26 @@ def _ensure_candidate_batch(
     root: Path,
     run_date: str,
     candidate_date: str | None,
-    categories: list[str],
     max_results: int,
     fresh: bool,
-    candidate_source: str,
-    applied_presets: list[str],
-    applied_keep_results: int,
-    applied_page_size: int,
-    applied_page_delay_seconds: float,
+    preset_name: str,
     candidate_path: Path | None,
 ) -> Path:
     if candidate_path is not None:
         return resolve_project_path(root, candidate_path)
-    request = CandidateSourceRequest(
-        root=root,
-        run_date=run_date,
-        candidate_date=candidate_date,
-        categories=tuple(categories),
-        max_results=max_results,
-        applied_presets=tuple(applied_presets),
-        applied_keep_results=applied_keep_results,
-        applied_page_size=applied_page_size,
-        applied_page_delay_seconds=applied_page_delay_seconds,
-    )
-    resolved_candidate_path = candidate_path_for_source(candidate_source, request)
+    preset = load_discovery_preset(root, preset_name)
+    resolved_candidate_path = candidate_path_for_preset(root, preset, run_date)
     if fresh:
         _remove_candidate_batch(resolved_candidate_path)
     if resolved_candidate_path.exists() and not fresh:
         return resolved_candidate_path
-    return fetch_candidate_source(candidate_source, request).json_path
+    return fetch_candidates_for_preset(
+        root,
+        preset,
+        run_date=run_date,
+        candidate_date=candidate_date,
+        max_results=max_results,
+    ).json_path
 
 
 def _ensure_sources(root: Path, paper_ids: list[str]) -> list[str]:
@@ -238,15 +216,7 @@ def _stage_shortlisted_candidates_for_review(
             missing_paper_ids.append(paper_id)
             continue
         paper = PaperRecord.from_dict(candidate)
-        write_paper_record(
-            root,
-            PaperRecord.from_dict(
-                {
-                    **paper.to_dict(),
-                    "status": "shortlisted",
-                }
-            ),
-        )
+        write_paper_record(root, PaperRecord.from_dict({**paper.to_dict(), "status": "shortlisted"}))
         review_paper_ids.append(paper_id)
     if missing_paper_ids:
         raise RuntimeError(f"Shortlisted paper IDs are missing from candidate batch: {', '.join(missing_paper_ids)}")
@@ -294,27 +264,24 @@ def _ensure_episode_selection(
 def run_daily(
     root: Path = PROJECT_ROOT,
     run_date: str = "",
-    categories: list[str] | None = None,
     max_results: int = DEFAULT_DAILY_MAX_RESULTS,
-    episode_slug: str = DEFAULT_EPISODE_SLUG,
+    episode_slug: str | None = None,
     title: str | None = None,
-    episode_type: str = DEFAULT_EPISODE_TYPE,
+    episode_type: str | None = None,
     agent: str = "codex",
     fresh: bool = False,
-    candidate_source: str = DEFAULT_CANDIDATE_SOURCE,
+    preset_name: str = DEFAULT_DISCOVERY_PRESET,
     candidate_path: Path | None = None,
     candidate_date: str | None = None,
-    applied_presets: list[str] | None = None,
-    applied_keep_results: int = DEFAULT_APPLIED_KEEP_RESULTS,
-    applied_page_size: int = DEFAULT_APPLIED_PAGE_SIZE,
-    applied_page_delay_seconds: float = DEFAULT_APPLIED_PAGE_DELAY_SECONDS,
     episode_paper_limit: int | None = None,
 ) -> DailyRunReport:
     if not run_date:
         raise ValueError("run_date is required")
-    selected_categories = list(categories or DEFAULT_DAILY_CATEGORIES)
-    selected_applied_presets = list(applied_presets or DEFAULT_APPLIED_DOMAIN_PRESETS)
-    episode_path = Path("episodes") / run_date / episode_slug
+    preset = load_discovery_preset(root, preset_name)
+    selected_episode_slug = episode_slug or preset.default_episode_slug
+    selected_episode_type = episode_type or preset.default_episode_type
+    selected_title = title or preset.title_for_run_date(run_date)
+    episode_path = Path("episodes") / run_date / selected_episode_slug
 
     if fresh:
         _remove_path(root / episode_path)
@@ -323,47 +290,32 @@ def run_daily(
         root=root,
         run_date=run_date,
         candidate_date=candidate_date,
-        categories=selected_categories,
         max_results=max_results,
         fresh=fresh,
-        candidate_source=candidate_source,
-        applied_presets=selected_applied_presets,
-        applied_keep_results=applied_keep_results,
-        applied_page_size=applied_page_size,
-        applied_page_delay_seconds=applied_page_delay_seconds,
+        preset_name=preset_name,
         candidate_path=candidate_path,
     )
     candidate_paper_ids = _candidate_paper_ids(resolved_candidate_path)
     if fresh:
         _remove_candidate_artifacts(root, candidate_paper_ids)
-
-    candidate_shortlist_job_id: str | None = None
-    candidate_shortlist_path: Path | None = None
-    candidate_shortlist_job_run = False
-    shortlisted_paper_ids: list[str] = []
-    episode_selection_job_id: str | None = None
-    episode_selection_path: Path | None = None
-    episode_selection_job_run = False
-    fetched_source_paper_ids: list[str] = []
     if not candidate_paper_ids:
         raise RuntimeError(f"No candidate papers were pulled for daily run {run_date}")
-    minimum_candidate_pool_size = _minimum_candidate_pool_size(candidate_source, max_results, applied_keep_results)
+
+    minimum_candidate_pool_size = min(DEFAULT_SHORTLIST_LIMIT, preset.min_candidates)
     if len(candidate_paper_ids) < minimum_candidate_pool_size:
         raise RuntimeError(
             f"Candidate pool too small for daily run {run_date}: "
             f"pulled {len(candidate_paper_ids)} papers, need at least {minimum_candidate_pool_size}"
         )
-    (
-        candidate_shortlist_job_id,
-        candidate_shortlist_path,
-        candidate_shortlist_job_run,
-        shortlisted_paper_ids,
-    ) = _ensure_candidate_shortlist(
-        root=root,
-        candidate_path=resolved_candidate_path,
-        episode_type=episode_type,
-        agent=agent,
-        fresh=fresh,
+
+    candidate_shortlist_job_id, candidate_shortlist_path, candidate_shortlist_job_run, shortlisted_paper_ids = (
+        _ensure_candidate_shortlist(
+            root=root,
+            candidate_path=resolved_candidate_path,
+            episode_type=selected_episode_type,
+            agent=agent,
+            fresh=fresh,
+        )
     )
     review_candidate_paper_ids = _stage_shortlisted_candidates_for_review(
         root,
@@ -373,6 +325,7 @@ def run_daily(
     )
     if not review_candidate_paper_ids:
         raise RuntimeError(f"No papers were selected for review for daily run {run_date}")
+
     fetched_source_paper_ids = _ensure_sources(root, review_candidate_paper_ids)
     write_review_job_manifest(root, review_candidate_paper_ids)
     for paper_id in review_candidate_paper_ids:
@@ -383,27 +336,25 @@ def run_daily(
             pass
         run_job(manifest_path_for_kind(root, "review"), f"review-{paper_id}", agent, root=root)
     validate_reviews_ready(root, review_candidate_paper_ids)
-    resolved_episode_paper_limit = episode_paper_limit
+
     max_selected = (
         len(review_candidate_paper_ids)
-        if resolved_episode_paper_limit is None or resolved_episode_paper_limit <= 0
-        else min(resolved_episode_paper_limit, len(review_candidate_paper_ids))
+        if episode_paper_limit is None or episode_paper_limit <= 0
+        else min(episode_paper_limit, len(review_candidate_paper_ids))
     )
-    (
-        episode_selection_job_id,
-        episode_selection_path,
-        episode_selection_job_run,
-        selected_review_paper_ids,
-    ) = _ensure_episode_selection(
-        root=root,
-        episode_path=episode_path,
-        episode_id=default_episode_id(episode_path.as_posix()),
-        title=title or default_daily_title(run_date),
-        episode_type=episode_type,
-        paper_ids=review_candidate_paper_ids,
-        max_selected=max_selected,
-        agent=agent,
-        fresh=fresh,
+    episode_id = default_episode_id(episode_path.as_posix())
+    episode_selection_job_id, episode_selection_path, episode_selection_job_run, selected_review_paper_ids = (
+        _ensure_episode_selection(
+            root=root,
+            episode_path=episode_path,
+            episode_id=episode_id,
+            title=selected_title,
+            episode_type=selected_episode_type,
+            paper_ids=review_candidate_paper_ids,
+            max_selected=max_selected,
+            agent=agent,
+            fresh=fresh,
+        )
     )
     if not selected_review_paper_ids:
         raise RuntimeError(f"No papers were selected for episode for daily run {run_date}")
@@ -411,8 +362,8 @@ def run_daily(
     create_episode_manifest(
         root=root,
         episode_path=episode_path.as_posix(),
-        title=title or default_daily_title(run_date),
-        episode_type=episode_type,
+        title=selected_title,
+        episode_type=selected_episode_type,
         paper_ids=selected_review_paper_ids,
     )
     episode_plan = write_episode_job_manifests(root, episode_path.as_posix())
@@ -420,7 +371,7 @@ def run_daily(
 
     return DailyRunReport(
         run_date=run_date,
-        candidate_source=candidate_source,
+        preset=preset_name,
         candidate_path=resolved_candidate_path,
         candidate_shortlist_job_id=candidate_shortlist_job_id,
         candidate_shortlist_path=candidate_shortlist_path,

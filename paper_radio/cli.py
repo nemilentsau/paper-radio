@@ -7,11 +7,13 @@ from paper_radio.agents.contracts import AGENT_CHOICES
 from paper_radio.agents.jobs import write_agent_job_artifacts
 from paper_radio.agents.runner import run_job
 from paper_radio.core.config import PROJECT_ROOT
-from paper_radio.discovery.arxiv import ArxivApiError, ArxivThrottleError, fetch_recent_candidates, ingest_arxiv_ids
-from paper_radio.discovery.candidate_sources import (
-    CANDIDATE_SOURCE_CHOICES,
-    CandidateSourceRequest,
-    fetch_candidate_source,
+from paper_radio.discovery.arxiv import ArxivApiError, ArxivThrottleError, ingest_arxiv_ids
+from paper_radio.discovery.presets import (
+    DEFAULT_DISCOVERY_PRESET,
+    DiscoveryPreset,
+    fetch_candidates_for_preset,
+    load_discovery_preset,
+    load_discovery_presets,
 )
 from paper_radio.discovery.shortlist import DEFAULT_SHORTLIST_LIMIT, write_candidate_shortlist_job_manifest
 from paper_radio.discovery.source_fetch import fetch_paper_source
@@ -20,14 +22,7 @@ from paper_radio.editorial.records import save_episode_review, save_paper_decisi
 from paper_radio.episodes.audio_review import write_audio_review_template
 from paper_radio.episodes.audit import audit_episodes, validate_episode_artifacts
 from paper_radio.episodes.daily import (
-    DEFAULT_APPLIED_DOMAIN_PRESETS,
-    DEFAULT_APPLIED_KEEP_RESULTS,
-    DEFAULT_APPLIED_PAGE_DELAY_SECONDS,
-    DEFAULT_APPLIED_PAGE_SIZE,
-    DEFAULT_CANDIDATE_SOURCE,
     DEFAULT_DAILY_MAX_RESULTS,
-    DEFAULT_EPISODE_SLUG,
-    DEFAULT_EPISODE_TYPE,
     default_daily_title,
     run_daily,
 )
@@ -50,33 +45,15 @@ def cmd_run_job(args: argparse.Namespace) -> None:
         print(json.dumps(command, indent=2))
 
 
-def cmd_candidate_arxiv(args: argparse.Namespace) -> None:
+def cmd_candidate_preset(args: argparse.Namespace) -> None:
     run_date = args.run_date or date.today().isoformat()
-    paths = fetch_recent_candidates(
+    preset = load_discovery_preset(PROJECT_ROOT, args.preset)
+    paths = fetch_candidates_for_preset(
         PROJECT_ROOT,
-        categories=args.category,
-        max_results=args.max_results,
+        preset,
         run_date=run_date,
         candidate_date=args.candidate_date,
-    )
-    print(json.dumps({"json_path": str(paths.json_path), "markdown_path": str(paths.markdown_path)}, indent=2))
-
-
-def cmd_candidate_applied_domain(args: argparse.Namespace) -> None:
-    run_date = args.run_date or date.today().isoformat()
-    paths = fetch_candidate_source(
-        "applied-domain",
-        CandidateSourceRequest(
-            root=PROJECT_ROOT,
-            run_date=run_date,
-            candidate_date=args.candidate_date,
-            categories=(),
-            max_results=args.max_results,
-            applied_presets=tuple(args.preset or DEFAULT_APPLIED_DOMAIN_PRESETS),
-            applied_keep_results=args.keep_results,
-            applied_page_size=args.page_size,
-            applied_page_delay_seconds=args.page_delay,
-        ),
+        max_results=args.max_results,
     )
     print(json.dumps({"json_path": str(paths.json_path), "markdown_path": str(paths.markdown_path)}, indent=2))
 
@@ -153,20 +130,15 @@ def cmd_daily_run(args: argparse.Namespace) -> None:
     report = run_daily(
         root=PROJECT_ROOT,
         run_date=args.run_date or date.today().isoformat(),
-        categories=args.category,
         max_results=args.max_results,
         episode_slug=args.episode_slug,
         title=args.title,
         episode_type=args.episode_type,
         agent=args.agent,
         fresh=args.fresh,
-        candidate_source=args.source,
+        preset_name=args.preset,
         candidate_path=Path(args.candidate_path) if args.candidate_path else None,
         candidate_date=args.candidate_date,
-        applied_presets=args.applied_preset,
-        applied_keep_results=args.keep_results,
-        applied_page_size=args.page_size,
-        applied_page_delay_seconds=args.page_delay,
         episode_paper_limit=args.episode_paper_limit,
     )
     print(json.dumps(report.to_dict(), indent=2))
@@ -200,6 +172,14 @@ def _split_csv(value: str | None) -> list[str]:
     if not value:
         return []
     return [item.strip() for item in value.split(",") if item.strip()]
+
+
+def _preset_choices() -> tuple[str, ...]:
+    return tuple(sorted(load_discovery_presets(PROJECT_ROOT)))
+
+
+def _default_preset() -> DiscoveryPreset:
+    return load_discovery_preset(PROJECT_ROOT, DEFAULT_DISCOVERY_PRESET)
 
 
 def cmd_editorial_index(args: argparse.Namespace) -> None:
@@ -254,69 +234,25 @@ def build_parser() -> argparse.ArgumentParser:
     run_job_parser.add_argument("--dry-run", action="store_true", help="Print the command without executing it")
     run_job_parser.set_defaults(func=cmd_run_job)
 
-    candidate_arxiv_parser = subparsers.add_parser("candidate-arxiv")
-    candidate_arxiv_parser.add_argument(
-        "--category",
-        action="append",
-        required=True,
-        help="arXiv category, e.g. cs.LG. Repeat for multiple categories.",
+    candidate_preset_parser = subparsers.add_parser("candidate-preset")
+    candidate_preset_parser.add_argument(
+        "--preset",
+        choices=_preset_choices(),
+        default=DEFAULT_DISCOVERY_PRESET,
+        help="Discovery preset from config/discovery_presets.yaml",
     )
-    candidate_arxiv_parser.add_argument(
+    candidate_preset_parser.add_argument(
         "--max-results",
         type=int,
         default=100,
         help="Page size for the submitted-date arXiv metadata pull",
     )
-    candidate_arxiv_parser.add_argument("--run-date", help="Candidate batch date, defaults to today")
-    candidate_arxiv_parser.add_argument(
+    candidate_preset_parser.add_argument("--run-date", help="Candidate batch date, defaults to today")
+    candidate_preset_parser.add_argument(
         "--candidate-date",
-        help="arXiv submitted-date window date, defaults to the day before --run-date",
+        help="Explicit submitted-date window date; defaults to D-1, then D-2, then D-3 fallback",
     )
-    candidate_arxiv_parser.set_defaults(func=cmd_candidate_arxiv)
-
-    candidate_applied_parser = subparsers.add_parser("candidate-applied-domain")
-    candidate_applied_parser.add_argument(
-        "--preset",
-        action="append",
-        default=None,
-        help=(
-            "Applied-domain preset. Repeat to choose a subset. Defaults to "
-            f"{', '.join(DEFAULT_APPLIED_DOMAIN_PRESETS)}."
-        ),
-    )
-    candidate_applied_parser.add_argument(
-        "--max-results",
-        type=int,
-        default=100,
-        help="Maximum rolling recent arXiv results to fetch per applied preset when --page-size is 0",
-    )
-    candidate_applied_parser.add_argument(
-        "--keep-results",
-        type=int,
-        default=10,
-        help=(
-            "Maximum category candidates to keep per applied preset before candidate shortlist; "
-            "<=0 keeps all fetched candidates"
-        ),
-    )
-    candidate_applied_parser.add_argument(
-        "--page-size",
-        type=int,
-        default=0,
-        help="Fetch applied candidates in pages of this size; 0 means one request",
-    )
-    candidate_applied_parser.add_argument(
-        "--page-delay",
-        type=float,
-        default=0.0,
-        help="Extra seconds to wait between applied candidate pages",
-    )
-    candidate_applied_parser.add_argument("--run-date", help="Candidate batch date, defaults to today")
-    candidate_applied_parser.add_argument(
-        "--candidate-date",
-        help="Optional target date recorded in applied candidate metadata; applied queries use a rolling recent pool",
-    )
-    candidate_applied_parser.set_defaults(func=cmd_candidate_applied_domain)
+    candidate_preset_parser.set_defaults(func=cmd_candidate_preset)
 
     ingest_arxiv_parser = subparsers.add_parser("ingest-arxiv")
     ingest_arxiv_parser.add_argument("--id", action="append", required=True, help="arXiv ID. Repeat for multiple IDs.")
@@ -341,7 +277,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     plan_shortlist_parser.add_argument(
         "--episode-type",
-        default=DEFAULT_EPISODE_TYPE,
+        default=_default_preset().default_episode_type,
         help="Episode type used as shortlist context",
     )
     plan_shortlist_parser.set_defaults(func=cmd_plan_shortlist)
@@ -389,77 +325,36 @@ def build_parser() -> argparse.ArgumentParser:
     daily_run_parser.add_argument("--run-date", help="Run date, defaults to today")
     daily_run_parser.add_argument(
         "--candidate-date",
-        help=(
-            "For --source arxiv, submitted-date override; for --source applied-domain, "
-            "optional target date recorded in metadata"
-        ),
+        help="Explicit submitted-date window date; defaults to D-1, then D-2, then D-3 fallback",
     )
     daily_run_parser.add_argument(
-        "--source",
-        choices=CANDIDATE_SOURCE_CHOICES,
-        default=DEFAULT_CANDIDATE_SOURCE,
-        help="Candidate source mode",
+        "--preset",
+        choices=_preset_choices(),
+        default=DEFAULT_DISCOVERY_PRESET,
+        help="Discovery preset from config/discovery_presets.yaml",
     )
     daily_run_parser.add_argument(
         "--candidate-path",
         help="Use an existing candidate JSON batch instead of fetching candidates",
     )
     daily_run_parser.add_argument(
-        "--category",
-        action="append",
-        help="arXiv category, e.g. cs.LG. Repeat for multiple categories.",
-    )
-    daily_run_parser.add_argument(
         "--max-results",
         type=int,
         default=DEFAULT_DAILY_MAX_RESULTS,
-        help=(
-            "Page size for arXiv submitted-date pulls; maximum rolling recent results per applied preset when "
-            "--page-size is 0"
-        ),
+        help="Page size for submitted-date arXiv metadata pulls",
     )
-    daily_run_parser.add_argument("--episode-slug", default=DEFAULT_EPISODE_SLUG, help="Episode directory slug")
+    daily_run_parser.add_argument("--episode-slug", default=None, help="Episode directory slug")
     daily_run_parser.add_argument(
         "--title",
         default=None,
         help=f"Episode title, defaults to '{default_daily_title('YYYY-MM-DD')}'",
     )
-    daily_run_parser.add_argument("--episode-type", default=DEFAULT_EPISODE_TYPE, help="Episode type")
+    daily_run_parser.add_argument("--episode-type", default=None, help="Episode type")
     daily_run_parser.add_argument("--agent", required=True, choices=AGENT_CHOICES, help="Headless agent backend")
     daily_run_parser.add_argument(
         "--fresh",
         action="store_true",
         help="Delete run-date candidates, episode folder, and candidate-derived artifacts before running",
-    )
-    daily_run_parser.add_argument(
-        "--applied-preset",
-        action="append",
-        default=None,
-        help=(
-            "Applied-domain preset when --source applied-domain is used. Repeat to choose a subset. Defaults to "
-            f"{', '.join(DEFAULT_APPLIED_DOMAIN_PRESETS)}."
-        ),
-    )
-    daily_run_parser.add_argument(
-        "--keep-results",
-        type=int,
-        default=DEFAULT_APPLIED_KEEP_RESULTS,
-        help=(
-            "Applied-domain category candidates to keep per preset before candidate shortlist; "
-            "<=0 keeps all fetched candidates"
-        ),
-    )
-    daily_run_parser.add_argument(
-        "--page-size",
-        type=int,
-        default=DEFAULT_APPLIED_PAGE_SIZE,
-        help="Applied-domain fetch page size when --source applied-domain is used; 0 means one request",
-    )
-    daily_run_parser.add_argument(
-        "--page-delay",
-        type=float,
-        default=DEFAULT_APPLIED_PAGE_DELAY_SECONDS,
-        help="Extra seconds to wait between applied-domain candidate pages",
     )
     daily_run_parser.add_argument(
         "--episode-paper-limit",

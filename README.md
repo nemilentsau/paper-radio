@@ -8,8 +8,8 @@ critique, and dossier writing. NotebookLM is only the final audio renderer.
 
 The current system can:
 
-1. Pull recent arXiv candidates.
-2. Pull applied-domain arXiv candidates from category-bounded presets.
+1. Pull arXiv candidates through discovery presets.
+2. Use the same shortlist, fetch, review, selection, and dossier pipeline for frontier and applied runs.
 3. Shortlist candidates, review the shortlisted papers, and select the episode from reviews.
 4. Fetch PDFs and extracted full text.
 5. Generate compact paper review records with separate research and podcast scores.
@@ -32,8 +32,7 @@ Working today:
 - episode artifact auditing via `validate-episode` and `audit-episodes`
 - basic promoted memory: episode notes, durable cards, vocab validation, and
   prompt-time retrieval
-- arXiv applied-domain candidate lane with presets for bio/medicine,
-  chemistry/materials, finance modeling, and scientific discovery
+- arXiv discovery presets for frontier ML and applied-domain ML
 - lightweight post-audio review templates for listener feedback
 
 Planned next:
@@ -72,22 +71,19 @@ uv run python -m unittest discover -s tests -v
 
 The simplest production path is `daily-run`.
 
-For frontier arXiv runs, the candidate batch is stored under `--run-date`, while
-the arXiv submitted-date window starts with the previous day. For example,
-`--run-date 2026-05-25` first pulls arXiv metadata submitted on `2026-05-24`
-and writes `data/candidates/2026-05-25/arxiv.json`. If fewer than 10 candidates
-are found, it falls back to `2026-05-23`, then `2026-05-22`, and stores the
-combined metadata-only batch under the run date. Use `--candidate-date` for an
-exact one-day backfill or rerun.
+The candidate batch is stored under `--run-date`, while the arXiv
+submitted-date window starts with the previous day. For example,
+`--run-date 2026-05-25 --preset frontier` first pulls arXiv metadata submitted
+on `2026-05-24` and writes `data/candidates/2026-05-25/arxiv.json`. If fewer
+than 10 candidates are found, it falls back to `2026-05-23`, then `2026-05-22`,
+and stores the combined metadata-only batch under the run date. Use
+`--candidate-date` for an exact one-day backfill or rerun.
 
 ```bash
 uv run python -m paper_radio.cli daily-run \
   --run-date 2026-05-19 \
   --candidate-date 2026-05-18 \
-  --source arxiv \
-  --category cs.LG \
-  --category cs.CL \
-  --category cs.AI \
+  --preset frontier \
   --max-results 10 \
   --episode-slug 01_frontier_ml_roundup \
   --title "Frontier ML roundup" \
@@ -98,51 +94,42 @@ uv run python -m paper_radio.cli daily-run \
 Add `--fresh` when you want to delete the run-date candidate batch, episode
 folder, and candidate-derived artifacts before rerunning.
 
-For applied-domain episodes, use the applied source directly:
+For applied-domain episodes, switch only the preset:
 
 ```bash
 uv run python -m paper_radio.cli daily-run \
   --run-date 2026-05-21 \
-  --source applied-domain \
+  --preset applied \
   --max-results 25 \
-  --keep-results 10 \
   --episode-slug 02_applied_domain_ml_roundup \
   --title "Applied-domain ML roundup" \
   --episode-type applied_domain_ml_roundup \
   --agent codex
 ```
 
-Use conservative applied-domain fetch sizes. The arXiv Export API is a legacy
-API with strict shared limits; Paper Radio serializes those requests and spaces
-them by at least three seconds. If a candidate fetch returns HTTP 429 or times
-out, stop the run and retry later or reuse a cached candidate batch.
+Use conservative fetch sizes. The arXiv Export API is a legacy API with strict
+shared limits; Paper Radio serializes those requests and spaces them by at least
+three seconds. If a candidate fetch returns HTTP 429 or times out, stop the run
+and retry later or reuse a cached candidate batch.
 
-By default, applied-domain discovery uses a ten-preset portfolio. Repeat
-`--applied-preset` only when intentionally narrowing the portfolio. In
-applied-domain mode, `--max-results` is per preset.
-`--keep-results` is also per preset before cross-preset dedupe, so the default
-portfolio is not reduced to one globally freshest category slice. Applied-domain
-queries use a rolling recent arXiv pool per preset rather than the frontier
-roundup's exact submitted-date windows.
-Each preset queries arXiv with Boolean `AND` between a non-AI domain category
-group and an AI/ML category group. The candidate pull does not hard-filter
-abstracts with keyword rules; the shared candidate-shortlist job decides which
-category-pulled papers deserve full review.
+Discovery presets live in `config/discovery_presets.yaml`. `frontier` and
+`applied` use the same D-1/D-2/D-3 submitted-date policy. The applied preset has
+ten category-bounded queries; each query uses Boolean `AND` between a non-AI
+domain category group and an AI/ML category group. The candidate pull does not
+hard-filter abstracts with keyword rules; the shared candidate-shortlist job
+decides which category-pulled papers deserve full review.
 
 All candidate lanes exclude papers that already appear in prior episode
 manifests before writing `data/candidates/...`. This applies to core CS pulls
 and applied-domain pulls alike; intentional repeats must be handled later with
 the episode repeat-paper policy.
 
-For broader applied-domain discovery, fetch candidates in smaller pages first,
-then run the episode from the cached candidate file:
+To fetch candidates without running an episode:
 
 ```bash
-uv run python -m paper_radio.cli candidate-applied-domain \
+uv run python -m paper_radio.cli candidate-preset \
+  --preset applied \
   --max-results 100 \
-  --page-size 20 \
-  --page-delay 5 \
-  --keep-results 10 \
   --run-date 2026-05-21
 ```
 
@@ -199,10 +186,8 @@ The pieces can also be run manually.
 Discover recent arXiv candidates:
 
 ```bash
-uv run python -m paper_radio.cli candidate-arxiv \
-  --category cs.LG \
-  --category cs.CL \
-  --category cs.AI \
+uv run python -m paper_radio.cli candidate-preset \
+  --preset frontier \
   --run-date 2026-05-25 \
   --candidate-date 2026-05-24 \
   --max-results 100
@@ -211,24 +196,13 @@ uv run python -m paper_radio.cli candidate-arxiv \
 Discover applied-domain LLM/foundation-model candidates:
 
 ```bash
-uv run python -m paper_radio.cli candidate-applied-domain \
+uv run python -m paper_radio.cli candidate-preset \
+  --preset applied \
   --max-results 100 \
-  --keep-results 10 \
   --run-date 2026-05-20
 ```
 
-Available presets:
-
-- `bio_medicine`
-- `clinical_translational`
-- `chemistry_materials`
-- `earth_climate_weather`
-- `finance_modeling`
-- `remote_sensing_geospatial`
-- `robotics_autonomy`
-- `scientific_discovery`
-- `security_software_operations`
-- `social_policy_human_systems`
+Available discovery presets are `frontier` and `applied`.
 
 Create a candidate shortlist job:
 

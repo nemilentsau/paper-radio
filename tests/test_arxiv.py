@@ -1,5 +1,4 @@
 import io
-import json
 import tempfile
 import unittest
 from email.message import Message
@@ -16,10 +15,7 @@ from paper_radio.discovery.arxiv import (
     build_arxiv_query_url,
     build_arxiv_search_query_url,
     build_submitted_date_search_query,
-    default_candidate_date_for_run,
-    default_candidate_dates_for_run,
     fetch_arxiv_records,
-    fetch_recent_candidates,
     fetch_text,
     parse_arxiv_atom,
 )
@@ -57,27 +53,6 @@ SAMPLE_ATOM = """<?xml version="1.0" encoding="UTF-8"?>
   </entry>
 </feed>
 """
-
-EMPTY_ATOM = """<?xml version="1.0" encoding="UTF-8"?>
-<feed xmlns="http://www.w3.org/2005/Atom" />
-"""
-
-
-def atom_for_paper(source_id: str, published: str) -> str:
-    return f"""<?xml version="1.0" encoding="UTF-8"?>
-<feed xmlns="http://www.w3.org/2005/Atom">
-  <entry>
-    <id>http://arxiv.org/abs/{source_id}v1</id>
-    <updated>{published}</updated>
-    <published>{published}</published>
-    <title>Daily Candidate {source_id}</title>
-    <summary>A candidate abstract for the submitted-date pull.</summary>
-    <author><name>Example Author</name></author>
-    <category term="cs.LG" />
-  </entry>
-</feed>
-"""
-
 
 class FakeResponse:
     def __init__(self, body: bytes) -> None:
@@ -122,127 +97,6 @@ class ArxivTest(unittest.TestCase):
             search_query,
             "(cat:cs.LG OR cat:cs.CL OR cat:cs.AI) AND submittedDate:[202605240000 TO 202605242359]",
         )
-
-    def test_fetch_recent_candidates_defaults_to_previous_submitted_date_and_pages_until_empty(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            fetched_urls: list[str] = []
-            atom_pages = iter(
-                [
-                    atom_for_paper("2605.24001", "2026-05-24T00:00:00Z"),
-                    atom_for_paper("2605.24002", "2026-05-24T01:00:00Z"),
-                    EMPTY_ATOM,
-                ]
-            )
-
-            def fake_fetch_text(url: str) -> str:
-                fetched_urls.append(url)
-                return next(atom_pages)
-
-            with patch("paper_radio.discovery.arxiv.fetch_text", side_effect=fake_fetch_text):
-                paths = fetch_recent_candidates(
-                    root,
-                    categories=["cs.LG", "cs.CL", "cs.AI"],
-                    max_results=1,
-                    run_date="2026-05-25",
-                    minimum_results=2,
-                )
-
-            candidates = json.loads(paths.json_path.read_text(encoding="utf-8"))
-            markdown = paths.markdown_path.read_text(encoding="utf-8")
-            queries = [parse_qs(urlparse(url).query) for url in fetched_urls]
-
-        self.assertEqual(default_candidate_date_for_run("2026-05-25"), "2026-05-24")
-        self.assertEqual(default_candidate_dates_for_run("2026-05-25"), ["2026-05-24", "2026-05-23", "2026-05-22"])
-        self.assertEqual(paths.json_path, root / "data" / "candidates" / "2026-05-25" / "arxiv.json")
-        self.assertEqual([query["start"] for query in queries], [["0"], ["1"], ["2"]])
-        self.assertEqual([query["max_results"] for query in queries], [["1"], ["1"], ["1"]])
-        self.assertEqual(
-            queries[0]["search_query"],
-            ["(cat:cs.LG OR cat:cs.CL OR cat:cs.AI) AND submittedDate:[202605240000 TO 202605242359]"],
-        )
-        self.assertEqual([candidate["paper_id"] for candidate in candidates], ["arxiv-2605.24002", "arxiv-2605.24001"])
-        self.assertEqual(candidates[0]["candidate_run_date"], "2026-05-25")
-        self.assertEqual(candidates[0]["candidate_submitted_date"], "2026-05-24")
-        self.assertEqual(
-            candidates[0]["candidate_submitted_date_window"],
-            {"start": "202605240000", "end": "202605242359"},
-        )
-        self.assertIn("Run date: 2026-05-25", markdown)
-        self.assertIn("arXiv submitted-date window: 202605240000 TO 202605242359", markdown)
-
-    def test_fetch_recent_candidates_falls_back_to_older_days_until_minimum_is_met(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            fetched_urls: list[str] = []
-            atom_pages = iter(
-                [
-                    EMPTY_ATOM,
-                    atom_for_paper("2605.23001", "2026-05-23T00:00:00Z"),
-                    EMPTY_ATOM,
-                    atom_for_paper("2605.22001", "2026-05-22T00:00:00Z"),
-                    EMPTY_ATOM,
-                ]
-            )
-
-            def fake_fetch_text(url: str) -> str:
-                fetched_urls.append(url)
-                return next(atom_pages)
-
-            with patch("paper_radio.discovery.arxiv.fetch_text", side_effect=fake_fetch_text):
-                paths = fetch_recent_candidates(
-                    root,
-                    categories=["cs.LG"],
-                    max_results=1,
-                    run_date="2026-05-25",
-                    minimum_results=2,
-                )
-
-            candidates = json.loads(paths.json_path.read_text(encoding="utf-8"))
-            markdown = paths.markdown_path.read_text(encoding="utf-8")
-            queries = [parse_qs(urlparse(url).query) for url in fetched_urls]
-
-        self.assertEqual(
-            [query["search_query"][0] for query in queries],
-            [
-                "(cat:cs.LG) AND submittedDate:[202605240000 TO 202605242359]",
-                "(cat:cs.LG) AND submittedDate:[202605230000 TO 202605232359]",
-                "(cat:cs.LG) AND submittedDate:[202605230000 TO 202605232359]",
-                "(cat:cs.LG) AND submittedDate:[202605220000 TO 202605222359]",
-                "(cat:cs.LG) AND submittedDate:[202605220000 TO 202605222359]",
-            ],
-        )
-        self.assertEqual([candidate["paper_id"] for candidate in candidates], ["arxiv-2605.23001", "arxiv-2605.22001"])
-        self.assertEqual(candidates[0]["candidate_submitted_date"], "2026-05-23")
-        self.assertEqual(candidates[1]["candidate_submitted_date"], "2026-05-22")
-        self.assertIn("arXiv submitted-date window: 202605240000 TO 202605242359", markdown)
-        self.assertIn("arXiv submitted-date window: 202605230000 TO 202605232359", markdown)
-        self.assertIn("arXiv submitted-date window: 202605220000 TO 202605222359", markdown)
-
-    def test_fetch_recent_candidates_accepts_explicit_submitted_date_for_backfill(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            fetched_urls: list[str] = []
-
-            def fake_fetch_text(url: str) -> str:
-                fetched_urls.append(url)
-                return EMPTY_ATOM
-
-            with patch("paper_radio.discovery.arxiv.fetch_text", side_effect=fake_fetch_text):
-                fetch_recent_candidates(
-                    root,
-                    categories=["cs.LG"],
-                    max_results=50,
-                    run_date="2026-05-25",
-                    candidate_date="2026-05-20",
-                )
-
-            query = parse_qs(urlparse(fetched_urls[0]).query)
-            candidate_path_exists = (root / "data" / "candidates" / "2026-05-25" / "arxiv.json").exists()
-
-        self.assertEqual(len(fetched_urls), 1)
-        self.assertEqual(query["search_query"], ["(cat:cs.LG) AND submittedDate:[202605200000 TO 202605202359]"])
-        self.assertTrue(candidate_path_exists)
 
     def test_parse_arxiv_atom_returns_paper_records(self):
         papers = parse_arxiv_atom(SAMPLE_ATOM, source_type="arxiv_recent")

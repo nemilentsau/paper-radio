@@ -210,14 +210,14 @@ Do not promote one-off domain facts unless they change how future papers should 
 Status: first slice implemented and wired into `daily-run`.
 
 1. Add a documented applied-domain preset. Done: ten presets are available.
-2. Add or reuse CLI flags for domain categories and preset selection. Done via `candidate-applied-domain`.
+2. Add or reuse CLI flags for domain categories and preset selection. Done via `candidate-preset --preset applied`.
 3. Add applied-domain shortlist prompt guidance. Done.
 4. Add applied-domain review prompt guidance. Done.
 5. Add tests that category-pulled jobs do not include stale deterministic filter fields. Done.
 
 Next implementation step:
 
-6. Run more explicit applied-domain episodes through `daily-run --source applied-domain`.
+6. Run more explicit applied-domain episodes through `daily-run --preset applied`.
 7. Inspect whether selected papers are actually domain-useful, not just category matches.
 8. Adjust categories, presets, shortlist guidance, and review prompts before adding new sources.
 
