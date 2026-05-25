@@ -13,16 +13,17 @@ The plan is intentionally staged. The first compounding layer now exists: daily 
 Implemented and exercised:
 
 1. Daily arXiv candidate discovery for core ML categories.
-2. Cheap triage into a 10-paper episode set.
-3. PDF and full-text fetching for selected papers.
+2. Metadata shortlisting into a 10-paper review set.
+3. PDF and full-text fetching for shortlisted papers.
 4. Headless review jobs with schema-shaped review records.
-5. Ordered production runner via `scripts/run_episode`.
-6. Source-dossier generation for NotebookLM.
-7. NotebookLM bundle generation with `research_dossier.md` and `HANDOFF.md`.
-8. Per-episode `memory_note.md` artifacts.
-9. Promoted durable memory cards under `data/memory/cards/`.
-10. Prompt-time memory retrieval from durable cards plus recent dossiers.
-11. Validation for reviews, source dossiers, NotebookLM handoffs, and memory updates.
+5. Review-backed episode selection.
+6. Ordered production runner via `scripts/run_episode`.
+7. Source-dossier generation for NotebookLM.
+8. NotebookLM bundle generation with `research_dossier.md` and `HANDOFF.md`.
+9. Per-episode `memory_note.md` artifacts.
+10. Promoted durable memory cards under `data/memory/cards/`.
+11. Prompt-time memory retrieval from durable cards plus recent dossiers.
+12. Validation for reviews, source dossiers, NotebookLM handoffs, and memory updates.
 12. Episode-level audit commands for completed artifacts.
 13. Explicit repeat-paper policy when an episode intentionally reuses a paper.
 14. Post-audio review templates so published episodes can feed quality lessons back into future runs.
@@ -180,14 +181,14 @@ Reason:
 
 - It expands the intellectual surface without changing the whole ingestion architecture.
 - It tests the most interesting product direction: LLMs as instruments inside real domain workflows.
-- It can reuse the current arXiv candidate, triage, fetch, review, dossier, and memory machinery.
+- It can reuse the current arXiv candidate, shortlist, fetch, review, review-backed selection, dossier, and memory machinery.
 - It avoids mixing popularity/lab-prestige signals into selection before we have domain criteria.
 
-First version: arXiv-only category pulls followed by agent triage.
+First version: arXiv-only category pulls followed by candidate shortlisting and review-backed episode selection.
 
 Status: first slice implemented. `candidate-applied-domain` can fetch a larger
 arXiv metadata pool from the applied preset portfolio, keep a bounded raw
-category candidate batch for agent triage, and write ordinary candidate
+category candidate batch for shortlisting, and write ordinary candidate
 JSON/Markdown. Each preset uses Boolean `AND` between a non-AI domain category
 group and an AI/ML category group. It does not hard-filter abstracts with
 keyword rules. `daily-run` can use this lane directly with `--source
@@ -257,11 +258,12 @@ Current presets:
 The current behavior is:
 
 1. Pull a larger arXiv metadata pool from selected domain categories.
-2. Keep the most recent category candidates per preset for agent triage.
+2. Keep the most recent category candidates per preset for candidate shortlisting.
 3. Add candidate metadata such as `applied_domain`, preset names, and source query categories.
-4. Triage candidates with domain-use-case criteria.
-5. Select a 10-paper episode set.
-6. Run the existing production pipeline unchanged after selection.
+4. Shortlist candidates with domain-use-case criteria.
+5. Fetch and review the shortlisted papers.
+6. Select the final episode set from the completed reviews.
+7. Run the existing production pipeline unchanged after selection.
 
 Review prompt additions for this lane:
 
@@ -397,6 +399,6 @@ Build in this order:
 
 The next real milestone:
 
-**A small set of applied-domain LLM episodes runs through the existing production pipeline, still reviewing only about 10 papers each, with selection errors and domain-validation failures fed back into presets, triage guidance, and review prompts.**
+**A small set of applied-domain LLM episodes runs through the existing production pipeline, still reviewing only about 10 papers each, with selection errors and domain-validation failures fed back into presets, shortlist guidance, and review prompts.**
 
 That is the smallest step that changes the system from "frontier ML recent papers" to "frontier ML plus practical domain use cases" without prematurely building a multi-source discovery platform.

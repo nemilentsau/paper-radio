@@ -9,8 +9,8 @@ critique, and dossier writing. NotebookLM is only the final audio renderer.
 The current system can:
 
 1. Pull recent arXiv candidates.
-2. Pull applied-domain arXiv candidates from category-bounded presets for agent triage.
-3. Triage them into a small episode set.
+2. Pull applied-domain arXiv candidates from category-bounded presets.
+3. Shortlist candidates, review the shortlisted papers, and select the episode from reviews.
 4. Fetch PDFs and extracted full text.
 5. Generate compact paper review records with separate research and podcast scores.
 6. Build one episode-level factual source dossier and compact editorial angle record.
@@ -25,7 +25,7 @@ create or update small durable cards under `data/memory/`.
 Working today:
 
 - arXiv candidate discovery
-- headless Codex or Claude Code jobs for triage, review, and source dossiers
+- headless Codex or Claude Code jobs for shortlist, review, episode selection, and source dossiers
 - ordered single-episode production runner
 - NotebookLM handoff bundle with recommended sources and prompt
 - quality gates for review and dossier outputs
@@ -106,9 +106,9 @@ uv run python -m paper_radio.cli daily-run \
   --source applied-domain \
   --max-results 25 \
   --keep-results 10 \
-  --episode-slug 01_applied_domain_llm_roundup \
-  --title "Applied-domain LLM roundup" \
-  --episode-type applied_domain_llm_roundup \
+  --episode-slug 02_applied_domain_ml_roundup \
+  --title "Applied-domain ML roundup" \
+  --episode-type applied_domain_ml_roundup \
   --agent codex
 ```
 
@@ -122,11 +122,11 @@ By default, applied-domain discovery uses a four-preset portfolio:
 `scientific_discovery`. Repeat `--applied-preset` only when intentionally
 narrowing the portfolio. In applied-domain mode, `--max-results` is per preset.
 `--keep-results` is also per preset before cross-preset dedupe, so the default
-portfolio is not reduced to one globally freshest category slice.
+  portfolio is not reduced to one globally freshest category slice.
 Each preset queries arXiv with Boolean `AND` between a non-AI domain category
 group and an AI/ML category group. The candidate pull does not hard-filter
-abstracts with keyword rules; Codex or Claude triage decides which
-category-pulled papers are actually applied ML.
+abstracts with keyword rules; the shared candidate-shortlist job decides which
+category-pulled papers deserve full review.
 
 All candidate lanes exclude papers that already appear in prior episode
 manifests before writing `data/candidates/...`. This applies to core CS pulls
@@ -142,7 +142,8 @@ uv run python -m paper_radio.cli candidate-applied-domain \
   --page-size 20 \
   --page-delay 5 \
   --keep-results 10 \
-  --run-date 2026-05-21
+  --run-date 2026-05-21 \
+  --candidate-date 2026-05-20
 ```
 
 You can also reuse an existing candidate batch:
@@ -151,9 +152,9 @@ You can also reuse an existing candidate batch:
 uv run python -m paper_radio.cli daily-run \
   --run-date 2026-05-21 \
   --candidate-path data/candidates/2026-05-21/arxiv_applied_domain.json \
-  --episode-slug 01_applied_domain_llm_roundup \
-  --title "Applied-domain LLM roundup" \
-  --episode-type applied_domain_llm_roundup \
+  --episode-slug 02_applied_domain_ml_roundup \
+  --title "Applied-domain ML roundup" \
+  --episode-type applied_domain_ml_roundup \
   --agent codex
 ```
 
@@ -223,17 +224,12 @@ Available presets:
 - `finance_modeling`
 - `scientific_discovery`
 
-Create triage jobs:
+Create a candidate shortlist job:
 
 ```bash
-uv run python -m paper_radio.cli plan-triage \
-  --candidate-path data/candidates/2026-05-19/arxiv.json
-```
-
-Promote selected triage outputs into stored paper records:
-
-```bash
-uv run python -m paper_radio.cli promote-triage
+uv run python -m paper_radio.cli plan-shortlist \
+  --candidate-path data/candidates/2026-05-19/arxiv.json \
+  --episode-type frontier_ml_roundup
 ```
 
 Ingest known arXiv IDs:
@@ -316,7 +312,7 @@ Keep shareable episode outputs in Git, especially episode manifests, memory note
 under `data/memory/`, and keep the compact angle index under `data/series/`.
 
 Do not commit raw or easily reproduced pipeline caches: arXiv PDFs, extracted
-paper fulltext, candidate batches, triage records, review JSON, generated job
+paper fulltext, candidate batches, shortlist records, review JSON, generated job
 manifests, `script.json`, or NotebookLM audio exports. These remain local and
 can be regenerated from the production runner.
 

@@ -25,7 +25,7 @@ def make_paper() -> PaperRecord:
         pdf_url="https://arxiv.org/pdf/2605.10933",
         abs_url="https://arxiv.org/abs/2605.10933",
         source_types=("arxiv_recent",),
-        status="triaged",
+        status="shortlisted",
     )
 
 

@@ -105,7 +105,7 @@ def _metadata_for_preset(
         "applied_domain_label": preset.label,
         "applied_domain_presets": [preset.name],
         "applied_domain_labels": [preset.label],
-        "applied_domain_selection_policy": "category_pull_for_agent_triage",
+        "applied_domain_selection_policy": "category_pull_for_candidate_shortlist",
         "source_query_categories": list(preset.categories),
         "source_query_domain_categories": list(preset.domain_categories),
         "source_query_ai_categories": list(preset.ai_categories),
@@ -179,7 +179,7 @@ def _merge_paper_sources(current: PaperRecord, incoming: PaperRecord) -> PaperRe
     )
 
 
-def _sort_for_agent_triage(
+def _sort_candidate_records(
     candidate_records: list[tuple[PaperRecord, dict[str, Any]]],
 ) -> list[tuple[PaperRecord, dict[str, Any]]]:
     best_by_paper_id: dict[str, tuple[PaperRecord, dict[str, Any]]] = {}
@@ -203,11 +203,11 @@ def _sort_for_agent_triage(
     )
 
 
-def _limit_for_agent_triage(
+def _limit_for_candidate_shortlist(
     candidate_records: list[tuple[PaperRecord, dict[str, Any]]],
     keep_results: int,
 ) -> list[tuple[PaperRecord, dict[str, Any]]]:
-    sorted_records = _sort_for_agent_triage(candidate_records)
+    sorted_records = _sort_candidate_records(candidate_records)
     if keep_results <= 0:
         return sorted_records
     return sorted_records[:keep_results]
@@ -256,7 +256,7 @@ def fetch_applied_domain_candidates(
         submitted_date_start, submitted_date_end = submitted_date_window(submitted_date)
         submitted_date_windows.append((submitted_date, submitted_date_start, submitted_date_end))
         candidate_records.extend(
-            _limit_for_agent_triage(
+            _limit_for_candidate_shortlist(
                 _candidates_for_preset(
                     preset,
                     run_date=run_date,
@@ -271,9 +271,9 @@ def fetch_applied_domain_candidates(
                 keep_results=keep_results,
             )
         )
-        if len(_sort_for_agent_triage(candidate_records)) >= minimum_results:
+        if len(_sort_candidate_records(candidate_records)) >= minimum_results:
             break
-    selected_records = _sort_for_agent_triage(candidate_records)
+    selected_records = _sort_candidate_records(candidate_records)
     selected_papers = [paper for paper, _metadata in selected_records]
     metadata_by_paper_id = {paper.paper_id: metadata for paper, metadata in selected_records}
     metadata_lines_by_paper_id = {
@@ -328,7 +328,7 @@ def _candidates_for_portfolio_submitted_date(
             trusted_orgs=trusted_orgs,
             processed_paper_ids=processed_paper_ids,
         )
-        candidate_records.extend(_limit_for_agent_triage(preset_records, keep_results=keep_results))
+        candidate_records.extend(_limit_for_candidate_shortlist(preset_records, keep_results=keep_results))
     return candidate_records
 
 
@@ -367,9 +367,9 @@ def fetch_applied_domain_portfolio_candidates(
                 processed_paper_ids=processed_paper_ids,
             )
         )
-        if len(_sort_for_agent_triage(candidate_records)) >= minimum_results:
+        if len(_sort_candidate_records(candidate_records)) >= minimum_results:
             break
-    selected_records = _sort_for_agent_triage(candidate_records)
+    selected_records = _sort_candidate_records(candidate_records)
     selected_papers = [paper for paper, _metadata in selected_records]
     metadata_by_paper_id = {paper.paper_id: metadata for paper, metadata in selected_records}
     metadata_lines_by_paper_id = {

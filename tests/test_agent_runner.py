@@ -102,23 +102,6 @@ class AgentRunnerTest(unittest.TestCase):
         self.assertIn("data/reviews/2604.01694.json", command)
         self.assertEqual(command[-1], prompt)
 
-    def test_build_codex_command_uses_full_model_medium_reasoning_for_triage(self):
-        job = {
-            "kind": "triage",
-            "output_path": "data/triage/arxiv-2604.01694.json",
-        }
-        prompt = "Triage the embedded candidate."
-
-        command = build_codex_command(job, prompt)
-
-        self.assertIn("--ignore-user-config", command)
-        self.assertIn("--model", command)
-        self.assertIn("gpt-5.5", command)
-        self.assertNotIn("mini", " ".join(command))
-        self.assertIn("-c", command)
-        self.assertIn('model_reasoning_effort="medium"', command)
-        self.assertIn("data/triage/arxiv-2604.01694.json", command)
-
     def test_build_codex_command_pins_high_reasoning_for_review_jobs(self):
         job = {
             "kind": "review",
@@ -149,18 +132,27 @@ class AgentRunnerTest(unittest.TestCase):
     def test_run_codex_job_creates_output_parent_before_running_agent(self, run):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            manifest_path = root / "agent_jobs" / "manifests" / "triage.jsonl"
+            manifest_path = root / "agent_jobs" / "manifests" / "candidate-shortlists.jsonl"
             manifest_path.parent.mkdir(parents=True)
-            output_path = root / "data" / "triage" / "arxiv-2604.01694.json"
+            candidate_path = root / "data" / "candidates" / "2026-05-25" / "arxiv.json"
+            candidate_path.parent.mkdir(parents=True)
+            candidate_path.write_text(
+                json.dumps(
+                    [
+                        {
+                            "paper_id": "arxiv-2604.01694",
+                            "title": "A Useful Machine Learning Paper",
+                        }
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            output_path = root / "data" / "shortlists" / "2026-05-25" / "arxiv.json"
             job = {
-                "job_id": "triage-arxiv-2604.01694",
-                "kind": "triage",
-                "paper_id": "arxiv-2604.01694",
-                "candidate": {
-                    "paper_id": "arxiv-2604.01694",
-                    "title": "A Useful Paper",
-                },
-                "output_path": "data/triage/arxiv-2604.01694.json",
+                "job_id": "candidate-shortlist-2026-05-25-arxiv",
+                "kind": "candidate_shortlist",
+                "candidate_path": "data/candidates/2026-05-25/arxiv.json",
+                "output_path": "data/shortlists/2026-05-25/arxiv.json",
             }
             manifest_path.write_text(json.dumps(job) + "\n", encoding="utf-8")
 
@@ -171,15 +163,25 @@ class AgentRunnerTest(unittest.TestCase):
                 output_path.write_text(
                     json.dumps(
                         {
-                            "paper_id": "arxiv-2604.01694",
-                            "title": "A Useful Paper",
-                            "core_claim": "The paper makes a concrete claim.",
-                            "triage_rationale": "This candidate has enough signal for review.",
-                            "topic_tags": ["agents"],
-                            "likely_red_flags": ["Only abstract-level evidence is available."],
-                            "research_score_estimate": 6.5,
-                            "podcast_score_estimate": 6.0,
-                            "decision": "queue_for_review",
+                            "candidate_path": "data/candidates/2026-05-25/arxiv.json",
+                            "max_selected": 10,
+                            "selection_mode": "independent",
+                            "prior_angle_use": "Prior angles were checked but did not drive this shortlist.",
+                            "selected_papers": [
+                                {
+                                    "paper_id": "arxiv-2604.01694",
+                                    "title": "A Useful Machine Learning Paper",
+                                    "selection_rationale": "The candidate has a concrete claim worth full review.",
+                                    "expected_episode_value": "It can anchor an episode comparison after review.",
+                                    "relation_to_prior_angles": "independent",
+                                    "research_score_estimate": 6.5,
+                                    "podcast_score_estimate": 6.0,
+                                }
+                            ],
+                            "portfolio_rationale": "The shortlist chooses the strongest non-redundant candidate.",
+                            "notable_rejected_themes": [],
+                            "citations": ["data/candidates/2026-05-25/arxiv.json"],
+                            "missing_inputs": [],
                         }
                     )
                     + "\n",
@@ -189,11 +191,11 @@ class AgentRunnerTest(unittest.TestCase):
 
             run.side_effect = fake_run
 
-            run_job(manifest_path, "triage-arxiv-2604.01694", "codex", root=root)
+            run_job(manifest_path, "candidate-shortlist-2026-05-25-arxiv", "codex", root=root)
 
             self.assertTrue(output_path.exists())
             output = json.loads(output_path.read_text(encoding="utf-8"))
-            self.assertEqual(output["decision"], "queue_for_review")
+            self.assertEqual(output["selected_papers"][0]["paper_id"], "arxiv-2604.01694")
 
     def test_build_claude_command_uses_print_mode_and_json_schema(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -449,43 +451,11 @@ class AgentRunnerTest(unittest.TestCase):
             with self.assertRaisesRegex(UnsupportedJobKindError, "Unsupported job kind"):
                 validate_job_output(root, {"kind": "source_dossier ", "output_path": "missing.json"})
 
-    def test_validate_job_output_rejects_invalid_triage_record(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
-            output_path = root / "data" / "triage" / "arxiv-2604.01694.json"
-            output_path.parent.mkdir(parents=True)
-            output_path.write_text(
-                json.dumps(
-                    {
-                        "paper_id": "arxiv-2604.01694",
-                        "title": "Paper title",
-                        "core_claim": "Concrete abstract claim.",
-                        "triage_rationale": "Specific enough for triage.",
-                        "topic_tags": ["ml"],
-                        "likely_red_flags": ["abstract-only"],
-                        "research_score_estimate": True,
-                        "podcast_score_estimate": 6.0,
-                        "decision": "garbage",
-                    }
-                ),
-                encoding="utf-8",
-            )
-
-            with self.assertRaisesRegex(RuntimeError, "invalid 0-10 score"):
-                validate_job_output(
-                    root,
-                    {
-                        "kind": "triage",
-                        "paper_id": "arxiv-2604.01694",
-                        "output_path": "data/triage/arxiv-2604.01694.json",
-                    },
-                )
-
     def test_validate_job_output_accepts_candidate_shortlist_record(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             candidate_path = root / "data" / "candidates" / "2026-05-25" / "arxiv.json"
-            output_path = root / "data" / "triage" / "shortlists" / "2026-05-25" / "arxiv.json"
+            output_path = root / "data" / "shortlists" / "2026-05-25" / "arxiv.json"
             candidate_path.parent.mkdir(parents=True)
             output_path.parent.mkdir(parents=True)
             candidate_path.write_text(
@@ -533,7 +503,7 @@ class AgentRunnerTest(unittest.TestCase):
                 {
                     "kind": "candidate_shortlist",
                     "candidate_path": "data/candidates/2026-05-25/arxiv.json",
-                    "output_path": "data/triage/shortlists/2026-05-25/arxiv.json",
+                    "output_path": "data/shortlists/2026-05-25/arxiv.json",
                     "max_selected": 10,
                 },
             )
@@ -542,7 +512,7 @@ class AgentRunnerTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             candidate_path = root / "data" / "candidates" / "2026-05-25" / "arxiv.json"
-            output_path = root / "data" / "triage" / "shortlists" / "2026-05-25" / "arxiv.json"
+            output_path = root / "data" / "shortlists" / "2026-05-25" / "arxiv.json"
             candidate_path.parent.mkdir(parents=True)
             output_path.parent.mkdir(parents=True)
             candidate_path.write_text(json.dumps([{"paper_id": "arxiv-2605.23904"}]), encoding="utf-8")
@@ -579,7 +549,7 @@ class AgentRunnerTest(unittest.TestCase):
                     {
                         "kind": "candidate_shortlist",
                         "candidate_path": "data/candidates/2026-05-25/arxiv.json",
-                        "output_path": "data/triage/shortlists/2026-05-25/arxiv.json",
+                        "output_path": "data/shortlists/2026-05-25/arxiv.json",
                         "max_selected": 10,
                     },
                 )

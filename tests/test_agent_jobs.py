@@ -17,7 +17,6 @@ class AgentJobsTest(unittest.TestCase):
         return json.loads((PROJECT_ROOT / schema_path).read_text(encoding="utf-8"))
 
     def test_contract_registry_maps_kinds_to_schema_paths_and_objects(self):
-        self.assertEqual(schema_path_for_kind("triage"), "agent_jobs/schemas/triage-record.schema.json")
         self.assertEqual(
             schema_path_for_kind("candidate_shortlist"),
             "agent_jobs/schemas/candidate-shortlist.schema.json",
@@ -37,7 +36,6 @@ class AgentJobsTest(unittest.TestCase):
             self.assertEqual(model, "gpt-5.5")
             self.assertNotIn("mini", model)
 
-        self.assertEqual(contracts["triage"].codex_reasoning_effort, "medium")
         self.assertEqual(contracts["candidate_shortlist"].codex_reasoning_effort, "high")
         self.assertEqual(contracts["episode_selection"].codex_reasoning_effort, "high")
         self.assertEqual(contracts["review"].codex_reasoning_effort, "high")
@@ -46,7 +44,6 @@ class AgentJobsTest(unittest.TestCase):
         self.assertEqual(contracts["promote_memory"].codex_reasoning_effort, "high")
 
     def test_schemas_define_standalone_paper_radio_records(self):
-        triage_schema = self._schema(schema_path_for_kind("triage"))
         shortlist_schema = self._schema(schema_path_for_kind("candidate_shortlist"))
         selection_schema = self._schema(schema_path_for_kind("episode_selection"))
         review_schema = self._schema(schema_path_for_kind("review"))
@@ -54,12 +51,6 @@ class AgentJobsTest(unittest.TestCase):
         research_schema = self._schema(schema_path_for_kind("research_ideas"))
         memory_schema = self._schema(schema_path_for_kind("promote_memory"))
 
-        self.assertIn("paper_id", triage_schema["required"])
-        self.assertIn("triage_rationale", triage_schema["required"])
-        self.assertEqual(
-            triage_schema["properties"]["decision"]["enum"],
-            ["advance_to_review", "queue_for_review", "skip"],
-        )
         self.assertIn("selected_papers", shortlist_schema["required"])
         self.assertEqual(shortlist_schema["properties"]["selected_papers"]["maxItems"], 10)
         self.assertEqual(
@@ -107,15 +98,15 @@ class AgentJobsTest(unittest.TestCase):
     def test_write_agent_job_artifacts_creates_schema_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            manifest = root / "agent_jobs" / "manifests" / "triage.jsonl"
+            manifest = root / "agent_jobs" / "manifests" / "candidate-shortlists.jsonl"
             manifest.parent.mkdir(parents=True)
             manifest.write_text(
                 json.dumps(
                     {
-                        "job_id": "triage-arxiv-2604.01694",
-                        "kind": "triage",
-                        "output_path": "data/triage/arxiv-2604.01694.json",
-                        "schema_path": "agent_jobs/schemas/triage-record.schema.json",
+                        "job_id": "candidate-shortlist-2026-05-25-arxiv",
+                        "kind": "candidate_shortlist",
+                        "output_path": "data/shortlists/2026-05-25/arxiv.json",
+                        "schema_path": "agent_jobs/schemas/candidate-shortlist.schema.json",
                     }
                 )
                 + "\n",
@@ -124,7 +115,6 @@ class AgentJobsTest(unittest.TestCase):
 
             write_agent_job_artifacts(root)
 
-            self.assertTrue((root / "agent_jobs" / "schemas" / "triage-record.schema.json").exists())
             self.assertTrue((root / "agent_jobs" / "schemas" / "candidate-shortlist.schema.json").exists())
             self.assertTrue((root / "agent_jobs" / "schemas" / "episode-selection.schema.json").exists())
             self.assertTrue((root / "agent_jobs" / "schemas" / "review-record.schema.json").exists())
@@ -288,30 +278,6 @@ class AgentJobsTest(unittest.TestCase):
         self.assertIn("Prior interface angle", prompt)
         self.assertIn("Reusing, extending, rotating, or hybridizing", prompt)
 
-    def test_triage_prompt_embeds_candidate_json_and_output_contract(self):
-        candidate = {
-            "paper_id": "arxiv-2604.01694",
-            "title": "MiCA Learns More Knowledge Than LoRA and Full Fine-Tuning",
-            "abstract": "A compact PEFT method is evaluated on knowledge injection tasks.",
-            "categories": ["cs.LG"],
-            "author_affiliations": ["Research Institute for Machine Learning"],
-            "trusted_orgs": ["Research Institute for Machine Learning"],
-        }
-        job = {
-            "job_id": "triage-arxiv-2604.01694",
-            "kind": "triage",
-            "paper_id": "arxiv-2604.01694",
-            "candidate": candidate,
-            "input_paths": ["data/candidates/2026-05-12/arxiv.json"],
-            "output_path": "data/triage/arxiv-2604.01694.json",
-        }
-
-        prompt = build_job_prompt(job)
-
-        self.assertIn(json.dumps(candidate, indent=2, ensure_ascii=False), prompt)
-        self.assertIn("data/triage/arxiv-2604.01694.json", prompt)
-        self.assertIn("agent_jobs/schemas/triage-record.schema.json", prompt)
-
     def test_candidate_shortlist_prompt_embeds_candidates_and_angle_context_without_blind_reuse(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -350,7 +316,7 @@ class AgentJobsTest(unittest.TestCase):
                 "job_id": "candidate-shortlist-2026-05-25-arxiv",
                 "kind": "candidate_shortlist",
                 "candidate_path": "data/candidates/2026-05-25/arxiv.json",
-                "output_path": "data/triage/shortlists/2026-05-25/arxiv.json",
+                "output_path": "data/shortlists/2026-05-25/arxiv.json",
                 "max_selected": 10,
                 "episode_type": "frontier_ml_roundup",
             }
@@ -361,7 +327,7 @@ class AgentJobsTest(unittest.TestCase):
         self.assertIn("SkillOpt", prompt)
         self.assertIn("Prior agent skills angle", prompt)
         self.assertIn("agent_jobs/schemas/candidate-shortlist.schema.json", prompt)
-        self.assertIn("data/triage/shortlists/2026-05-25/arxiv.json", prompt)
+        self.assertIn("data/shortlists/2026-05-25/arxiv.json", prompt)
         self.assertIn("Do not", prompt)
         self.assertIn("blindly reuse previous Paper Radio themes", prompt)
         self.assertNotIn("pdf_url", prompt)

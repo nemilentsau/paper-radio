@@ -57,7 +57,7 @@ class DailyRunTest(unittest.TestCase):
         *,
         episode_type: str,
     ) -> Path:
-        output_path = root / "data" / "triage" / "shortlists" / run_date / f"{source}.json"
+        output_path = root / "data" / "shortlists" / run_date / f"{source}.json"
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(
             json.dumps(
@@ -247,9 +247,7 @@ class DailyRunTest(unittest.TestCase):
             self.assertEqual(report.candidate_path, candidate_path)
             self.assertEqual(report.candidate_source, "arxiv")
             self.assertEqual(report.shortlisted_paper_ids, paper_ids)
-            self.assertEqual(report.triage_job_ids, [])
-            self.assertEqual(report.triage_job_ids_run, [])
-            self.assertEqual(report.promoted_paper_ids, selected_ids)
+            self.assertEqual(report.selected_paper_ids, selected_ids)
             self.assertEqual(report.fetched_source_paper_ids, paper_ids)
             for paper_id in paper_ids:
                 self.assertTrue((root / "data" / "reviews" / f"{paper_id}.json").exists())
@@ -341,9 +339,8 @@ class DailyRunTest(unittest.TestCase):
                 report.episode_selection_job_id,
                 "episode-2026-05-25-02-applied-domain-ml-roundup-selection",
             )
-            self.assertEqual(report.promoted_paper_ids, selected_ids)
+            self.assertEqual(report.selected_paper_ids, selected_ids)
             self.assertEqual(report.fetched_source_paper_ids, paper_ids)
-            self.assertEqual(report.triage_job_ids, [])
 
     def test_run_daily_passes_episode_limit_to_review_backed_selection(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -398,7 +395,7 @@ class DailyRunTest(unittest.TestCase):
                     episode_paper_limit=2,
             )
 
-            self.assertEqual(report.promoted_paper_ids, selected_ids)
+            self.assertEqual(report.selected_paper_ids, selected_ids)
             if report.episode_selection_path is None:
                 self.fail("expected episode selection path")
             selection = json.loads(report.episode_selection_path.read_text(encoding="utf-8"))
@@ -410,7 +407,7 @@ class DailyRunTest(unittest.TestCase):
             self.write_candidates(root, "2026-05-13", ["arxiv-2605.00001"])
             (root / "episodes" / "2026-05-13" / "01_frontier_ml_roundup").mkdir(parents=True)
             for path in [
-                root / "data" / "triage" / "shortlists" / "2026-05-13" / "arxiv.json",
+                root / "data" / "shortlists" / "2026-05-13" / "arxiv.json",
                 root / "data" / "papers" / "arxiv-2605.00001.json",
                 root / "data" / "papers" / "arxiv-2605.00001.md",
                 root / "data" / "papers" / "pdfs" / "arxiv-2605.00001.pdf",

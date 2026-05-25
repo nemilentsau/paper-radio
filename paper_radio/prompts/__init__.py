@@ -7,7 +7,6 @@ from paper_radio.prompts.research_ideas import build_research_ideas_prompt
 from paper_radio.prompts.review import build_review_prompt
 from paper_radio.prompts.shortlist import build_candidate_shortlist_prompt
 from paper_radio.prompts.source_dossier import build_source_dossier_prompt
-from paper_radio.prompts.triage import build_triage_prompt
 
 
 def build_job_prompt(job: dict[str, Any], root: Path | None = None) -> str:
@@ -20,8 +19,6 @@ def build_job_prompt(job: dict[str, Any], root: Path | None = None) -> str:
         return build_research_ideas_prompt(job, root=root)
     if kind == "review":
         return build_review_prompt(job)
-    if kind == "triage":
-        return build_triage_prompt(job)
     if kind == "candidate_shortlist":
         return build_candidate_shortlist_prompt(job, root=root)
     if kind == "episode_selection":

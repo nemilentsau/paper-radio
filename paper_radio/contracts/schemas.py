@@ -1,35 +1,5 @@
 from typing import Any
 
-TRIAGE_SCHEMA: dict[str, Any] = {
-    "type": "object",
-    "properties": {
-        "paper_id": {"type": "string"},
-        "title": {"type": "string"},
-        "core_claim": {"type": "string"},
-        "triage_rationale": {"type": "string"},
-        "topic_tags": {"type": "array", "items": {"type": "string"}},
-        "likely_red_flags": {"type": "array", "items": {"type": "string"}},
-        "research_score_estimate": {"type": "number"},
-        "podcast_score_estimate": {"type": "number"},
-        "decision": {
-            "type": "string",
-            "enum": ["advance_to_review", "queue_for_review", "skip"],
-        },
-    },
-    "required": [
-        "paper_id",
-        "title",
-        "core_claim",
-        "triage_rationale",
-        "topic_tags",
-        "likely_red_flags",
-        "research_score_estimate",
-        "podcast_score_estimate",
-        "decision",
-    ],
-    "additionalProperties": False,
-}
-
 CANDIDATE_SHORTLIST_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {

@@ -15,7 +15,6 @@ from paper_radio.episodes.notebooklm_handoff import validate_notebooklm_handoff
 from paper_radio.episodes.research_ideas import research_ideas_markdown_path_for_job
 from paper_radio.memory.cards import MemoryValidationError, validate_memory_update_record
 from paper_radio.records.papers import paper_markdown_relpath, paper_pdf_relpath
-from paper_radio.triage.records import TRIAGE_DECISIONS, normalize_triage_decision, read_triage_json
 
 REVIEW_STRING_FIELDS = (
     "one_line_claim",
@@ -38,15 +37,6 @@ REVIEW_SCORE_FIELDS = (
     "replication_interest",
 )
 REVIEW_FIELDS = {"paper_id", *REVIEW_STRING_FIELDS, *REVIEW_LIST_FIELDS, *REVIEW_SCORE_FIELDS}
-TRIAGE_STRING_FIELDS = ("paper_id", "title", "core_claim", "triage_rationale")
-TRIAGE_LIST_FIELDS = ("topic_tags", "likely_red_flags")
-TRIAGE_SCORE_FIELDS = ("research_score_estimate", "podcast_score_estimate")
-TRIAGE_FIELDS = {
-    *TRIAGE_STRING_FIELDS,
-    *TRIAGE_LIST_FIELDS,
-    *TRIAGE_SCORE_FIELDS,
-    "decision",
-}
 CANDIDATE_SHORTLIST_FIELDS = {
     "candidate_path",
     "max_selected",
@@ -267,67 +257,6 @@ def validate_review_record(record: Mapping[str, Any], expected_paper_id: str, la
             errors.append(f"{label} has invalid 0-10 score `{field}`")
     if errors:
         raise OutputValidationError("Review output is not production-ready:\n- " + "\n- ".join(errors))
-
-
-def validate_triage_record(
-    record: Mapping[str, Any],
-    expected_paper_id: str | None = None,
-    label: str = "triage output",
-) -> None:
-    errors: list[str] = []
-    missing = TRIAGE_FIELDS - set(record)
-    extra = set(record) - TRIAGE_FIELDS
-    if missing:
-        errors.append(f"{label} is missing fields: {', '.join(sorted(missing))}")
-    if extra:
-        errors.append(f"{label} has unexpected fields: {', '.join(sorted(extra))}")
-    paper_id = record.get("paper_id")
-    if expected_paper_id is not None and paper_id != expected_paper_id:
-        errors.append(f"{label} has paper_id {paper_id!r}, expected {expected_paper_id!r}")
-    for field in TRIAGE_STRING_FIELDS:
-        value = record.get(field)
-        if not isinstance(value, str) or len(value.strip()) < MIN_TRIAGE_TEXT_CHARS:
-            errors.append(f"{label} has too-short field `{field}`")
-            continue
-        if _is_placeholder(value):
-            errors.append(f"{label} has placeholder field `{field}`")
-    for field in TRIAGE_LIST_FIELDS:
-        value = record.get(field)
-        if not isinstance(value, list) or not value:
-            errors.append(f"{label} has empty field `{field}`")
-            continue
-        for item in value:
-            if not isinstance(item, str) or len(item.strip()) < MIN_TRIAGE_LIST_ITEM_CHARS:
-                errors.append(f"{label} has too-short item in `{field}`")
-                break
-            if _is_placeholder(item):
-                errors.append(f"{label} has placeholder item in `{field}`")
-                break
-    for field in TRIAGE_SCORE_FIELDS:
-        value = record.get(field)
-        if isinstance(value, bool) or not isinstance(value, int | float) or not 0 <= value <= 10:
-            errors.append(f"{label} has invalid 0-10 score `{field}`")
-    decision = normalize_triage_decision(record.get("decision", ""))
-    if decision not in TRIAGE_DECISIONS:
-        errors.append(f"{label} has invalid decision {record.get('decision')!r}")
-    if errors:
-        raise OutputValidationError("Triage output is not production-ready:\n- " + "\n- ".join(errors))
-
-
-def load_valid_triage_record(
-    output_path: Path,
-    expected_paper_id: str | None = None,
-    label: str | None = None,
-) -> dict[str, Any]:
-    label = label or str(output_path)
-    if not output_path.exists():
-        raise OutputValidationError(f"Triage output is not production-ready:\n- {label} is missing")
-    try:
-        record = read_triage_json(output_path)
-    except RuntimeError as error:
-        raise OutputValidationError(f"Triage output is not production-ready:\n- {error}") from error
-    validate_triage_record(record, expected_paper_id, label)
-    return record
 
 
 def validate_candidate_shortlist_record(job: Mapping[str, object], record: Mapping[str, Any], root: Path) -> None:
@@ -917,10 +846,7 @@ def validate_research_ideas_files(root: Path, job: Mapping[str, object]) -> None
 
 def validate_job_output(root: Path, job: Mapping[str, object]) -> None:
     kind = str(job.get("kind", ""))
-    if kind == "triage":
-        output_path = resolve_project_path(root, job["output_path"])
-        load_valid_triage_record(output_path, str(job.get("paper_id", "")), display_path(output_path, root))
-    elif kind == "candidate_shortlist":
+    if kind == "candidate_shortlist":
         validate_candidate_shortlist_file(root, job)
     elif kind == "episode_selection":
         validate_episode_selection_file(root, job)

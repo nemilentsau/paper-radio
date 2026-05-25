@@ -53,7 +53,7 @@ def atom_with_categories(source_id: str, title: str, updated: str, categories: l
     <updated>{updated}</updated>
     <published>{updated}</published>
     <title>{title}</title>
-    <summary>Representative category candidate for applied-domain agent triage.</summary>
+    <summary>Representative category candidate for applied-domain candidate shortlist.</summary>
     <author><name>Example Author</name></author>
 {category_tags}
   </entry>
@@ -62,7 +62,7 @@ def atom_with_categories(source_id: str, title: str, updated: str, categories: l
 
 
 class AppliedDomainsTest(unittest.TestCase):
-    def test_fetch_applied_domain_candidates_keeps_raw_category_batch_for_agent_triage(self):
+    def test_fetch_applied_domain_candidates_keeps_raw_category_batch_for_shortlist(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             with patch("paper_radio.discovery.arxiv.fetch_text", return_value=SAMPLE_APPLIED_ATOM):
@@ -84,7 +84,7 @@ class AppliedDomainsTest(unittest.TestCase):
         self.assertEqual(candidates[0]["candidate_run_date"], "2026-05-20")
         self.assertEqual(candidates[0]["candidate_submitted_date"], "2026-05-19")
         self.assertIn("arxiv_applied_domain", candidates[0]["source_types"])
-        self.assertEqual(candidates[0]["applied_domain_selection_policy"], "category_pull_for_agent_triage")
+        self.assertEqual(candidates[0]["applied_domain_selection_policy"], "category_pull_for_candidate_shortlist")
         self.assertEqual(candidates[0]["source_query_domain_categories"], ["q-bio.QM", "q-bio.GN", "q-bio.NC"])
         self.assertIn("cs.CL", candidates[0]["source_query_ai_categories"])
         self.assertNotIn("applied_domain_score", candidates[0])
@@ -144,7 +144,7 @@ class AppliedDomainsTest(unittest.TestCase):
     <updated>2026-05-21T00:00:00Z</updated>
     <published>2026-05-21T00:00:00Z</published>
     <title>Already Used Clinical Workflow Candidate</title>
-    <summary>Representative category candidate for applied-domain agent triage.</summary>
+    <summary>Representative category candidate for applied-domain candidate shortlist.</summary>
     <author><name>Example Author</name></author>
     <category term="q-bio.QM" />
     <category term="cs.CL" />
@@ -154,7 +154,7 @@ class AppliedDomainsTest(unittest.TestCase):
     <updated>2026-05-20T00:00:00Z</updated>
     <published>2026-05-20T00:00:00Z</published>
     <title>Fresh Clinical Workflow Candidate</title>
-    <summary>Representative category candidate for applied-domain agent triage.</summary>
+    <summary>Representative category candidate for applied-domain candidate shortlist.</summary>
     <author><name>Example Author</name></author>
     <category term="q-bio.QM" />
     <category term="cs.CL" />
@@ -211,7 +211,7 @@ class AppliedDomainsTest(unittest.TestCase):
         self.assertEqual(candidates[0]["applied_domain_presets"], ["bio_medicine", "scientific_discovery"])
         self.assertNotIn("applied_domain_score_by_preset", candidates[0])
 
-    def test_fetch_applied_domain_portfolio_keeps_candidates_per_preset_for_triage(self):
+    def test_fetch_applied_domain_portfolio_keeps_candidates_per_preset_for_shortlist(self):
         atoms = [
             atom_with_categories(
                 "2605.30001",

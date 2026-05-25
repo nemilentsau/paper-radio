@@ -9,7 +9,6 @@ from paper_radio.contracts.schemas import (
     RESEARCH_IDEAS_SCHEMA,
     REVIEW_SCHEMA,
     SOURCE_DOSSIER_SCHEMA,
-    TRIAGE_SCHEMA,
 )
 from paper_radio.core.config import JOB_MANIFESTS_DIRNAME, JOB_SCHEMAS_DIRNAME
 from paper_radio.core.io import write_json
@@ -43,16 +42,6 @@ class JobContract:
 
 
 JOB_CONTRACTS: tuple[JobContract, ...] = (
-    JobContract(
-        kind="triage",
-        manifest_name="triage.jsonl",
-        schema_name="triage-record.schema.json",
-        schema=TRIAGE_SCHEMA,
-        prompt_contract="paper_triage_v1",
-        codex_model=CODEX_MODEL,
-        codex_reasoning_effort="medium",
-        codex_ignore_user_config=True,
-    ),
     JobContract(
         kind="candidate_shortlist",
         manifest_name="candidate-shortlists.jsonl",

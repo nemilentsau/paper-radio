@@ -75,7 +75,7 @@ Use only the embedded candidate metadata and the compact prior angle history bel
 Do not inspect repository files beyond the provided candidate batch and angle history.
 
 Task:
-- Select at most {job.get("max_selected", 10)} paper IDs for deeper per-paper triage and possible review.
+- Select at most {job.get("max_selected", 10)} paper IDs for full-paper review.
 - Judge candidates by both research quality and podcast value.
 - Prefer concrete claims, strong evaluation design, surprising comparisons, clear limitations, and papers that create
   useful tension with other candidates.

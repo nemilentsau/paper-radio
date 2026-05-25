@@ -30,8 +30,6 @@ class PaperRecordTest(unittest.TestCase):
                 source_types=("arxiv",),
                 status="ingested",
                 trusted_orgs=("Research Institute for Machine Learning",),
-                triage_decision="queue_for_review",
-                triage_rationale="Strong audio value and concrete evaluation claim.",
                 research_score_estimate=7.2,
                 podcast_score_estimate=8.4,
             )
@@ -46,17 +44,16 @@ class PaperRecordTest(unittest.TestCase):
             self.assertEqual(data["authors"], ["Sten Rüdiger", "Sebastian Raschka"])
             self.assertEqual(data["author_affiliations"], ["Research Institute for Machine Learning"])
             self.assertEqual(data["trusted_orgs"], ["Research Institute for Machine Learning"])
-            self.assertEqual(data["triage_decision"], "queue_for_review")
-            self.assertEqual(data["triage_rationale"], "Strong audio value and concrete evaluation claim.")
+            self.assertNotIn("triage_decision", data)
+            self.assertNotIn("triage_rationale", data)
             self.assertEqual(data["research_score_estimate"], 7.2)
             self.assertEqual(data["podcast_score_estimate"], 8.4)
             self.assertIn("# MiCA Learns More Knowledge Than LoRA and Full Fine-Tuning", markdown)
             self.assertIn("Research Institute for Machine Learning", markdown)
-            self.assertIn("Strong audio value and concrete evaluation claim.", markdown)
             self.assertIn("## Abstract", markdown)
             self.assertIn("https://arxiv.org/abs/2604.01694", markdown)
 
-    def test_paper_record_defaults_optional_affiliation_and_triage_fields(self):
+    def test_paper_record_defaults_optional_affiliation_and_signal_fields(self):
         paper = PaperRecord.from_dict(
             {
                 "paper_id": "arxiv-2604.01694",
@@ -77,8 +74,8 @@ class PaperRecordTest(unittest.TestCase):
 
         self.assertEqual(paper.author_affiliations, ())
         self.assertEqual(paper.trusted_orgs, ())
-        self.assertIsNone(paper.triage_decision)
-        self.assertIsNone(paper.triage_rationale)
+        self.assertIsNone(paper.research_score_estimate)
+        self.assertIsNone(paper.podcast_score_estimate)
 
 
 if __name__ == "__main__":

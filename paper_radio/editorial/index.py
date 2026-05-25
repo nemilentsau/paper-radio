@@ -77,8 +77,6 @@ def _paper_rows(root: Path, paper_decisions: dict[str, dict[str, Any]]) -> list[
                 "categories": paper.get("categories", []),
                 "source_types": paper.get("source_types", []),
                 "status": str(paper.get("status", "")),
-                "triage_decision": str(paper.get("triage_decision", "")),
-                "triage_rationale": str(paper.get("triage_rationale", "")),
                 "research_score_estimate": paper.get("research_score_estimate"),
                 "podcast_score_estimate": paper.get("podcast_score_estimate"),
                 "review": {

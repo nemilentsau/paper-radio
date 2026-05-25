@@ -30,7 +30,6 @@ JOBS_README = """# Paper Radio Agent Jobs
 
 This generated directory holds the contracts for headless Codex or Claude Code runs.
 
-- `manifests/triage.jsonl`: fast paper triage jobs
 - `manifests/candidate-shortlists.jsonl`: batch jobs that choose the most promising metadata candidates
 - `manifests/episode-selections.jsonl`: review-backed jobs that choose final episode papers
 - `manifests/reviews.jsonl`: full paper review jobs

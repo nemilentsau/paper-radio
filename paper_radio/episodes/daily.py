@@ -14,6 +14,11 @@ from paper_radio.discovery.candidate_sources import (
     candidate_path_for_source,
     fetch_candidate_source,
 )
+from paper_radio.discovery.shortlist import (
+    DEFAULT_SHORTLIST_LIMIT,
+    read_candidate_shortlist_paper_ids,
+    write_candidate_shortlist_job_manifest,
+)
 from paper_radio.discovery.source_fetch import SourceFetchError, fetch_paper_source, validate_full_text_source
 from paper_radio.episodes.history import find_episode_paper_usage
 from paper_radio.episodes.manifest import create_episode_manifest, default_episode_id
@@ -21,11 +26,6 @@ from paper_radio.episodes.planning import write_episode_job_manifests, write_rev
 from paper_radio.episodes.runner import run_episode, validate_reviews_ready
 from paper_radio.episodes.selection import read_episode_selection_paper_ids, write_episode_selection_job_manifest
 from paper_radio.records.papers import PaperRecord, load_paper_record, write_paper_record
-from paper_radio.triage.shortlist import (
-    DEFAULT_SHORTLIST_LIMIT,
-    read_candidate_shortlist_paper_ids,
-    write_candidate_shortlist_job_manifest,
-)
 from paper_radio.validation.outputs import (
     OutputValidationError,
     validate_job_output,
@@ -54,11 +54,7 @@ class DailyRunReport:
     episode_selection_job_id: str | None
     episode_selection_path: Path | None
     episode_selection_job_run: bool
-    triage_job_ids: list[str]
-    triage_job_ids_run: list[str]
-    promoted_paper_ids: list[str]
-    skipped_paper_ids: list[str]
-    unrecognized_paper_ids: list[str]
+    selected_paper_ids: list[str]
     fetched_source_paper_ids: list[str]
     episode_path: Path
     review_job_ids: list[str]
@@ -85,11 +81,7 @@ class DailyRunReport:
                 self.episode_selection_path.as_posix() if self.episode_selection_path else None
             ),
             "episode_selection_job_run": self.episode_selection_job_run,
-            "triage_job_ids": self.triage_job_ids,
-            "triage_job_ids_run": self.triage_job_ids_run,
-            "promoted_paper_ids": self.promoted_paper_ids,
-            "skipped_paper_ids": self.skipped_paper_ids,
-            "unrecognized_paper_ids": self.unrecognized_paper_ids,
+            "selected_paper_ids": self.selected_paper_ids,
             "fetched_source_paper_ids": self.fetched_source_paper_ids,
             "episode_path": self.episode_path.as_posix(),
             "review_job_ids": self.review_job_ids,
@@ -125,7 +117,6 @@ def _candidate_paper_ids(candidate_path: Path) -> list[str]:
 def _remove_candidate_artifacts(root: Path, paper_ids: list[str]) -> None:
     for paper_id in paper_ids:
         for path in (
-            root / "data" / "triage" / f"{paper_id}.json",
             root / "data" / "papers" / f"{paper_id}.json",
             root / "data" / "papers" / f"{paper_id}.md",
             root / "data" / "papers" / "pdfs" / f"{paper_id}.pdf",
@@ -425,11 +416,7 @@ def run_daily(
         episode_selection_job_id=episode_selection_job_id,
         episode_selection_path=episode_selection_path,
         episode_selection_job_run=episode_selection_job_run,
-        triage_job_ids=[],
-        triage_job_ids_run=[],
-        promoted_paper_ids=selected_review_paper_ids,
-        skipped_paper_ids=[],
-        unrecognized_paper_ids=[],
+        selected_paper_ids=selected_review_paper_ids,
         fetched_source_paper_ids=fetched_source_paper_ids,
         episode_path=episode_path,
         review_job_ids=episode_plan.review_job_ids,

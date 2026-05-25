@@ -74,6 +74,8 @@ class CliTest(unittest.TestCase):
                 "5",
                 "--run-date",
                 "2026-05-20",
+                "--candidate-date",
+                "2026-05-19",
             ]
         )
 
@@ -84,6 +86,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(args.page_size, 20)
         self.assertEqual(args.page_delay, 5.0)
         self.assertEqual(args.run_date, "2026-05-20")
+        self.assertEqual(args.candidate_date, "2026-05-19")
 
     def test_parser_accepts_ingest_arxiv_command(self):
         parser = build_parser()
@@ -100,14 +103,6 @@ class CliTest(unittest.TestCase):
 
         self.assertEqual(args.command, "fetch-sources")
         self.assertEqual(args.paper_id, ["arxiv-2605.10933"])
-
-    def test_parser_accepts_plan_triage_command(self):
-        parser = build_parser()
-
-        args = parser.parse_args(["plan-triage", "--candidate-path", "data/candidates/2026-05-12/arxiv.json"])
-
-        self.assertEqual(args.command, "plan-triage")
-        self.assertEqual(args.candidate_path, "data/candidates/2026-05-12/arxiv.json")
 
     def test_parser_accepts_plan_shortlist_command(self):
         parser = build_parser()
@@ -128,26 +123,6 @@ class CliTest(unittest.TestCase):
         self.assertEqual(args.candidate_path, "data/candidates/2026-05-25/arxiv.json")
         self.assertEqual(args.max_selected, 10)
         self.assertEqual(args.episode_type, "frontier_ml_roundup")
-
-    def test_parser_accepts_promote_triage_command(self):
-        parser = build_parser()
-
-        args = parser.parse_args(
-            [
-                "promote-triage",
-                "--triage-dir",
-                "data/triage",
-                "--manifest",
-                "agent_jobs/manifests/triage.jsonl",
-                "--paper-id",
-                "arxiv-2605.20176",
-            ]
-        )
-
-        self.assertEqual(args.command, "promote-triage")
-        self.assertEqual(args.triage_dir, "data/triage")
-        self.assertEqual(args.manifest, "agent_jobs/manifests/triage.jsonl")
-        self.assertEqual(args.paper_id, ["arxiv-2605.20176"])
 
     def test_parser_accepts_create_episode_command(self):
         parser = build_parser()

@@ -3,13 +3,14 @@ import json
 from datetime import date
 from pathlib import Path
 
-from paper_radio.agents.contracts import AGENT_CHOICES, job_contract
+from paper_radio.agents.contracts import AGENT_CHOICES
 from paper_radio.agents.jobs import write_agent_job_artifacts
 from paper_radio.agents.runner import run_job
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.discovery.applied_domains import fetch_applied_domain_portfolio_candidates
 from paper_radio.discovery.arxiv import ArxivApiError, ArxivThrottleError, fetch_recent_candidates, ingest_arxiv_ids
 from paper_radio.discovery.candidate_sources import CANDIDATE_SOURCE_CHOICES
+from paper_radio.discovery.shortlist import DEFAULT_SHORTLIST_LIMIT, write_candidate_shortlist_job_manifest
 from paper_radio.discovery.source_fetch import fetch_paper_source
 from paper_radio.editorial.index import build_editorial_index
 from paper_radio.editorial.records import save_episode_review, save_paper_decision, save_research_idea
@@ -30,9 +31,6 @@ from paper_radio.episodes.daily import (
 from paper_radio.episodes.manifest import create_episode_manifest
 from paper_radio.episodes.planning import write_episode_job_manifests
 from paper_radio.episodes.runner import run_episode
-from paper_radio.triage.planning import write_triage_job_manifest
-from paper_radio.triage.promotion import promote_triage_results
-from paper_radio.triage.shortlist import DEFAULT_SHORTLIST_LIMIT, write_candidate_shortlist_job_manifest
 
 
 def cmd_init(args: argparse.Namespace) -> None:
@@ -68,6 +66,7 @@ def cmd_candidate_applied_domain(args: argparse.Namespace) -> None:
         max_results=args.max_results,
         keep_results=args.keep_results,
         run_date=args.run_date or date.today().isoformat(),
+        candidate_date=args.candidate_date,
         page_size=args.page_size,
         page_delay_seconds=args.page_delay,
     )
@@ -97,12 +96,6 @@ def cmd_fetch_sources(args: argparse.Namespace) -> None:
     )
 
 
-def cmd_plan_triage(args: argparse.Namespace) -> None:
-    candidate_path = Path(args.candidate_path)
-    result = write_triage_job_manifest(PROJECT_ROOT, candidate_path)
-    print(json.dumps({"triage_job_ids": result.job_ids}, indent=2))
-
-
 def cmd_plan_shortlist(args: argparse.Namespace) -> None:
     result = write_candidate_shortlist_job_manifest(
         PROJECT_ROOT,
@@ -111,27 +104,6 @@ def cmd_plan_shortlist(args: argparse.Namespace) -> None:
         episode_type=args.episode_type,
     )
     print(json.dumps({"job_id": result.job_id, "output_path": result.output_path}, indent=2))
-
-
-def cmd_promote_triage(args: argparse.Namespace) -> None:
-    result = promote_triage_results(
-        PROJECT_ROOT,
-        triage_dir=Path(args.triage_dir),
-        manifest_path=Path(args.manifest),
-        paper_ids=args.paper_id,
-        exclude_episode_path=Path(args.exclude_episode_path) if args.exclude_episode_path else None,
-    )
-    print(
-        json.dumps(
-            {
-                "promoted_paper_ids": result.promoted_paper_ids,
-                "skipped_paper_ids": result.skipped_paper_ids,
-                "unrecognized_paper_ids": result.unrecognized_paper_ids,
-                "duplicate_paper_ids": result.duplicate_paper_ids,
-            },
-            indent=2,
-        )
-    )
 
 
 def cmd_create_episode(args: argparse.Namespace) -> None:
@@ -308,14 +280,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--max-results",
         type=int,
         default=100,
-        help="Maximum arXiv results to fetch per applied preset before agent triage",
+        help="arXiv submitted-date page size when --page-size is 0",
     )
     candidate_applied_parser.add_argument(
         "--keep-results",
         type=int,
         default=10,
         help=(
-            "Maximum category candidates to keep per applied preset for agent triage; "
+            "Maximum category candidates to keep per applied preset before candidate shortlist; "
             "<=0 keeps all fetched candidates"
         ),
     )
@@ -332,6 +304,10 @@ def build_parser() -> argparse.ArgumentParser:
         help="Extra seconds to wait between applied candidate pages",
     )
     candidate_applied_parser.add_argument("--run-date", help="Candidate batch date, defaults to today")
+    candidate_applied_parser.add_argument(
+        "--candidate-date",
+        help="arXiv submitted-date window date, defaults to D-1/D-2/D-3 fallback from --run-date",
+    )
     candidate_applied_parser.set_defaults(func=cmd_candidate_applied_domain)
 
     ingest_arxiv_parser = subparsers.add_parser("ingest-arxiv")
@@ -347,17 +323,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     fetch_sources_parser.set_defaults(func=cmd_fetch_sources)
 
-    plan_triage_parser = subparsers.add_parser("plan-triage")
-    plan_triage_parser.add_argument("--candidate-path", required=True, help="Candidate JSON path")
-    plan_triage_parser.set_defaults(func=cmd_plan_triage)
-
     plan_shortlist_parser = subparsers.add_parser("plan-shortlist")
     plan_shortlist_parser.add_argument("--candidate-path", required=True, help="Candidate JSON path")
     plan_shortlist_parser.add_argument(
         "--max-selected",
         type=int,
         default=DEFAULT_SHORTLIST_LIMIT,
-        help="Maximum papers to select for deeper triage; must be 1-10",
+        help="Maximum papers to select for full-paper review; must be 1-10",
     )
     plan_shortlist_parser.add_argument(
         "--episode-type",
@@ -365,24 +337,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="Episode type used as shortlist context",
     )
     plan_shortlist_parser.set_defaults(func=cmd_plan_shortlist)
-
-    promote_triage_parser = subparsers.add_parser("promote-triage")
-    promote_triage_parser.add_argument("--triage-dir", default="data/triage", help="Directory of triage JSON records")
-    promote_triage_parser.add_argument(
-        "--manifest",
-        default=job_contract("triage").manifest_relpath,
-        help="Triage job manifest path",
-    )
-    promote_triage_parser.add_argument(
-        "--paper-id",
-        action="append",
-        help="Limit promotion to one paper ID. Repeat for multiple papers.",
-    )
-    promote_triage_parser.add_argument(
-        "--exclude-episode-path",
-        help="Episode path to ignore when checking prior paper usage, useful when regenerating that episode.",
-    )
-    promote_triage_parser.set_defaults(func=cmd_promote_triage)
 
     create_episode_parser = subparsers.add_parser("create-episode")
     create_episode_parser.add_argument("--episode-path", required=True, help="Episode dir")
@@ -427,7 +381,7 @@ def build_parser() -> argparse.ArgumentParser:
     daily_run_parser.add_argument("--run-date", help="Run date, defaults to today")
     daily_run_parser.add_argument(
         "--candidate-date",
-        help="arXiv submitted-date window date, defaults to the day before --run-date",
+        help="arXiv submitted-date window date, defaults to D-1/D-2/D-3 fallback from --run-date",
     )
     daily_run_parser.add_argument(
         "--source",
@@ -449,7 +403,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=DEFAULT_DAILY_MAX_RESULTS,
         help=(
-            "Page size for arXiv submitted-date pulls; maximum results per preset for applied-domain runs"
+            "Page size for arXiv submitted-date pulls; used as the applied-domain page size when --page-size is 0"
         ),
     )
     daily_run_parser.add_argument("--episode-slug", default=DEFAULT_EPISODE_SLUG, help="Episode directory slug")
@@ -479,7 +433,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=DEFAULT_APPLIED_KEEP_RESULTS,
         help=(
-            "Applied-domain category candidates to keep per preset before agent triage; "
+            "Applied-domain category candidates to keep per preset before candidate shortlist; "
             "<=0 keeps all fetched candidates"
         ),
     )
@@ -500,8 +454,7 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help=(
-            "Maximum selected papers to review for the episode. Defaults to 3 for applied-domain runs; "
-            "<=0 disables the limit."
+            "Maximum papers to select for the episode from completed reviews; <=0 selects from all reviewed papers."
         ),
     )
     daily_run_parser.set_defaults(func=cmd_daily_run)

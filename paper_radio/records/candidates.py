@@ -16,8 +16,6 @@ class CandidatePaths:
 
 def _candidate_record(paper: PaperRecord, metadata: Mapping[str, Any] | None = None) -> dict[str, Any]:
     data = paper.to_dict()
-    data["candidate_score"] = None
-    data["decision"] = "untriaged"
     if metadata:
         data.update(metadata)
     return data

@@ -87,7 +87,7 @@ Interpretation:
 
 - HF trend upvotes can find papers people are talking about.
 - They cannot tell whether a paper is rigorous.
-- A paper that is both arXiv recent and HF trending should get priority for triage, not automatic promotion.
+- A paper that is both arXiv recent and HF trending should get priority for shortlisting, not automatic promotion.
 
 ### 3. Research Blogs
 
@@ -134,7 +134,7 @@ Do not let lab blogs dominate. They are often important, but they are not neutra
 
 This is the most interesting expansion, and it should be handled as a separate "applied frontier" lane rather than mixed blindly into the ML feed.
 
-This should be the next expansion before Hugging Face trends, lab blogs, or multi-source portfolio selection. The first version can stay arXiv-only and reuse the existing pipeline: pull candidates with a non-AI domain category plus an AI/ML category, triage cheaply for LLM/foundation-model use, then review only the selected episode set.
+This should be the next expansion before Hugging Face trends, lab blogs, or multi-source portfolio selection. The first version can stay arXiv-only and reuse the existing pipeline: pull candidates with a non-AI domain category plus an AI/ML category, shortlist cheaply for LLM/foundation-model use, then review only the selected episode set.
 
 Target domains:
 
@@ -204,7 +204,7 @@ Use a portfolio selection rule:
 - 10% memory-followup papers related to past episodes
 - 10% wildcards or random exploration
 
-Then triage each bucket separately. A domain paper should not have to compete directly with a flashy LLM systems paper.
+Then shortlist each bucket separately. A domain paper should not have to compete directly with a flashy LLM systems paper.
 
 ## Knowledge Base: The Compounding Asset
 
@@ -504,8 +504,8 @@ Memory-aware daily runs are now in place. The next small step is an applied-doma
 
 1. Define an `applied_domain_llm_roundup` episode type.
 2. Add domain-category arXiv query presets with Boolean `AND` between non-AI domain categories and AI/ML categories.
-3. Let agent triage decide applied ML relevance from title, abstract, categories, and source metadata.
-4. Add domain-use-case criteria to triage/review prompts.
+3. Let the candidate shortlist decide applied ML relevance from title, abstract, categories, and source metadata.
+4. Add domain-use-case criteria to shortlist/review prompts.
 5. Run one explicit applied-domain episode before adding more source systems.
 
 This gives broader coverage while keeping the deep-review budget fixed.
@@ -549,8 +549,8 @@ Work:
 
 - define domain presets and tags
 - implement arXiv domain category queries with non-AI domain category AND AI/ML category groups
-- add agent triage for LLM/foundation-model relevance
-- add applied-domain triage criteria
+- add candidate-shortlist criteria for LLM/foundation-model relevance
+- add applied-domain review criteria
 - test one four-preset portfolio run, narrowing only when needed
 - keep review count around 10 papers
 
@@ -564,7 +564,7 @@ Work:
 - implement HF trending ingest
 - implement lab blog ingest
 - merge/dedupe candidate batches, including prior-episode paper exclusion
-- add source-signal-aware triage prompt
+- add source-signal-aware shortlist prompt
 
 ### Milestone 4: Portfolio Selection
 
