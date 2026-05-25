@@ -2,9 +2,10 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, FileCheck2 } from "lucide-react";
+import { AlertTriangle, ArrowLeft, CircleX } from "lucide-react";
 import { EpisodeReviewForm } from "@/components/EpisodeReviewForm";
 import { StatusBadge } from "@/components/StatusBadge";
+import { titleCase } from "@/lib/format";
 import { getEditorialIndex, repoRoot } from "@/lib/python";
 
 export const dynamic = "force-dynamic";
@@ -20,46 +21,37 @@ export default async function EpisodeDetailPage({ params }: { params: Promise<{ 
   const papers = episode.paper_ids
     .map((paperId) => index.papers.find((paper) => paper.paper_id === paperId))
     .filter(Boolean);
+  const errors = episode.audit.errors ?? [];
+  const warnings = episode.audit.warnings ?? [];
+  const editorialStatus = episode.editorial?.status;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <Link href="/" className="inline-flex items-center gap-2 text-sm font-semibold text-accent hover:underline">
         <ArrowLeft className="h-4 w-4" aria-hidden />
         Episodes
       </Link>
 
-      <section className="border-b border-line pb-5">
-        <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
-          <div>
-            <p className="text-sm font-semibold text-slate-500">{episode.episode_path}</p>
+      <section className="border-b border-line pb-4">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs font-semibold text-slate-500">{episode.episode_path}</p>
             <h1 className="mt-1 text-3xl font-semibold text-ink">{episode.title}</h1>
-            <p className="mt-2 max-w-4xl text-sm leading-6 text-slate-700">{episode.brief_summary}</p>
+            {episode.lead_angle ? (
+              <p className="mt-2 text-base font-semibold text-slate-700">{episode.lead_angle}</p>
+            ) : null}
+            {episode.brief_summary ? (
+              <p className="mt-1 text-sm leading-6 text-slate-600">{episode.brief_summary}</p>
+            ) : null}
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-semibold text-slate-500">
+              <span>{episode.paper_count} papers</span>
+              <span>{episode.episode_type}</span>
+              {editorialStatus && editorialStatus !== "generated" ? <span>{titleCase(editorialStatus)}</span> : null}
+            </div>
           </div>
-          <div className="flex gap-2">
-            <StatusBadge status={episode.audit.status} hasErrors={(episode.audit.errors?.length ?? 0) > 0} />
-            <StatusBadge status={episode.editorial?.status ?? "generated"} />
+          <div className="flex flex-wrap gap-2 lg:justify-end">
+            <HealthSignals errors={errors} warnings={warnings} />
           </div>
-        </div>
-      </section>
-
-      <section className="grid gap-4 md:grid-cols-2">
-        <InfoBlock title="Lead Angle" body={episode.lead_angle || "No angle generated yet."} />
-        <InfoBlock
-          title="NotebookLM Bundle"
-          body={`${episode.artifacts.research_dossier.exists ? "Dossier present" : "Dossier missing"} · ${
-            episode.artifacts.handoff.exists ? "Handoff present" : "Handoff missing"
-          }`}
-        />
-      </section>
-
-      <section className="border border-line bg-white p-4">
-        <h2 className="flex items-center gap-2 text-base font-semibold">
-          <FileCheck2 className="h-4 w-4 text-accent" aria-hidden />
-          Validation
-        </h2>
-        <div className="mt-3 grid gap-3 md:grid-cols-2">
-          <IssueList title="Errors" items={episode.audit.errors ?? []} empty="No blocking validation errors." />
-          <IssueList title="Warnings" items={episode.audit.warnings ?? []} empty="No warnings." />
         </div>
       </section>
 
@@ -99,30 +91,60 @@ async function readTextIfExists(filePath: string) {
   }
 }
 
-function InfoBlock({ title, body }: { title: string; body: string }) {
+function HealthSignals({ errors, warnings }: { errors: string[]; warnings: string[] }) {
   return (
-    <div className="border border-line bg-white p-4">
-      <h2 className="text-sm font-semibold uppercase text-slate-500">{title}</h2>
-      <p className="mt-2 text-sm leading-6 text-slate-700">{body}</p>
-    </div>
+    <>
+      {errors.length ? (
+        <SignalTooltip tone="error" count={errors.length} messages={errors.map(humanizeIssue)} />
+      ) : null}
+      {warnings.length ? (
+        <SignalTooltip tone="warning" count={warnings.length} messages={warnings.map(humanizeIssue)} />
+      ) : null}
+    </>
   );
 }
 
-function IssueList({ title, items, empty }: { title: string; items: string[]; empty: string }) {
+function SignalTooltip({
+  tone,
+  count,
+  messages,
+}: {
+  tone: "error" | "warning";
+  count: number;
+  messages: string[];
+}) {
+  const Icon = tone === "error" ? CircleX : AlertTriangle;
+  const color = tone === "error" ? "text-coral" : "text-olive";
+  const border = tone === "error" ? "border-coral/30" : "border-olive/30";
   return (
-    <div>
-      <h3 className="text-sm font-semibold text-ink">{title}</h3>
-      {items.length ? (
-        <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-coral">
-          {items.map((item) => (
-            <li key={item}>{item}</li>
-          ))}
-        </ul>
-      ) : (
-        <p className="mt-2 text-sm text-slate-600">{empty}</p>
-      )}
-    </div>
+    <span className="group relative inline-flex">
+      <button
+        type="button"
+        aria-label={messages.join(" ")}
+        className={`inline-flex items-center gap-1 rounded-md px-1 text-sm font-semibold ${color}`}
+      >
+        <Icon className="h-4 w-4" aria-hidden />
+        {count}
+      </button>
+      <span
+        role="tooltip"
+        className={`pointer-events-none absolute right-0 top-7 z-20 hidden w-72 border ${border} bg-white p-3 text-left text-xs font-medium leading-5 text-slate-700 shadow-lg group-hover:block group-focus-within:block`}
+      >
+        {messages.map((message) => (
+          <span key={message} className="block">
+            {message}
+          </span>
+        ))}
+      </span>
+    </span>
   );
+}
+
+function humanizeIssue(issue: string) {
+  if (issue.includes("audio_review.json is missing")) {
+    return "Audio review has not been added yet.";
+  }
+  return issue;
 }
 
 function MarkdownPanel({ title, text }: { title: string; text: string }) {
