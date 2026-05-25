@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "sh -c 'NEXT_DIST_DIR=.next-dev next dev \"$@\" & pid=$!; sleep 2; node scripts/restore-next-env.mjs; wait $pid' --",
+    "dev": "sh -c 'next dev \"$@\" & pid=$!; sleep 2; node scripts/restore-next-env.mjs; wait $pid' --",
     "build": "NEXT_DIST_DIR=.next-build next build && node scripts/restore-next-env.mjs",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit"
