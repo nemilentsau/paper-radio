@@ -263,19 +263,11 @@ class DailyRunTest(unittest.TestCase):
             paper_ids = [f"arxiv-2605.0000{index}" for index in range(3, 8)]
             selected_ids = paper_ids[:3]
 
-            def fake_fetch_applied(
-                root: Path,
-                preset_names: list[str],
-                max_results: int,
-                run_date: str,
-                candidate_date: str | None,
-                keep_results: int,
-                page_size: int | None,
-                page_delay_seconds: float,
-            ):
-                self.assertEqual(candidate_date, "2026-05-24")
-                self.assertEqual(keep_results, 5)
-                candidate_path = self.write_candidates(root, run_date, paper_ids, source=source)
+            def fake_fetch_candidate_source(name: str, request):
+                self.assertEqual(name, "applied-domain")
+                self.assertEqual(request.candidate_date, "2026-05-24")
+                self.assertEqual(request.applied_keep_results, 5)
+                candidate_path = self.write_candidates(request.root, request.run_date, paper_ids, source=source)
                 return CandidatePaths(json_path=candidate_path, markdown_path=candidate_path.with_suffix(".md"))
 
             def fake_run_job(manifest_path: Path, job_id: str, agent: str, *, root: Path):
@@ -300,10 +292,7 @@ class DailyRunTest(unittest.TestCase):
                 raise AssertionError(f"unexpected job {job_id}")
 
             with (
-                patch(
-                    "paper_radio.discovery.candidate_sources.fetch_applied_domain_portfolio_candidates",
-                    side_effect=fake_fetch_applied,
-                ),
+                patch("paper_radio.episodes.daily.fetch_candidate_source", side_effect=fake_fetch_candidate_source),
                 patch(
                     "paper_radio.discovery.candidate_sources.fetch_recent_candidates",
                     side_effect=AssertionError("frontier arXiv source should not run"),
@@ -498,20 +487,12 @@ class DailyRunTest(unittest.TestCase):
             (candidate_dir / "arxiv_applied_domain.json").write_text("stale applied", encoding="utf-8")
             (candidate_dir / "arxiv_applied_domain.md").write_text("# stale applied\n", encoding="utf-8")
 
-            def fake_fetch_applied(
-                root: Path,
-                preset_names: list[str],
-                max_results: int,
-                run_date: str,
-                candidate_date: str | None,
-                keep_results: int,
-                page_size: int | None,
-                page_delay_seconds: float,
-            ):
+            def fake_fetch_candidate_source(name: str, request):
+                self.assertEqual(name, "applied-domain")
                 paper_ids = [f"arxiv-2605.000{index:02d}" for index in range(2, 12)]
                 candidate_path = self.write_candidates(
-                    root,
-                    run_date,
+                    request.root,
+                    request.run_date,
                     paper_ids,
                     source="arxiv_applied_domain",
                 )
@@ -547,10 +528,7 @@ class DailyRunTest(unittest.TestCase):
                 raise AssertionError(f"unexpected job {job_id}")
 
             with (
-                patch(
-                    "paper_radio.discovery.candidate_sources.fetch_applied_domain_portfolio_candidates",
-                    side_effect=fake_fetch_applied,
-                ),
+                patch("paper_radio.episodes.daily.fetch_candidate_source", side_effect=fake_fetch_candidate_source),
                 patch("paper_radio.episodes.daily.run_job", side_effect=fake_run_job),
                 patch("paper_radio.episodes.daily.fetch_paper_source", side_effect=self.fake_fetch_source),
                 patch("paper_radio.episodes.daily.write_episode_job_manifests") as plan_episode,

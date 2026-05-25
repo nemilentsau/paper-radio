@@ -7,9 +7,12 @@ from paper_radio.agents.contracts import AGENT_CHOICES
 from paper_radio.agents.jobs import write_agent_job_artifacts
 from paper_radio.agents.runner import run_job
 from paper_radio.core.config import PROJECT_ROOT
-from paper_radio.discovery.applied_domains import fetch_applied_domain_portfolio_candidates
 from paper_radio.discovery.arxiv import ArxivApiError, ArxivThrottleError, fetch_recent_candidates, ingest_arxiv_ids
-from paper_radio.discovery.candidate_sources import CANDIDATE_SOURCE_CHOICES
+from paper_radio.discovery.candidate_sources import (
+    CANDIDATE_SOURCE_CHOICES,
+    CandidateSourceRequest,
+    fetch_candidate_source,
+)
 from paper_radio.discovery.shortlist import DEFAULT_SHORTLIST_LIMIT, write_candidate_shortlist_job_manifest
 from paper_radio.discovery.source_fetch import fetch_paper_source
 from paper_radio.editorial.index import build_editorial_index
@@ -60,15 +63,20 @@ def cmd_candidate_arxiv(args: argparse.Namespace) -> None:
 
 
 def cmd_candidate_applied_domain(args: argparse.Namespace) -> None:
-    paths = fetch_applied_domain_portfolio_candidates(
-        PROJECT_ROOT,
-        preset_names=args.preset,
-        max_results=args.max_results,
-        keep_results=args.keep_results,
-        run_date=args.run_date or date.today().isoformat(),
-        candidate_date=args.candidate_date,
-        page_size=args.page_size,
-        page_delay_seconds=args.page_delay,
+    run_date = args.run_date or date.today().isoformat()
+    paths = fetch_candidate_source(
+        "applied-domain",
+        CandidateSourceRequest(
+            root=PROJECT_ROOT,
+            run_date=run_date,
+            candidate_date=args.candidate_date,
+            categories=(),
+            max_results=args.max_results,
+            applied_presets=tuple(args.preset or DEFAULT_APPLIED_DOMAIN_PRESETS),
+            applied_keep_results=args.keep_results,
+            applied_page_size=args.page_size,
+            applied_page_delay_seconds=args.page_delay,
+        ),
     )
     print(json.dumps({"json_path": str(paths.json_path), "markdown_path": str(paths.markdown_path)}, indent=2))
 

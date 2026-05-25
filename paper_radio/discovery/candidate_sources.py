@@ -2,8 +2,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from paper_radio.discovery.applied_domains import fetch_applied_domain_portfolio_candidates
-from paper_radio.discovery.arxiv import fetch_recent_candidates
+from paper_radio.discovery.applied_domains import applied_domain_query_specs
+from paper_radio.discovery.arxiv import fetch_arxiv_query_spec_candidates, fetch_recent_candidates
 from paper_radio.records.candidates import CandidatePaths
 
 CANDIDATE_SOURCE_CHOICES = ("arxiv", "applied-domain")
@@ -53,15 +53,24 @@ def _applied_output_name(request: CandidateSourceRequest) -> str:
 
 
 def _fetch_applied_candidates(request: CandidateSourceRequest) -> CandidatePaths:
-    return fetch_applied_domain_portfolio_candidates(
+    batch_metadata_lines = [f"- Run date: {request.run_date}", "- arXiv query mode: rolling recent applied-domain pool"]
+    if request.candidate_date:
+        batch_metadata_lines.append(f"- Candidate target date: {request.candidate_date}")
+    return fetch_arxiv_query_spec_candidates(
         request.root,
-        preset_names=list(request.applied_presets),
-        max_results=request.max_results,
-        candidate_date=request.candidate_date,
-        keep_results=request.applied_keep_results,
         run_date=request.run_date,
+        source=_applied_output_name(request),
+        query_specs=applied_domain_query_specs(
+            request.applied_presets,
+            run_date=request.run_date,
+            candidate_date=request.candidate_date,
+            keep_results=request.applied_keep_results,
+        ),
+        max_results=request.max_results,
         page_size=request.applied_page_size,
         page_delay_seconds=request.applied_page_delay_seconds,
+        minimum_results=0,
+        batch_metadata_lines=batch_metadata_lines,
     )
 
 

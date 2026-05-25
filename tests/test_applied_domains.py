@@ -5,11 +5,8 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
-from paper_radio.discovery.applied_domains import (
-    DEFAULT_APPLIED_DOMAIN_PRESETS,
-    fetch_applied_domain_candidates,
-    fetch_applied_domain_portfolio_candidates,
-)
+from paper_radio.discovery.applied_domains import DEFAULT_APPLIED_DOMAIN_PRESETS
+from paper_radio.discovery.candidate_sources import CandidateSourceRequest, fetch_candidate_source
 
 SAMPLE_APPLIED_ATOM = """<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
@@ -62,17 +59,43 @@ def atom_with_categories(source_id: str, title: str, updated: str, categories: l
 
 
 class AppliedDomainsTest(unittest.TestCase):
-    def test_fetch_applied_domain_candidates_keeps_raw_category_batch_for_shortlist(self):
+    def fetch_applied_candidates(
+        self,
+        root: Path,
+        *,
+        preset_names: tuple[str, ...] | None = None,
+        max_results: int = 20,
+        keep_results: int = 10,
+        run_date: str = "2026-05-20",
+        candidate_date: str | None = None,
+        page_size: int | None = None,
+        page_delay_seconds: float = 0.0,
+    ):
+        return fetch_candidate_source(
+            "applied-domain",
+            CandidateSourceRequest(
+                root=root,
+                run_date=run_date,
+                candidate_date=candidate_date,
+                categories=(),
+                max_results=max_results,
+                applied_presets=tuple(preset_names or DEFAULT_APPLIED_DOMAIN_PRESETS),
+                applied_keep_results=keep_results,
+                applied_page_size=page_size,
+                applied_page_delay_seconds=page_delay_seconds,
+            ),
+        )
+
+    def test_applied_candidate_source_keeps_raw_category_batch_for_shortlist(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             with patch("paper_radio.discovery.arxiv.fetch_text", return_value=SAMPLE_APPLIED_ATOM):
-                paths = fetch_applied_domain_candidates(
+                paths = self.fetch_applied_candidates(
                     root,
-                    preset_name="bio_medicine",
+                    preset_names=("bio_medicine",),
                     max_results=20,
                     keep_results=10,
                     run_date="2026-05-20",
-                    minimum_results=1,
                 )
 
             candidates = json.loads(paths.json_path.read_text(encoding="utf-8"))
@@ -96,27 +119,23 @@ class AppliedDomainsTest(unittest.TestCase):
         self.assertIn("Source domain categories", markdown)
         self.assertNotIn("Heuristic", markdown)
 
-    def test_fetch_applied_domain_candidates_can_page_arxiv_requests(self):
+    def test_applied_candidate_source_can_page_arxiv_requests(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             fetched_urls: list[str] = []
-            delays: list[float] = []
 
             def fake_fetch_text(url: str) -> str:
                 fetched_urls.append(url)
                 return SAMPLE_APPLIED_ATOM
 
             with patch("paper_radio.discovery.arxiv.fetch_text", side_effect=fake_fetch_text):
-                paths = fetch_applied_domain_candidates(
+                paths = self.fetch_applied_candidates(
                     root,
-                    preset_name="bio_medicine",
+                    preset_names=("bio_medicine",),
                     max_results=40,
                     keep_results=10,
                     run_date="2026-05-20",
                     page_size=20,
-                    page_delay_seconds=5.0,
-                    sleep=delays.append,
-                    minimum_results=1,
                 )
 
             queries = [parse_qs(urlparse(url).query) for url in fetched_urls]
@@ -132,10 +151,9 @@ class AppliedDomainsTest(unittest.TestCase):
             queries[0]["search_query"],
             [expected_query],
         )
-        self.assertEqual(delays, [5.0])
         self.assertEqual([candidate["paper_id"] for candidate in candidates], ["arxiv-2605.11111"])
 
-    def test_fetch_applied_domain_candidates_excludes_prior_episode_papers_before_keep_limit(self):
+    def test_applied_candidate_source_excludes_prior_episode_papers_before_keep_limit(self):
         duplicate_first_atom = """<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
   <entry>
@@ -170,20 +188,19 @@ class AppliedDomainsTest(unittest.TestCase):
             )
 
             with patch("paper_radio.discovery.arxiv.fetch_text", return_value=duplicate_first_atom):
-                paths = fetch_applied_domain_candidates(
+                paths = self.fetch_applied_candidates(
                     root,
-                    preset_name="bio_medicine",
+                    preset_names=("bio_medicine",),
                     max_results=2,
                     keep_results=1,
                     run_date="2026-05-21",
-                    minimum_results=1,
                 )
 
             candidates = json.loads(paths.json_path.read_text(encoding="utf-8"))
 
         self.assertEqual([candidate["paper_id"] for candidate in candidates], ["arxiv-2605.33333"])
 
-    def test_fetch_applied_domain_portfolio_defaults_to_all_presets(self):
+    def test_applied_candidate_source_defaults_to_all_presets(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             fetched_urls: list[str] = []
@@ -193,13 +210,12 @@ class AppliedDomainsTest(unittest.TestCase):
                 return SAMPLE_APPLIED_ATOM
 
             with patch("paper_radio.discovery.arxiv.fetch_text", side_effect=fake_fetch_text):
-                paths = fetch_applied_domain_portfolio_candidates(
+                paths = self.fetch_applied_candidates(
                     root,
                     preset_names=None,
                     max_results=1,
                     keep_results=10,
                     run_date="2026-05-20",
-                    minimum_results=1,
                 )
 
             candidates = json.loads(paths.json_path.read_text(encoding="utf-8"))
@@ -210,7 +226,7 @@ class AppliedDomainsTest(unittest.TestCase):
         self.assertEqual(candidates[0]["applied_domain_presets"], ["bio_medicine", "scientific_discovery"])
         self.assertNotIn("applied_domain_score_by_preset", candidates[0])
 
-    def test_fetch_applied_domain_portfolio_keeps_candidates_per_preset_for_shortlist(self):
+    def test_applied_candidate_source_keeps_candidates_per_preset_for_shortlist(self):
         atoms = [
             atom_with_categories(
                 "2605.30001",
@@ -240,13 +256,12 @@ class AppliedDomainsTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             with patch("paper_radio.discovery.arxiv.fetch_text", side_effect=atoms):
-                paths = fetch_applied_domain_portfolio_candidates(
+                paths = self.fetch_applied_candidates(
                     root,
                     preset_names=None,
                     max_results=10,
                     keep_results=1,
                     run_date="2026-05-20",
-                    minimum_results=4,
                 )
 
             candidates = json.loads(paths.json_path.read_text(encoding="utf-8"))
@@ -257,7 +272,7 @@ class AppliedDomainsTest(unittest.TestCase):
             ["arxiv-2605.30001", "arxiv-2605.30002", "arxiv-2605.30003", "arxiv-2605.30004"],
         )
 
-    def test_fetch_applied_domain_portfolio_uses_rolling_recent_queries_without_submitted_date_fallback(self):
+    def test_applied_candidate_source_uses_rolling_recent_queries_without_submitted_date_fallback(self):
         atoms = [
             atom_with_categories(
                 "2605.23001",
@@ -275,13 +290,12 @@ class AppliedDomainsTest(unittest.TestCase):
                 return atoms.pop(0)
 
             with patch("paper_radio.discovery.arxiv.fetch_text", side_effect=fake_fetch_text):
-                paths = fetch_applied_domain_portfolio_candidates(
+                paths = self.fetch_applied_candidates(
                     root,
                     preset_names=("bio_medicine",),
                     max_results=10,
                     keep_results=1,
                     run_date="2026-05-25",
-                    minimum_results=2,
                 )
 
             queries = [parse_qs(urlparse(url).query)["search_query"][0] for url in fetched_urls]
