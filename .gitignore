@@ -16,3 +16,4 @@ data/triage/
 episodes/**/script.json
 episodes/**/memory_update.json
 episodes/**/notebooklm_audio/
+episodes/**/notebooklm_audio.m4a
