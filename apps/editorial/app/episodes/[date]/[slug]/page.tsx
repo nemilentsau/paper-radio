@@ -7,7 +7,6 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { EpisodeReviewForm } from "@/components/EpisodeReviewForm";
 import { PaperCard } from "@/components/PaperCard";
-import { titleCase } from "@/lib/format";
 import { getEditorialIndex, repoRoot } from "@/lib/python";
 import type { EpisodeRow } from "@/lib/types";
 
@@ -38,7 +37,6 @@ export default async function EpisodeDetailPage({
     .filter(Boolean);
   const errors = episode.audit.errors ?? [];
   const warnings = episode.audit.warnings ?? [];
-  const editorialStatus = episode.editorial?.status;
 
   return (
     <div className="space-y-5">
@@ -50,19 +48,13 @@ export default async function EpisodeDetailPage({
       <section className="border-b border-line pb-4">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0 flex-1">
-            <p className="text-xs font-semibold text-slate-500">{episode.episode_path}</p>
-            <h1 className="mt-1 text-3xl font-semibold text-ink">{episode.title}</h1>
+            <h1 className="text-3xl font-semibold text-ink">{episode.title}</h1>
             {episode.lead_angle ? (
               <p className="mt-2 text-base font-semibold text-slate-700">{episode.lead_angle}</p>
             ) : null}
             {episode.brief_summary ? (
               <p className="mt-1 text-sm leading-6 text-slate-600">{episode.brief_summary}</p>
             ) : null}
-            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-semibold text-slate-500">
-              <span>{episode.paper_count} papers</span>
-              <span>{episode.episode_type}</span>
-              {editorialStatus && editorialStatus !== "generated" ? <span>{titleCase(editorialStatus)}</span> : null}
-            </div>
           </div>
           <div className="flex flex-wrap gap-2 lg:justify-end">
             <HealthSignals errors={errors} warnings={warnings} />
