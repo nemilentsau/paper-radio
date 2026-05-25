@@ -128,22 +128,23 @@ def _ensure_candidate_batch(
     fresh: bool,
     preset_name: str,
     candidate_path: Path | None,
-) -> Path:
+) -> tuple[Path, bool]:
     if candidate_path is not None:
-        return resolve_project_path(root, candidate_path)
+        return resolve_project_path(root, candidate_path), True
     preset = load_discovery_preset(root, preset_name)
     resolved_candidate_path = candidate_path_for_preset(root, preset, run_date)
     if fresh:
         _remove_candidate_batch(resolved_candidate_path)
     if resolved_candidate_path.exists() and not fresh:
-        return resolved_candidate_path
-    return fetch_candidates_for_preset(
+        return resolved_candidate_path, True
+    fetched_paths = fetch_candidates_for_preset(
         root,
         preset,
         run_date=run_date,
         candidate_date=candidate_date,
         max_results=max_results,
-    ).json_path
+    )
+    return fetched_paths.json_path, False
 
 
 def _ensure_sources(root: Path, paper_ids: list[str]) -> list[str]:
@@ -195,6 +196,7 @@ def _stage_shortlisted_candidates_for_review(
     paper_ids: list[str],
     *,
     exclude_episode_path: Path | None = None,
+    dedupe_against_episode_manifests: bool = False,
 ) -> list[str]:
     candidates = read_json(candidate_path)
     if not isinstance(candidates, list):
@@ -205,7 +207,11 @@ def _stage_shortlisted_candidates_for_review(
             raise ValueError(f"Expected candidate object in {candidate_path}")
         candidates_by_id[str(candidate["paper_id"])] = candidate
 
-    used_paper_ids = set(find_episode_paper_usage(root, exclude_episode_path=exclude_episode_path))
+    used_paper_ids = (
+        set(find_episode_paper_usage(root, exclude_episode_path=exclude_episode_path))
+        if dedupe_against_episode_manifests
+        else set()
+    )
     review_paper_ids: list[str] = []
     missing_paper_ids: list[str] = []
     for paper_id in paper_ids:
@@ -286,7 +292,7 @@ def run_daily(
     if fresh:
         _remove_path(root / episode_path)
 
-    resolved_candidate_path = _ensure_candidate_batch(
+    resolved_candidate_path, reused_candidate_batch = _ensure_candidate_batch(
         root=root,
         run_date=run_date,
         candidate_date=candidate_date,
@@ -322,6 +328,7 @@ def run_daily(
         resolved_candidate_path,
         shortlisted_paper_ids,
         exclude_episode_path=episode_path,
+        dedupe_against_episode_manifests=reused_candidate_batch,
     )
     if not review_candidate_paper_ids:
         raise RuntimeError(f"No papers were selected for review for daily run {run_date}")

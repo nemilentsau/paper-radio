@@ -335,6 +335,78 @@ class DailyRunTest(unittest.TestCase):
             self.assertEqual(report.selected_paper_ids, selected_ids)
             self.assertEqual(report.fetched_source_paper_ids, paper_ids)
 
+    def test_run_daily_does_not_rededupe_newly_fetched_candidate_batch_at_staging(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run_date = "2026-05-25"
+            episode_slug = "01_frontier_ml_roundup"
+            title = "Daily frontier ML"
+            episode_type = "frontier_ml_roundup"
+            paper_ids = [f"arxiv-2605.010{index:02d}" for index in range(10)]
+            selected_ids = paper_ids[:3]
+
+            def fake_fetch_candidates(
+                root: Path,
+                preset,
+                *,
+                run_date: str,
+                candidate_date: str | None,
+                max_results: int,
+            ):
+                self.assertEqual(preset.name, "frontier")
+                candidate_path = self.write_candidates(root, run_date, paper_ids)
+                return CandidatePaths(json_path=candidate_path, markdown_path=candidate_path.with_suffix(".md"))
+
+            def fake_run_job(manifest_path: Path, job_id: str, agent: str, *, root: Path):
+                if job_id == "candidate-shortlist-2026-05-25-arxiv":
+                    self.write_shortlist_record(root, run_date, "arxiv", paper_ids, episode_type=episode_type)
+                    return []
+                if job_id.startswith("review-"):
+                    self.write_review_record(root, job_id.removeprefix("review-"))
+                    return []
+                if job_id == "episode-2026-05-25-01-frontier-ml-roundup-selection":
+                    self.write_episode_selection_record(
+                        root,
+                        run_date,
+                        episode_slug,
+                        title,
+                        episode_type,
+                        paper_ids,
+                        selected_ids,
+                        max_selected=10,
+                    )
+                    return []
+                raise AssertionError(f"unexpected job {job_id}")
+
+            with (
+                patch("paper_radio.episodes.daily.fetch_candidates_for_preset", side_effect=fake_fetch_candidates),
+                patch(
+                    "paper_radio.episodes.daily.find_episode_paper_usage",
+                    side_effect=AssertionError("freshly fetched candidates should not be rededuped at staging"),
+                ),
+                patch("paper_radio.episodes.daily.run_job", side_effect=fake_run_job),
+                patch("paper_radio.episodes.daily.fetch_paper_source", side_effect=self.fake_fetch_source),
+                patch("paper_radio.episodes.daily.write_episode_job_manifests") as plan_episode,
+                patch("paper_radio.episodes.daily.run_episode", return_value=[]),
+            ):
+                plan_episode.return_value = EpisodeJobPlan(
+                    review_job_ids=[f"review-{paper_id}" for paper_id in selected_ids],
+                    source_dossier_job_id="episode-2026-05-25-01-frontier-ml-roundup-dossier",
+                )
+
+                report = run_daily(
+                    root=root,
+                    run_date=run_date,
+                    max_results=10,
+                    episode_slug=episode_slug,
+                    title=title,
+                    episode_type=episode_type,
+                    agent="codex",
+                )
+
+            self.assertEqual(report.shortlisted_paper_ids, paper_ids)
+            self.assertEqual(report.selected_paper_ids, selected_ids)
+
     def test_run_daily_passes_episode_limit_to_review_backed_selection(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
