@@ -136,3 +136,32 @@ The API should derive schema paths and job contracts from
 4. Add human notes and selection persistence.
 5. Add safe buttons that call existing CLI commands.
 6. Only then add richer review editing and memory curation.
+
+## Initial Editorial Console
+
+The first local console lives in `apps/editorial`. It is a Next.js + Tailwind
+app whose server routes call the existing Python pipeline through `uv run
+paper-radio ...`.
+
+Canonical pipeline logic remains in Python:
+
+- `uv run paper-radio editorial-index` returns the joined view of episodes,
+  papers, generated reviews, readiness, and human overlays.
+- `uv run paper-radio editorial-save-paper-decision` persists paper status,
+  notes, and tags in `data/editorial/paper_decisions.jsonl`.
+- `uv run paper-radio editorial-save-episode-review` persists episode review
+  status and notes in `data/editorial/episode_reviews.jsonl`.
+- `uv run paper-radio editorial-save-research-idea` persists planning ideas in
+  `data/editorial/research_ideas.jsonl`.
+
+Run the console locally with:
+
+```bash
+cd apps/editorial
+npm install
+npm run dev
+```
+
+The frontend should keep writes narrow: human editorial records first, structured
+episode-angle editing later, and production runs only through the existing
+ordered episode runner.

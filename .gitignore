@@ -5,6 +5,9 @@
 __pycache__/
 *.py[cod]
 *.egg-info/
+node_modules/
+.next/
+*.tsbuildinfo
 data/raw/pdfs/
 
 # Generated Paper Radio caches and raw provenance.
