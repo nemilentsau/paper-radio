@@ -88,6 +88,26 @@ class CliTest(unittest.TestCase):
         self.assertEqual(args.command, "plan-triage")
         self.assertEqual(args.candidate_path, "data/candidates/2026-05-12/arxiv.json")
 
+    def test_parser_accepts_plan_shortlist_command(self):
+        parser = build_parser()
+
+        args = parser.parse_args(
+            [
+                "plan-shortlist",
+                "--candidate-path",
+                "data/candidates/2026-05-25/arxiv.json",
+                "--max-selected",
+                "10",
+                "--episode-type",
+                "frontier_ml_roundup",
+            ]
+        )
+
+        self.assertEqual(args.command, "plan-shortlist")
+        self.assertEqual(args.candidate_path, "data/candidates/2026-05-25/arxiv.json")
+        self.assertEqual(args.max_selected, 10)
+        self.assertEqual(args.episode_type, "frontier_ml_roundup")
+
     def test_parser_accepts_promote_triage_command(self):
         parser = build_parser()
 

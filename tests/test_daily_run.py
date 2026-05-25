@@ -169,6 +169,88 @@ class DailyRunTest(unittest.TestCase):
             self.assertTrue((root / "data" / "papers" / "fulltext" / "arxiv-2605.00001.txt").exists())
             self.assertTrue((root / "data" / "papers" / "fulltext" / "arxiv-2605.00002.txt").exists())
 
+    def test_run_daily_shortlists_large_arxiv_batches_before_per_paper_triage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paper_ids = [f"arxiv-2605.{index:05d}" for index in range(1, 12)]
+            selected_ids = paper_ids[1:11]
+            candidate_path = self.write_candidates(root, "2026-05-25", paper_ids)
+
+            def write_shortlist_output() -> None:
+                output_path = root / "data" / "triage" / "shortlists" / "2026-05-25" / "arxiv.json"
+                output_path.parent.mkdir(parents=True, exist_ok=True)
+                output_path.write_text(
+                    json.dumps(
+                        {
+                            "candidate_path": "data/candidates/2026-05-25/arxiv.json",
+                            "max_selected": 10,
+                            "selection_mode": "hybrid",
+                            "prior_angle_use": "Prior angles are context, not a forced reuse decision.",
+                            "selected_papers": [
+                                {
+                                    "paper_id": paper_id,
+                                    "title": f"Paper {paper_id}",
+                                    "selection_rationale": "The abstract gives a concrete review target.",
+                                    "expected_episode_value": "This candidate adds useful contrast to the batch.",
+                                    "relation_to_prior_angles": "independent",
+                                    "research_score_estimate": 7.0,
+                                    "podcast_score_estimate": 7.0,
+                                }
+                                for paper_id in selected_ids
+                            ],
+                            "portfolio_rationale": "The selected set avoids redundant abstract patterns.",
+                            "notable_rejected_themes": [],
+                            "citations": ["data/candidates/2026-05-25/arxiv.json"],
+                            "missing_inputs": [],
+                        }
+                    ),
+                    encoding="utf-8",
+                )
+
+            def fake_run_job(manifest_path: Path, job_id: str, agent: str, *, root: Path):
+                if job_id == "candidate-shortlist-2026-05-25-arxiv":
+                    write_shortlist_output()
+                    return []
+                raise AssertionError(f"unexpected job {job_id}")
+
+            with (
+                patch("paper_radio.episodes.daily.write_episode_job_manifests") as plan_episode,
+                patch("paper_radio.episodes.daily.run_job", side_effect=fake_run_job),
+                patch("paper_radio.episodes.daily.promote_triage_results") as promote_triage,
+                patch("paper_radio.episodes.daily.fetch_paper_source"),
+                patch("paper_radio.episodes.daily.run_episode", return_value=[]),
+            ):
+                promote_triage.side_effect = AssertionError("shortlisted frontier papers should skip metadata triage")
+                plan_episode.return_value = EpisodeJobPlan(
+                    review_job_ids=[f"review-{paper_id}" for paper_id in selected_ids],
+                    source_dossier_job_id="episode-2026-05-25-01-frontier-ml-roundup-dossier",
+                )
+
+                report = run_daily(
+                    root=root,
+                    run_date="2026-05-25",
+                    categories=["cs.LG"],
+                    max_results=11,
+                    episode_slug="01_frontier_ml_roundup",
+                    title="Daily frontier ML",
+                    episode_type="frontier_ml_roundup",
+                    agent="codex",
+                )
+
+            self.assertEqual(report.candidate_path, candidate_path)
+            self.assertEqual(report.candidate_shortlist_job_id, "candidate-shortlist-2026-05-25-arxiv")
+            self.assertEqual(
+                report.candidate_shortlist_path,
+                root / "data" / "triage" / "shortlists" / "2026-05-25" / "arxiv.json",
+            )
+            self.assertTrue(report.candidate_shortlist_job_run)
+            self.assertEqual(report.shortlisted_paper_ids, selected_ids)
+            self.assertEqual(report.triage_job_ids, [])
+            self.assertEqual(report.promoted_paper_ids, selected_ids)
+            self.assertFalse((root / "data" / "triage" / f"{paper_ids[0]}.json").exists())
+            for paper_id in selected_ids:
+                self.assertTrue((root / "data" / "papers" / f"{paper_id}.json").exists())
+
     def test_run_daily_can_fetch_applied_domain_candidates(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

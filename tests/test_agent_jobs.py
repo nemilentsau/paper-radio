@@ -18,6 +18,10 @@ class AgentJobsTest(unittest.TestCase):
 
     def test_contract_registry_maps_kinds_to_schema_paths_and_objects(self):
         self.assertEqual(schema_path_for_kind("triage"), "agent_jobs/schemas/triage-record.schema.json")
+        self.assertEqual(
+            schema_path_for_kind("candidate_shortlist"),
+            "agent_jobs/schemas/candidate-shortlist.schema.json",
+        )
         self.assertEqual(schema_path_for_kind("review"), "agent_jobs/schemas/review-record.schema.json")
         self.assertIn("episode_angle", schema_for_kind("source_dossier")["required"])
         self.assertIn("research_dossier_markdown", schema_for_kind("source_dossier")["required"])
@@ -33,6 +37,7 @@ class AgentJobsTest(unittest.TestCase):
             self.assertNotIn("mini", model)
 
         self.assertEqual(contracts["triage"].codex_reasoning_effort, "medium")
+        self.assertEqual(contracts["candidate_shortlist"].codex_reasoning_effort, "high")
         self.assertEqual(contracts["review"].codex_reasoning_effort, "high")
         self.assertEqual(contracts["source_dossier"].codex_reasoning_effort, "high")
         self.assertEqual(contracts["research_ideas"].codex_reasoning_effort, "xhigh")
@@ -40,6 +45,7 @@ class AgentJobsTest(unittest.TestCase):
 
     def test_schemas_define_standalone_paper_radio_records(self):
         triage_schema = self._schema(schema_path_for_kind("triage"))
+        shortlist_schema = self._schema(schema_path_for_kind("candidate_shortlist"))
         review_schema = self._schema(schema_path_for_kind("review"))
         source_schema = self._schema(schema_path_for_kind("source_dossier"))
         research_schema = self._schema(schema_path_for_kind("research_ideas"))
@@ -50,6 +56,12 @@ class AgentJobsTest(unittest.TestCase):
         self.assertEqual(
             triage_schema["properties"]["decision"]["enum"],
             ["advance_to_review", "queue_for_review", "skip"],
+        )
+        self.assertIn("selected_papers", shortlist_schema["required"])
+        self.assertEqual(shortlist_schema["properties"]["selected_papers"]["maxItems"], 10)
+        self.assertEqual(
+            shortlist_schema["properties"]["selection_mode"]["enum"],
+            ["independent", "extends_prior_angle", "contrasts_prior_angle", "hybrid"],
         )
         self.assertIn("research_score", review_schema["properties"])
         self.assertIn("podcast_score", review_schema["properties"])
@@ -107,6 +119,7 @@ class AgentJobsTest(unittest.TestCase):
             write_agent_job_artifacts(root)
 
             self.assertTrue((root / "agent_jobs" / "schemas" / "triage-record.schema.json").exists())
+            self.assertTrue((root / "agent_jobs" / "schemas" / "candidate-shortlist.schema.json").exists())
             self.assertTrue((root / "agent_jobs" / "schemas" / "review-record.schema.json").exists())
             self.assertTrue((root / "agent_jobs" / "schemas" / "source-dossier.schema.json").exists())
             self.assertTrue((root / "agent_jobs" / "schemas" / "research-ideas.schema.json").exists())
@@ -291,6 +304,60 @@ class AgentJobsTest(unittest.TestCase):
         self.assertIn(json.dumps(candidate, indent=2, ensure_ascii=False), prompt)
         self.assertIn("data/triage/arxiv-2604.01694.json", prompt)
         self.assertIn("agent_jobs/schemas/triage-record.schema.json", prompt)
+
+    def test_candidate_shortlist_prompt_embeds_candidates_and_angle_context_without_blind_reuse(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            candidate_path = root / "data" / "candidates" / "2026-05-25" / "arxiv.json"
+            candidate_path.parent.mkdir(parents=True)
+            candidate_path.write_text(
+                json.dumps(
+                    [
+                        {
+                            "paper_id": "arxiv-2605.23904",
+                            "title": "SkillOpt: Executive Strategy for Self-Evolving Agent Skills",
+                            "abstract": "Agent skills are optimized through scored rollouts and held-out validation.",
+                            "categories": ["cs.AI", "cs.CL"],
+                            "pdf_url": "https://arxiv.org/pdf/2605.23904",
+                        }
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            angle_index_path = root / "data" / "series" / "episode_angles.jsonl"
+            angle_index_path.parent.mkdir(parents=True)
+            angle_index_path.write_text(
+                json.dumps(
+                    {
+                        "episode_id": "episode-2026-05-20-01",
+                        "episode_type": "frontier_ml_roundup",
+                        "episode_path": "episodes/2026-05-20/01_frontier",
+                        "lead_angle": "Prior agent skills angle",
+                        "brief_summary": "Prior episode focused on agent skill construction.",
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            job = {
+                "job_id": "candidate-shortlist-2026-05-25-arxiv",
+                "kind": "candidate_shortlist",
+                "candidate_path": "data/candidates/2026-05-25/arxiv.json",
+                "output_path": "data/triage/shortlists/2026-05-25/arxiv.json",
+                "max_selected": 10,
+                "episode_type": "frontier_ml_roundup",
+            }
+
+            prompt = build_job_prompt(job, root=root)
+
+        self.assertIn("arxiv-2605.23904", prompt)
+        self.assertIn("SkillOpt", prompt)
+        self.assertIn("Prior agent skills angle", prompt)
+        self.assertIn("agent_jobs/schemas/candidate-shortlist.schema.json", prompt)
+        self.assertIn("data/triage/shortlists/2026-05-25/arxiv.json", prompt)
+        self.assertIn("Do not", prompt)
+        self.assertIn("blindly reuse previous Paper Radio themes", prompt)
+        self.assertNotIn("pdf_url", prompt)
 
     def test_promote_memory_prompt_embeds_current_episode_inputs(self):
         with tempfile.TemporaryDirectory() as tmp:

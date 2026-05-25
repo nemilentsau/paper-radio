@@ -3,6 +3,7 @@
 This generated directory holds the contracts for headless Codex or Claude Code runs.
 
 - `manifests/triage.jsonl`: fast paper triage jobs
+- `manifests/candidate-shortlists.jsonl`: batch jobs that choose the most promising metadata candidates
 - `manifests/reviews.jsonl`: full paper review jobs
 - `manifests/source-dossiers.jsonl`: episode-level NotebookLM source dossier jobs
 - `manifests/research-ideas.jsonl`: small, episode-level follow-up idea jobs

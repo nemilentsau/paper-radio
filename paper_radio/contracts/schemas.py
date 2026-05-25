@@ -30,6 +30,65 @@ TRIAGE_SCHEMA: dict[str, Any] = {
     "additionalProperties": False,
 }
 
+CANDIDATE_SHORTLIST_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "candidate_path": {"type": "string"},
+        "max_selected": {"type": "integer"},
+        "selection_mode": {
+            "type": "string",
+            "enum": ["independent", "extends_prior_angle", "contrasts_prior_angle", "hybrid"],
+        },
+        "prior_angle_use": {"type": "string"},
+        "selected_papers": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "paper_id": {"type": "string"},
+                    "title": {"type": "string"},
+                    "selection_rationale": {"type": "string"},
+                    "expected_episode_value": {"type": "string"},
+                    "relation_to_prior_angles": {
+                        "type": "string",
+                        "enum": ["independent", "extends", "contrasts", "reuses", "unclear"],
+                    },
+                    "research_score_estimate": {"type": "number"},
+                    "podcast_score_estimate": {"type": "number"},
+                },
+                "required": [
+                    "paper_id",
+                    "title",
+                    "selection_rationale",
+                    "expected_episode_value",
+                    "relation_to_prior_angles",
+                    "research_score_estimate",
+                    "podcast_score_estimate",
+                ],
+                "additionalProperties": False,
+            },
+        },
+        "portfolio_rationale": {"type": "string"},
+        "notable_rejected_themes": {"type": "array", "items": {"type": "string"}},
+        "citations": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "missing_inputs": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": [
+        "candidate_path",
+        "max_selected",
+        "selection_mode",
+        "prior_angle_use",
+        "selected_papers",
+        "portfolio_rationale",
+        "notable_rejected_themes",
+        "citations",
+        "missing_inputs",
+    ],
+    "additionalProperties": False,
+}
+
 REVIEW_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {

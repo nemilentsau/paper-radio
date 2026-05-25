@@ -481,6 +481,109 @@ class AgentRunnerTest(unittest.TestCase):
                     },
                 )
 
+    def test_validate_job_output_accepts_candidate_shortlist_record(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            candidate_path = root / "data" / "candidates" / "2026-05-25" / "arxiv.json"
+            output_path = root / "data" / "triage" / "shortlists" / "2026-05-25" / "arxiv.json"
+            candidate_path.parent.mkdir(parents=True)
+            output_path.parent.mkdir(parents=True)
+            candidate_path.write_text(
+                json.dumps(
+                    [
+                        {
+                            "paper_id": "arxiv-2605.23904",
+                            "title": "SkillOpt: Executive Strategy for Self-Evolving Agent Skills",
+                        }
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            output_path.write_text(
+                json.dumps(
+                    {
+                        "candidate_path": "data/candidates/2026-05-25/arxiv.json",
+                        "max_selected": 10,
+                        "selection_mode": "independent",
+                        "prior_angle_use": "Prior angles were considered as context, not as a required theme.",
+                        "selected_papers": [
+                            {
+                                "paper_id": "arxiv-2605.23904",
+                                "title": "SkillOpt: Executive Strategy for Self-Evolving Agent Skills",
+                                "selection_rationale": "The abstract makes a concrete optimization claim.",
+                                "expected_episode_value": "It can anchor a useful discussion of agent skill training.",
+                                "relation_to_prior_angles": "independent",
+                                "research_score_estimate": 7.0,
+                                "podcast_score_estimate": 8.0,
+                            }
+                        ],
+                        "portfolio_rationale": (
+                            "The shortlist starts with concrete claims and leaves room for contrast."
+                        ),
+                        "notable_rejected_themes": [],
+                        "citations": ["data/candidates/2026-05-25/arxiv.json"],
+                        "missing_inputs": [],
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            validate_job_output(
+                root,
+                {
+                    "kind": "candidate_shortlist",
+                    "candidate_path": "data/candidates/2026-05-25/arxiv.json",
+                    "output_path": "data/triage/shortlists/2026-05-25/arxiv.json",
+                    "max_selected": 10,
+                },
+            )
+
+    def test_validate_job_output_rejects_candidate_shortlist_unknown_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            candidate_path = root / "data" / "candidates" / "2026-05-25" / "arxiv.json"
+            output_path = root / "data" / "triage" / "shortlists" / "2026-05-25" / "arxiv.json"
+            candidate_path.parent.mkdir(parents=True)
+            output_path.parent.mkdir(parents=True)
+            candidate_path.write_text(json.dumps([{"paper_id": "arxiv-2605.23904"}]), encoding="utf-8")
+            output_path.write_text(
+                json.dumps(
+                    {
+                        "candidate_path": "data/candidates/2026-05-25/arxiv.json",
+                        "max_selected": 10,
+                        "selection_mode": "independent",
+                        "prior_angle_use": "Prior angles were considered as context, not as a required theme.",
+                        "selected_papers": [
+                            {
+                                "paper_id": "arxiv-unknown",
+                                "title": "Unknown paper selected from nowhere",
+                                "selection_rationale": "This should be rejected because the ID is absent.",
+                                "expected_episode_value": "It cannot be reviewed from the candidate batch.",
+                                "relation_to_prior_angles": "independent",
+                                "research_score_estimate": 7.0,
+                                "podcast_score_estimate": 8.0,
+                            }
+                        ],
+                        "portfolio_rationale": "The shortlist contains an unknown candidate identifier.",
+                        "notable_rejected_themes": [],
+                        "citations": ["data/candidates/2026-05-25/arxiv.json"],
+                        "missing_inputs": [],
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            with self.assertRaisesRegex(RuntimeError, "unknown paper_id"):
+                validate_job_output(
+                    root,
+                    {
+                        "kind": "candidate_shortlist",
+                        "candidate_path": "data/candidates/2026-05-25/arxiv.json",
+                        "output_path": "data/triage/shortlists/2026-05-25/arxiv.json",
+                        "max_selected": 10,
+                    },
+                )
+
     @patch("paper_radio.agents.runner.subprocess.run")
     def test_run_job_preserves_drifted_source_sidecars(self, run):
         with tempfile.TemporaryDirectory() as tmp:

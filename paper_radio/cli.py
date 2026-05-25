@@ -32,6 +32,7 @@ from paper_radio.episodes.planning import write_episode_job_manifests
 from paper_radio.episodes.runner import run_episode
 from paper_radio.triage.planning import write_triage_job_manifest
 from paper_radio.triage.promotion import promote_triage_results
+from paper_radio.triage.shortlist import DEFAULT_SHORTLIST_LIMIT, write_candidate_shortlist_job_manifest
 
 
 def cmd_init(args: argparse.Namespace) -> None:
@@ -100,6 +101,16 @@ def cmd_plan_triage(args: argparse.Namespace) -> None:
     candidate_path = Path(args.candidate_path)
     result = write_triage_job_manifest(PROJECT_ROOT, candidate_path)
     print(json.dumps({"triage_job_ids": result.job_ids}, indent=2))
+
+
+def cmd_plan_shortlist(args: argparse.Namespace) -> None:
+    result = write_candidate_shortlist_job_manifest(
+        PROJECT_ROOT,
+        Path(args.candidate_path),
+        max_selected=args.max_selected,
+        episode_type=args.episode_type,
+    )
+    print(json.dumps({"job_id": result.job_id, "output_path": result.output_path}, indent=2))
 
 
 def cmd_promote_triage(args: argparse.Namespace) -> None:
@@ -339,6 +350,21 @@ def build_parser() -> argparse.ArgumentParser:
     plan_triage_parser = subparsers.add_parser("plan-triage")
     plan_triage_parser.add_argument("--candidate-path", required=True, help="Candidate JSON path")
     plan_triage_parser.set_defaults(func=cmd_plan_triage)
+
+    plan_shortlist_parser = subparsers.add_parser("plan-shortlist")
+    plan_shortlist_parser.add_argument("--candidate-path", required=True, help="Candidate JSON path")
+    plan_shortlist_parser.add_argument(
+        "--max-selected",
+        type=int,
+        default=DEFAULT_SHORTLIST_LIMIT,
+        help="Maximum papers to select for deeper triage; must be 1-10",
+    )
+    plan_shortlist_parser.add_argument(
+        "--episode-type",
+        default=DEFAULT_EPISODE_TYPE,
+        help="Episode type used as shortlist context",
+    )
+    plan_shortlist_parser.set_defaults(func=cmd_plan_shortlist)
 
     promote_triage_parser = subparsers.add_parser("promote-triage")
     promote_triage_parser.add_argument("--triage-dir", default="data/triage", help="Directory of triage JSON records")

@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from paper_radio.agents.contracts import manifest_path_for_kind
+from paper_radio.agents.jobs import find_job
 from paper_radio.agents.runner import run_job
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.core.io import read_json
@@ -19,11 +20,16 @@ from paper_radio.episodes.history import find_episode_paper_usage
 from paper_radio.episodes.manifest import create_episode_manifest
 from paper_radio.episodes.planning import write_episode_job_manifests
 from paper_radio.episodes.runner import run_episode
-from paper_radio.records.papers import load_paper_record
+from paper_radio.records.papers import PaperRecord, load_paper_record, write_paper_record
 from paper_radio.triage.planning import TriageJobPlan, write_triage_job_manifest
 from paper_radio.triage.promotion import promote_triage_results
 from paper_radio.triage.records import SELECTED_TRIAGE_DECISIONS, normalize_triage_decision, triage_score
-from paper_radio.validation.outputs import load_valid_triage_record
+from paper_radio.triage.shortlist import (
+    DEFAULT_SHORTLIST_LIMIT,
+    read_candidate_shortlist_paper_ids,
+    write_candidate_shortlist_job_manifest,
+)
+from paper_radio.validation.outputs import OutputValidationError, load_valid_triage_record, validate_job_output
 
 DEFAULT_DAILY_CATEGORIES = ("cs.LG", "cs.CL", "cs.AI")
 DEFAULT_DAILY_MAX_RESULTS = 10
@@ -40,6 +46,10 @@ class DailyRunReport:
     run_date: str
     candidate_source: str
     candidate_path: Path
+    candidate_shortlist_job_id: str | None
+    candidate_shortlist_path: Path | None
+    candidate_shortlist_job_run: bool
+    shortlisted_paper_ids: list[str]
     triage_job_ids: list[str]
     triage_job_ids_run: list[str]
     promoted_paper_ids: list[str]
@@ -60,6 +70,12 @@ class DailyRunReport:
             "run_date": self.run_date,
             "candidate_source": self.candidate_source,
             "candidate_path": self.candidate_path.as_posix(),
+            "candidate_shortlist_job_id": self.candidate_shortlist_job_id,
+            "candidate_shortlist_path": (
+                self.candidate_shortlist_path.as_posix() if self.candidate_shortlist_path else None
+            ),
+            "candidate_shortlist_job_run": self.candidate_shortlist_job_run,
+            "shortlisted_paper_ids": self.shortlisted_paper_ids,
             "triage_job_ids": self.triage_job_ids,
             "triage_job_ids_run": self.triage_job_ids_run,
             "promoted_paper_ids": self.promoted_paper_ids,
@@ -179,6 +195,81 @@ def _ensure_sources(root: Path, paper_ids: list[str]) -> list[str]:
     return fetched_paper_ids
 
 
+def _ensure_candidate_shortlist(
+    root: Path,
+    candidate_path: Path,
+    episode_type: str,
+    agent: str,
+    fresh: bool,
+) -> tuple[str, Path, bool, list[str]]:
+    plan = write_candidate_shortlist_job_manifest(
+        root,
+        candidate_path,
+        max_selected=DEFAULT_SHORTLIST_LIMIT,
+        episode_type=episode_type,
+    )
+    output_path = resolve_project_path(root, plan.output_path)
+    if fresh:
+        _remove_path(output_path)
+    manifest_path = manifest_path_for_kind(root, "candidate_shortlist")
+    job = find_job(manifest_path, plan.job_id)
+    job_run = False
+    if output_path.exists():
+        try:
+            validate_job_output(root, job)
+        except OutputValidationError:
+            _remove_path(output_path)
+    if not output_path.exists():
+        run_job(manifest_path, plan.job_id, agent, root=root)
+        job_run = True
+    validate_job_output(root, job)
+    return plan.job_id, output_path, job_run, read_candidate_shortlist_paper_ids(output_path)
+
+
+def _promote_shortlisted_candidates(
+    root: Path,
+    candidate_path: Path,
+    paper_ids: list[str],
+    *,
+    exclude_episode_path: Path | None = None,
+) -> list[str]:
+    candidates = read_json(candidate_path)
+    if not isinstance(candidates, list):
+        raise ValueError(f"Expected candidate list in {candidate_path}")
+    candidates_by_id: dict[str, dict[str, object]] = {}
+    for candidate in candidates:
+        if not isinstance(candidate, dict):
+            raise ValueError(f"Expected candidate object in {candidate_path}")
+        candidates_by_id[str(candidate["paper_id"])] = candidate
+
+    used_paper_ids = set(find_episode_paper_usage(root, exclude_episode_path=exclude_episode_path))
+    promoted_paper_ids: list[str] = []
+    missing_paper_ids: list[str] = []
+    for paper_id in paper_ids:
+        if paper_id in used_paper_ids:
+            continue
+        candidate = candidates_by_id.get(paper_id)
+        if candidate is None:
+            missing_paper_ids.append(paper_id)
+            continue
+        paper = PaperRecord.from_dict(candidate)
+        write_paper_record(
+            root,
+            PaperRecord.from_dict(
+                {
+                    **paper.to_dict(),
+                    "status": "shortlisted",
+                    "triage_decision": "advance_to_review",
+                    "triage_rationale": "Selected by candidate shortlist for full-paper review.",
+                }
+            ),
+        )
+        promoted_paper_ids.append(paper_id)
+    if missing_paper_ids:
+        raise RuntimeError(f"Shortlisted paper IDs are missing from candidate batch: {', '.join(missing_paper_ids)}")
+    return promoted_paper_ids
+
+
 def _limit_episode_paper_ids(
     root: Path,
     paper_ids: list[str],
@@ -260,12 +351,45 @@ def run_daily(
         applied_page_delay_seconds=applied_page_delay_seconds,
         candidate_path=candidate_path,
     )
-    paper_ids = _candidate_paper_ids(resolved_candidate_path)
+    candidate_paper_ids = _candidate_paper_ids(resolved_candidate_path)
     if fresh:
-        _remove_candidate_artifacts(root, paper_ids)
+        _remove_candidate_artifacts(root, candidate_paper_ids)
 
-    triage_plan = write_triage_job_manifest(root, resolved_candidate_path)
-    triage_outputs = _triage_output_paths(root, triage_plan)
+    candidate_shortlist_job_id: str | None = None
+    candidate_shortlist_path: Path | None = None
+    candidate_shortlist_job_run = False
+    shortlisted_paper_ids: list[str] = []
+    triage_paper_ids = candidate_paper_ids
+    promoted_paper_ids: list[str] | None = None
+    skipped_paper_ids: list[str] = []
+    unrecognized_paper_ids: list[str] = []
+    if candidate_source == "arxiv" and len(candidate_paper_ids) > DEFAULT_SHORTLIST_LIMIT:
+        (
+            candidate_shortlist_job_id,
+            candidate_shortlist_path,
+            candidate_shortlist_job_run,
+            shortlisted_paper_ids,
+        ) = _ensure_candidate_shortlist(
+            root=root,
+            candidate_path=resolved_candidate_path,
+            episode_type=episode_type,
+            agent=agent,
+            fresh=fresh,
+        )
+        triage_paper_ids = shortlisted_paper_ids
+        promoted_paper_ids = _promote_shortlisted_candidates(
+            root,
+            resolved_candidate_path,
+            shortlisted_paper_ids,
+            exclude_episode_path=episode_path,
+        )
+
+    triage_plan = (
+        TriageJobPlan(job_ids=[])
+        if shortlisted_paper_ids
+        else write_triage_job_manifest(root, resolved_candidate_path)
+    )
+    triage_outputs = _triage_output_paths(root, triage_plan) if triage_plan.job_ids else {}
     triage_job_ids_run: list[str] = []
     for job_id in triage_plan.job_ids:
         output_path = triage_outputs.get(job_id)
@@ -279,23 +403,31 @@ def run_daily(
         if episode_paper_limit is None
         else episode_paper_limit
     )
-    selected_episode_paper_ids = _limit_episode_paper_ids(
-        root,
-        paper_ids,
-        resolved_episode_paper_limit,
-        exclude_episode_path=episode_path,
-    )
-    promotion = promote_triage_results(root, paper_ids=selected_episode_paper_ids, exclude_episode_path=episode_path)
-    if not promotion.promoted_paper_ids:
+    if promoted_paper_ids is None:
+        selected_episode_paper_ids = _limit_episode_paper_ids(
+            root,
+            triage_paper_ids,
+            resolved_episode_paper_limit,
+            exclude_episode_path=episode_path,
+        )
+        promotion = promote_triage_results(
+            root,
+            paper_ids=selected_episode_paper_ids,
+            exclude_episode_path=episode_path,
+        )
+        promoted_paper_ids = promotion.promoted_paper_ids
+        skipped_paper_ids = promotion.skipped_paper_ids
+        unrecognized_paper_ids = promotion.unrecognized_paper_ids
+    if not promoted_paper_ids:
         raise RuntimeError(f"No papers were promoted for daily run {run_date}")
 
-    fetched_source_paper_ids = _ensure_sources(root, promotion.promoted_paper_ids)
+    fetched_source_paper_ids = _ensure_sources(root, promoted_paper_ids)
     create_episode_manifest(
         root=root,
         episode_path=episode_path.as_posix(),
         title=title or default_daily_title(run_date),
         episode_type=episode_type,
-        paper_ids=promotion.promoted_paper_ids,
+        paper_ids=promoted_paper_ids,
     )
     episode_plan = write_episode_job_manifests(root, episode_path.as_posix())
     episode_commands = run_episode(episode_path.as_posix(), agent, root=root)
@@ -304,11 +436,15 @@ def run_daily(
         run_date=run_date,
         candidate_source=candidate_source,
         candidate_path=resolved_candidate_path,
+        candidate_shortlist_job_id=candidate_shortlist_job_id,
+        candidate_shortlist_path=candidate_shortlist_path,
+        candidate_shortlist_job_run=candidate_shortlist_job_run,
+        shortlisted_paper_ids=shortlisted_paper_ids,
         triage_job_ids=triage_plan.job_ids,
         triage_job_ids_run=triage_job_ids_run,
-        promoted_paper_ids=promotion.promoted_paper_ids,
-        skipped_paper_ids=promotion.skipped_paper_ids,
-        unrecognized_paper_ids=promotion.unrecognized_paper_ids,
+        promoted_paper_ids=promoted_paper_ids,
+        skipped_paper_ids=skipped_paper_ids,
+        unrecognized_paper_ids=unrecognized_paper_ids,
         fetched_source_paper_ids=fetched_source_paper_ids,
         episode_path=episode_path,
         review_job_ids=episode_plan.review_job_ids,

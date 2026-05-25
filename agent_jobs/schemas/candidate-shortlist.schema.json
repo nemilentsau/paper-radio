@@ -1,0 +1,105 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "candidate_path": {
+      "type": "string"
+    },
+    "citations": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "max_selected": {
+      "type": "integer"
+    },
+    "missing_inputs": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "notable_rejected_themes": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "portfolio_rationale": {
+      "type": "string"
+    },
+    "prior_angle_use": {
+      "type": "string"
+    },
+    "selected_papers": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "expected_episode_value": {
+            "type": "string"
+          },
+          "paper_id": {
+            "type": "string"
+          },
+          "podcast_score_estimate": {
+            "type": "number"
+          },
+          "relation_to_prior_angles": {
+            "enum": [
+              "independent",
+              "extends",
+              "contrasts",
+              "reuses",
+              "unclear"
+            ],
+            "type": "string"
+          },
+          "research_score_estimate": {
+            "type": "number"
+          },
+          "selection_rationale": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "paper_id",
+          "title",
+          "selection_rationale",
+          "expected_episode_value",
+          "relation_to_prior_angles",
+          "research_score_estimate",
+          "podcast_score_estimate"
+        ],
+        "type": "object"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+    },
+    "selection_mode": {
+      "enum": [
+        "independent",
+        "extends_prior_angle",
+        "contrasts_prior_angle",
+        "hybrid"
+      ],
+      "type": "string"
+    }
+  },
+  "required": [
+    "candidate_path",
+    "max_selected",
+    "selection_mode",
+    "prior_angle_use",
+    "selected_papers",
+    "portfolio_rationale",
+    "notable_rejected_themes",
+    "citations",
+    "missing_inputs"
+  ],
+  "type": "object"
+}
