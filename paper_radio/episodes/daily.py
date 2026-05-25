@@ -114,6 +114,13 @@ def _candidate_paper_ids(candidate_path: Path) -> list[str]:
     return [str(candidate["paper_id"]) for candidate in read_json(candidate_path)]
 
 
+def _minimum_candidate_pool_size(candidate_source: str, max_results: int, applied_keep_results: int) -> int:
+    requested_limit = applied_keep_results if candidate_source == "applied-domain" else max_results
+    if requested_limit <= 0:
+        return DEFAULT_SHORTLIST_LIMIT
+    return min(DEFAULT_SHORTLIST_LIMIT, requested_limit)
+
+
 def _remove_candidate_artifacts(root: Path, paper_ids: list[str]) -> None:
     for paper_id in paper_ids:
         for path in (
@@ -340,6 +347,12 @@ def run_daily(
     fetched_source_paper_ids: list[str] = []
     if not candidate_paper_ids:
         raise RuntimeError(f"No candidate papers were pulled for daily run {run_date}")
+    minimum_candidate_pool_size = _minimum_candidate_pool_size(candidate_source, max_results, applied_keep_results)
+    if len(candidate_paper_ids) < minimum_candidate_pool_size:
+        raise RuntimeError(
+            f"Candidate pool too small for daily run {run_date}: "
+            f"pulled {len(candidate_paper_ids)} papers, need at least {minimum_candidate_pool_size}"
+        )
     (
         candidate_shortlist_job_id,
         candidate_shortlist_path,

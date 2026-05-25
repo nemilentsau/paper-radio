@@ -161,7 +161,7 @@ class ArxivTest(unittest.TestCase):
             queries[0]["search_query"],
             ["(cat:cs.LG OR cat:cs.CL OR cat:cs.AI) AND submittedDate:[202605240000 TO 202605242359]"],
         )
-        self.assertEqual([candidate["paper_id"] for candidate in candidates], ["arxiv-2605.24001", "arxiv-2605.24002"])
+        self.assertEqual([candidate["paper_id"] for candidate in candidates], ["arxiv-2605.24002", "arxiv-2605.24001"])
         self.assertEqual(candidates[0]["candidate_run_date"], "2026-05-25")
         self.assertEqual(candidates[0]["candidate_submitted_date"], "2026-05-24")
         self.assertEqual(

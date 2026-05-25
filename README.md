@@ -122,7 +122,9 @@ By default, applied-domain discovery uses a four-preset portfolio:
 `scientific_discovery`. Repeat `--applied-preset` only when intentionally
 narrowing the portfolio. In applied-domain mode, `--max-results` is per preset.
 `--keep-results` is also per preset before cross-preset dedupe, so the default
-  portfolio is not reduced to one globally freshest category slice.
+portfolio is not reduced to one globally freshest category slice. Applied-domain
+queries use a rolling recent arXiv pool per preset rather than the frontier
+roundup's exact submitted-date windows.
 Each preset queries arXiv with Boolean `AND` between a non-AI domain category
 group and an AI/ML category group. The candidate pull does not hard-filter
 abstracts with keyword rules; the shared candidate-shortlist job decides which
@@ -142,8 +144,7 @@ uv run python -m paper_radio.cli candidate-applied-domain \
   --page-size 20 \
   --page-delay 5 \
   --keep-results 10 \
-  --run-date 2026-05-21 \
-  --candidate-date 2026-05-20
+  --run-date 2026-05-21
 ```
 
 You can also reuse an existing candidate batch:

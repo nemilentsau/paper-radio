@@ -280,7 +280,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--max-results",
         type=int,
         default=100,
-        help="arXiv submitted-date page size when --page-size is 0",
+        help="Maximum rolling recent arXiv results to fetch per applied preset when --page-size is 0",
     )
     candidate_applied_parser.add_argument(
         "--keep-results",
@@ -306,7 +306,7 @@ def build_parser() -> argparse.ArgumentParser:
     candidate_applied_parser.add_argument("--run-date", help="Candidate batch date, defaults to today")
     candidate_applied_parser.add_argument(
         "--candidate-date",
-        help="arXiv submitted-date window date, defaults to D-1/D-2/D-3 fallback from --run-date",
+        help="Optional target date recorded in applied candidate metadata; applied queries use a rolling recent pool",
     )
     candidate_applied_parser.set_defaults(func=cmd_candidate_applied_domain)
 
@@ -381,7 +381,10 @@ def build_parser() -> argparse.ArgumentParser:
     daily_run_parser.add_argument("--run-date", help="Run date, defaults to today")
     daily_run_parser.add_argument(
         "--candidate-date",
-        help="arXiv submitted-date window date, defaults to D-1/D-2/D-3 fallback from --run-date",
+        help=(
+            "For --source arxiv, submitted-date override; for --source applied-domain, "
+            "optional target date recorded in metadata"
+        ),
     )
     daily_run_parser.add_argument(
         "--source",
@@ -403,7 +406,8 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=DEFAULT_DAILY_MAX_RESULTS,
         help=(
-            "Page size for arXiv submitted-date pulls; used as the applied-domain page size when --page-size is 0"
+            "Page size for arXiv submitted-date pulls; maximum rolling recent results per applied preset when "
+            "--page-size is 0"
         ),
     )
     daily_run_parser.add_argument("--episode-slug", default=DEFAULT_EPISODE_SLUG, help="Episode directory slug")

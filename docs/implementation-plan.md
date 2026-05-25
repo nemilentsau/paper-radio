@@ -187,12 +187,13 @@ Reason:
 First version: arXiv-only category pulls followed by candidate shortlisting and review-backed episode selection.
 
 Status: first slice implemented. `candidate-applied-domain` can fetch a larger
-arXiv metadata pool from the applied preset portfolio, keep a bounded raw
-category candidate batch for shortlisting, and write ordinary candidate
-JSON/Markdown. Each preset uses Boolean `AND` between a non-AI domain category
-group and an AI/ML category group. It does not hard-filter abstracts with
-keyword rules. `daily-run` can use this lane directly with `--source
-applied-domain`, or consume an existing batch with `--candidate-path`.
+rolling recent arXiv metadata pool from the applied preset portfolio, keep a
+bounded raw category candidate batch for shortlisting, and write ordinary
+candidate JSON/Markdown through the shared candidate writer. Each preset uses
+Boolean `AND` between a non-AI domain category group and an AI/ML category group.
+It does not hard-filter abstracts with keyword rules. `daily-run` can use this
+lane directly with `--source applied-domain`, or consume an existing batch with
+`--candidate-path`.
 Use repeated `--applied-preset <preset>` arguments only when intentionally
 narrowing the run.
 

@@ -388,6 +388,7 @@ class DailyRunTest(unittest.TestCase):
                 report = run_daily(
                     root=root,
                     run_date=run_date,
+                    max_results=5,
                     episode_slug=episode_slug,
                     title=title,
                     episode_type=episode_type,
@@ -507,21 +508,23 @@ class DailyRunTest(unittest.TestCase):
                 page_size: int | None,
                 page_delay_seconds: float,
             ):
+                paper_ids = [f"arxiv-2605.000{index:02d}" for index in range(2, 12)]
                 candidate_path = self.write_candidates(
                     root,
                     run_date,
-                    ["arxiv-2605.00002"],
+                    paper_ids,
                     source="arxiv_applied_domain",
                 )
                 return CandidatePaths(json_path=candidate_path, markdown_path=candidate_path.with_suffix(".md"))
 
             def fake_run_job(manifest_path: Path, job_id: str, agent: str, *, root: Path):
                 if job_id == "candidate-shortlist-2026-05-13-arxiv_applied_domain":
+                    paper_ids = [f"arxiv-2605.000{index:02d}" for index in range(2, 12)]
                     self.write_shortlist_record(
                         root,
                         "2026-05-13",
                         "arxiv_applied_domain",
-                        ["arxiv-2605.00002"],
+                        paper_ids,
                         episode_type="applied_domain_ml_roundup",
                     )
                     return []
@@ -529,15 +532,16 @@ class DailyRunTest(unittest.TestCase):
                     self.write_review_record(root, job_id.removeprefix("review-"))
                     return []
                 if job_id == "episode-2026-05-13-02-applied-domain-ml-roundup-selection":
+                    paper_ids = [f"arxiv-2605.000{index:02d}" for index in range(2, 12)]
                     self.write_episode_selection_record(
                         root,
                         "2026-05-13",
                         "02_applied_domain_ml_roundup",
                         "Applied-domain ML roundup",
                         "applied_domain_ml_roundup",
-                        ["arxiv-2605.00002"],
-                        ["arxiv-2605.00002"],
-                        max_selected=1,
+                        paper_ids,
+                        paper_ids[:3],
+                        max_selected=10,
                     )
                     return []
                 raise AssertionError(f"unexpected job {job_id}")
@@ -577,6 +581,25 @@ class DailyRunTest(unittest.TestCase):
                 json.loads((candidate_dir / "arxiv_applied_domain.json").read_text(encoding="utf-8"))[0]["paper_id"],
                 "arxiv-2605.00002",
             )
+
+    def test_run_daily_stops_before_shortlist_when_candidate_pool_is_too_small(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.write_candidates(root, "2026-05-25", ["arxiv-2605.00001", "arxiv-2605.00002"])
+
+            with (
+                patch("paper_radio.episodes.daily.run_job", side_effect=AssertionError("should not run jobs")),
+                self.assertRaisesRegex(RuntimeError, "Candidate pool too small.*pulled 2 papers, need at least 10"),
+            ):
+                run_daily(
+                    root=root,
+                    run_date="2026-05-25",
+                    max_results=10,
+                    episode_slug="01_frontier_ml_roundup",
+                    title="Daily frontier ML",
+                    episode_type="frontier_ml_roundup",
+                    agent="codex",
+                )
 
 
 if __name__ == "__main__":
