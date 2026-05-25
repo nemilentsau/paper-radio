@@ -3,6 +3,8 @@ import path from "node:path";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AlertTriangle, ArrowLeft, CircleX } from "lucide-react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import { EpisodeReviewForm } from "@/components/EpisodeReviewForm";
 import { StatusBadge } from "@/components/StatusBadge";
 import { titleCase } from "@/lib/format";
@@ -16,7 +18,9 @@ export default async function EpisodeDetailPage({ params }: { params: Promise<{ 
   const episode = index.episodes.find((item) => item.date === date && item.slug === slug);
   if (!episode) notFound();
 
-  const dossier = await readTextIfExists(path.join(repoRoot, episode.episode_path, "notebooklm_bundle", "research_dossier.md"));
+  const dossier = await readTextIfExists(
+    path.join(repoRoot, episode.episode_path, "notebooklm_bundle", "research_dossier.md"),
+  );
   const handoff = await readTextIfExists(path.join(repoRoot, episode.episode_path, "notebooklm_bundle", "HANDOFF.md"));
   const papers = episode.paper_ids
     .map((paperId) => index.papers.find((paper) => paper.paper_id === paperId))
@@ -55,6 +59,8 @@ export default async function EpisodeDetailPage({ params }: { params: Promise<{ 
         </div>
       </section>
 
+      <MarkdownPanel title="Research Dossier" text={dossier} priority />
+
       <section className="border border-line bg-white p-4">
         <h2 className="text-base font-semibold">Episode Papers</h2>
         <div className="mt-3 divide-y divide-line">
@@ -77,7 +83,6 @@ export default async function EpisodeDetailPage({ params }: { params: Promise<{ 
 
       <EpisodeReviewForm episode={episode} />
 
-      <MarkdownPanel title="Research Dossier" text={dossier} />
       <MarkdownPanel title="Handoff" text={handoff} />
     </div>
   );
@@ -147,13 +152,21 @@ function humanizeIssue(issue: string) {
   return issue;
 }
 
-function MarkdownPanel({ title, text }: { title: string; text: string }) {
+function MarkdownPanel({ title, text, priority = false }: { title: string; text: string; priority?: boolean }) {
   return (
-    <section className="border border-line bg-white p-4">
-      <h2 className="text-base font-semibold">{title}</h2>
-      <pre className="mt-3 max-h-[520px] overflow-auto whitespace-pre-wrap rounded-md bg-paper p-4 text-sm leading-6 text-slate-800">
-        {text || "Not generated yet."}
-      </pre>
+    <section className={priority ? "border-b border-line pb-5" : "border border-line bg-white p-4"}>
+      <h2 className={priority ? "text-xl font-semibold text-ink" : "text-base font-semibold text-ink"}>{title}</h2>
+      {text ? (
+        <article
+          className={`prose prose-slate mt-4 max-w-none prose-headings:text-ink prose-a:text-accent prose-strong:text-ink prose-code:text-coral prose-pre:border prose-pre:border-line prose-pre:bg-paper ${
+            priority ? "prose-lg" : ""
+          }`}
+        >
+          <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
+        </article>
+      ) : (
+        <p className="mt-3 text-sm text-slate-600">Not generated yet.</p>
+      )}
     </section>
   );
 }
