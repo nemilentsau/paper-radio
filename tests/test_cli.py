@@ -12,6 +12,27 @@ class CliTest(unittest.TestCase):
         self.assertEqual(args.command, "plan-episode")
         self.assertEqual(args.episode_path, "episodes/2026-05-12/01_peft")
 
+    def test_parser_accepts_dossier_only_episode_run(self):
+        parser = build_parser()
+
+        args = parser.parse_args(
+            [
+                "run-episode",
+                "--episode-path",
+                "episodes/2026-05-12/01_peft",
+                "--agent",
+                "codex",
+                "--dry-run",
+                "--dossier-only",
+            ]
+        )
+
+        self.assertEqual(args.command, "run-episode")
+        self.assertEqual(args.episode_path, "episodes/2026-05-12/01_peft")
+        self.assertEqual(args.agent, "codex")
+        self.assertTrue(args.dry_run)
+        self.assertTrue(args.dossier_only)
+
     def test_parser_accepts_candidate_arxiv_command(self):
         parser = build_parser()
 

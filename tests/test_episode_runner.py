@@ -350,6 +350,33 @@ These papers are useful but incomplete. The listener should ask which comparison
                 ],
             )
 
+    def test_plan_episode_jobs_can_stop_after_source_dossier(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            episode_dir = root / "episodes" / "2026-05-12" / "01_peft"
+            episode_dir.mkdir(parents=True)
+            (episode_dir / "manifest.json").write_text(
+                json.dumps(
+                    {
+                        "episode_id": "episode-2026-05-12-01",
+                        "paper_ids": ["arxiv-2604.01694", "arxiv-2604.09999"],
+                        "script_job_id": "episode-2026-05-12-01-dossier",
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            plan = plan_episode_jobs("episodes/2026-05-12/01_peft", root=root, dossier_only=True)
+
+            self.assertEqual(
+                [step["job_id"] for step in plan],
+                [
+                    "review-arxiv-2604.01694",
+                    "review-arxiv-2604.09999",
+                    "episode-2026-05-12-01-dossier",
+                ],
+            )
+
     def test_validate_reviews_ready_rejects_placeholders_before_dossier_generation(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -637,6 +664,55 @@ These papers are useful but incomplete. The listener should ask which comparison
                 ],
             )
             self.assertTrue((root / "episodes" / "2026-05-12" / "01_peft" / "script.json").exists())
+
+    def test_run_episode_dossier_only_stops_after_missing_source_output_is_generated(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paper_ids = ["arxiv-2604.01694"]
+            self._write_episode_manifest(root, paper_ids)
+            self._write_substantive_review(root, paper_ids[0])
+            source_job = self._source_dossier_job(paper_ids)
+            research_ideas_job = self._research_ideas_job(paper_ids)
+            memory_job = self._memory_job(paper_ids)
+            self._write_job_manifests(root, source_job, research_ideas_job, memory_job)
+
+            def fake_run_job(manifest: Path, job_id: str, agent: str, *, root: Path) -> list[str]:
+                if job_id != source_job["job_id"]:
+                    raise AssertionError("dossier-only run should not execute post-dossier jobs")
+                self._write_source_outputs(root, source_job)
+                return [str(manifest), job_id, agent]
+
+            with patch("paper_radio.episodes.runner.run_job", side_effect=fake_run_job):
+                commands = run_episode("episodes/2026-05-12/01_peft", "codex", root=root, dossier_only=True)
+
+            episode_dir = root / "episodes" / "2026-05-12" / "01_peft"
+            self.assertEqual([command[1] for command in commands], ["episode-2026-05-12-01-dossier"])
+            self.assertTrue((episode_dir / "script.json").exists())
+            self.assertFalse((episode_dir / "research_ideas.json").exists())
+            self.assertFalse((episode_dir / "memory_update.json").exists())
+
+    def test_run_episode_dossier_only_reuses_current_source_output_without_memory_manifests(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paper_ids = ["arxiv-2604.01694"]
+            self._write_episode_manifest(root, paper_ids)
+            self._write_substantive_review(root, paper_ids[0])
+            source_job = self._source_dossier_job(paper_ids)
+            manifests_dir = root / "agent_jobs" / "manifests"
+            manifests_dir.mkdir(parents=True, exist_ok=True)
+            (manifests_dir / "source-dossiers.jsonl").write_text(json.dumps(source_job) + "\n", encoding="utf-8")
+            self._write_source_outputs(root, source_job)
+
+            def fail_run_job(*args, **kwargs):
+                raise AssertionError("current dossier-only outputs should be reused")
+
+            with patch("paper_radio.episodes.runner.run_job", side_effect=fail_run_job):
+                commands = run_episode("episodes/2026-05-12/01_peft", "codex", root=root, dossier_only=True)
+
+            episode_dir = root / "episodes" / "2026-05-12" / "01_peft"
+            self.assertEqual(commands, [])
+            self.assertFalse((episode_dir / "research_ideas.json").exists())
+            self.assertFalse((episode_dir / "memory_update.json").exists())
 
     def test_run_episode_reruns_when_research_ideas_output_is_missing(self):
         with tempfile.TemporaryDirectory() as tmp:

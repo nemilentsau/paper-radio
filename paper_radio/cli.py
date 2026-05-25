@@ -164,7 +164,7 @@ def cmd_plan_episode(args: argparse.Namespace) -> None:
 
 
 def cmd_run_episode(args: argparse.Namespace) -> None:
-    result = run_episode(args.episode_path, args.agent, dry_run=args.dry_run)
+    result = run_episode(args.episode_path, args.agent, dry_run=args.dry_run, dossier_only=args.dossier_only)
     if args.dry_run:
         print(json.dumps(result, indent=2))
 
@@ -416,6 +416,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--agent", required=True, choices=AGENT_CHOICES, help="Headless agent backend"
     )
     run_episode_parser.add_argument("--dry-run", action="store_true", help="Print ordered jobs without executing them")
+    run_episode_parser.add_argument(
+        "--dossier-only",
+        action="store_true",
+        help="Stop after reviews and source dossier generation; skip research ideas and memory promotion",
+    )
     run_episode_parser.set_defaults(func=cmd_run_episode)
 
     daily_run_parser = subparsers.add_parser("daily-run")
