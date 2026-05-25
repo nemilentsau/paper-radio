@@ -6,14 +6,25 @@ import { AlertTriangle, ArrowLeft, CircleX } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { EpisodeReviewForm } from "@/components/EpisodeReviewForm";
-import { StatusBadge } from "@/components/StatusBadge";
+import { PaperCard } from "@/components/PaperCard";
 import { titleCase } from "@/lib/format";
 import { getEditorialIndex, repoRoot } from "@/lib/python";
+import type { EpisodeRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
-export default async function EpisodeDetailPage({ params }: { params: Promise<{ date: string; slug: string }> }) {
+type EpisodeTab = "dossier" | "papers" | "handoff";
+
+export default async function EpisodeDetailPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ date: string; slug: string }>;
+  searchParams: Promise<{ tab?: string }>;
+}) {
   const { date, slug } = await params;
+  const { tab: requestedTab } = await searchParams;
+  const activeTab = parseEpisodeTab(requestedTab);
   const index = await getEditorialIndex();
   const episode = index.episodes.find((item) => item.date === date && item.slug === slug);
   if (!episode) notFound();
@@ -59,31 +70,21 @@ export default async function EpisodeDetailPage({ params }: { params: Promise<{ 
         </div>
       </section>
 
-      <MarkdownPanel title="Research Dossier" text={dossier} priority />
+      <EpisodeTabs date={date} slug={slug} activeTab={activeTab} paperCount={papers.length} />
 
-      <section className="border border-line bg-white p-4">
-        <h2 className="text-base font-semibold">Episode Papers</h2>
-        <div className="mt-3 divide-y divide-line">
-          {papers.map((paper) =>
-            paper ? (
-              <div key={paper.paper_id} className="py-3">
-                <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
-                  <div>
-                    <p className="text-sm font-semibold text-ink">{paper.title}</p>
-                    <p className="mt-1 text-xs text-slate-500">{paper.paper_id}</p>
-                  </div>
-                  <StatusBadge status={paper.editorial?.status ?? paper.triage_decision ?? paper.status} />
-                </div>
-                {paper.review.verdict ? <p className="mt-2 text-sm leading-6 text-slate-700">{paper.review.verdict}</p> : null}
-              </div>
-            ) : null,
-          )}
-        </div>
-      </section>
-
-      <EpisodeReviewForm episode={episode} />
-
-      <MarkdownPanel title="Handoff" text={handoff} />
+      {activeTab === "dossier" ? <DossierTab text={dossier} episode={episode} /> : null}
+      {activeTab === "papers" ? (
+        <section className="border border-line bg-white p-4">
+          <div className="flex flex-col gap-1 border-b border-line pb-3">
+            <h2 className="text-xl font-semibold text-ink">Episode Papers</h2>
+            <p className="text-sm text-slate-600">The papers used by this episode, with review scores and decisions.</p>
+          </div>
+          <div className="divide-y-0">
+            {papers.map((paper) => (paper ? <PaperCard key={paper.paper_id} paper={paper} showUsage={false} /> : null))}
+          </div>
+        </section>
+      ) : null}
+      {activeTab === "handoff" ? <MarkdownPanel title="Handoff" text={handoff} /> : null}
     </div>
   );
 }
@@ -152,21 +153,83 @@ function humanizeIssue(issue: string) {
   return issue;
 }
 
+function EpisodeTabs({
+  date,
+  slug,
+  activeTab,
+  paperCount,
+}: {
+  date: string;
+  slug: string;
+  activeTab: EpisodeTab;
+  paperCount: number;
+}) {
+  const tabs: Array<{ key: EpisodeTab; label: string; count?: number }> = [
+    { key: "dossier", label: "Research Dossier" },
+    { key: "papers", label: "Papers", count: paperCount },
+    { key: "handoff", label: "Handoff" },
+  ];
+  return (
+    <nav className="flex flex-wrap gap-2 border-b border-line" aria-label="Episode sections">
+      {tabs.map((tab) => {
+        const isActive = activeTab === tab.key;
+        return (
+          <Link
+            key={tab.key}
+            href={`/episodes/${date}/${slug}?tab=${tab.key}`}
+            className={`border-b-2 px-3 py-2 text-sm font-semibold ${
+              isActive
+                ? "border-accent text-accent"
+                : "border-transparent text-slate-600 hover:border-line hover:text-ink"
+            }`}
+          >
+            {tab.label}
+            {typeof tab.count === "number" ? <span className="ml-2 text-xs text-slate-500">{tab.count}</span> : null}
+          </Link>
+        );
+      })}
+    </nav>
+  );
+}
+
+function parseEpisodeTab(value: string | undefined): EpisodeTab {
+  return value === "papers" || value === "handoff" ? value : "dossier";
+}
+
+function DossierTab({ text, episode }: { text: string; episode: EpisodeRow }) {
+  return (
+    <section className="border-b border-line pb-5">
+      <div className="flex flex-col gap-3 border-b border-line pb-3 md:flex-row md:items-center md:justify-between">
+        <h2 className="text-2xl font-semibold text-ink">Research Dossier</h2>
+        <details className="group relative">
+          <summary className="cursor-pointer list-none rounded-md border border-line bg-white px-3 py-2 text-sm font-semibold text-slate-700 hover:bg-paper">
+            Review status
+          </summary>
+          <div className="absolute right-0 z-20 mt-2 border border-line bg-white p-2 shadow-lg">
+            <EpisodeReviewForm episode={episode} compact />
+          </div>
+        </details>
+      </div>
+      <MarkdownContent text={text} />
+    </section>
+  );
+}
+
 function MarkdownPanel({ title, text, priority = false }: { title: string; text: string; priority?: boolean }) {
   return (
     <section className={priority ? "border-b border-line pb-5" : "border border-line bg-white p-4"}>
-      <h2 className={priority ? "text-xl font-semibold text-ink" : "text-base font-semibold text-ink"}>{title}</h2>
-      {text ? (
-        <article
-          className={`prose prose-slate mt-4 max-w-none prose-headings:text-ink prose-a:text-accent prose-strong:text-ink prose-code:text-coral prose-pre:border prose-pre:border-line prose-pre:bg-paper ${
-            priority ? "prose-lg" : ""
-          }`}
-        >
-          <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
-        </article>
-      ) : (
-        <p className="mt-3 text-sm text-slate-600">Not generated yet.</p>
-      )}
+      <h2 className={priority ? "text-2xl font-semibold text-ink" : "text-lg font-semibold text-ink"}>{title}</h2>
+      <MarkdownContent text={text} />
     </section>
+  );
+}
+
+function MarkdownContent({ text }: { text: string }) {
+  return text ? (
+    <article className="prose prose-sm prose-slate mt-4 max-w-none leading-6 prose-headings:font-semibold prose-headings:text-ink prose-h1:mt-6 prose-h1:text-xl prose-h1:leading-7 prose-h2:mt-6 prose-h2:text-lg prose-h2:leading-7 prose-h3:text-base prose-p:my-3 prose-p:text-sm prose-p:leading-6 prose-li:my-1 prose-li:text-sm prose-li:leading-6 prose-ul:my-3 prose-ol:my-3 prose-a:text-accent prose-strong:text-ink prose-code:text-coral prose-pre:border prose-pre:border-line prose-pre:bg-paper">
+      <ReactMarkdown remarkPlugins={[remarkGfm]}>{text}</ReactMarkdown>
+    </article>
+  ) : (
+    <p className="mt-3 text-sm text-slate-600">Not generated yet.</p>
   );
 }
