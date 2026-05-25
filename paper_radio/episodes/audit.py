@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from paper_radio.agents.jobs import promote_memory_job_id, source_dossier_job_id
+from paper_radio.agents.jobs import promote_memory_job_id, research_ideas_job_id, source_dossier_job_id
 from paper_radio.core.config import JOB_MANIFESTS_DIRNAME
 from paper_radio.core.io import load_jsonl, read_json
 from paper_radio.core.paths import display_path, resolve_project_path
@@ -82,8 +82,14 @@ def _validate_referenced_job(
     return []
 
 
-def _build_audit_caches(root: Path) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
-    return _job_by_id(root, "source-dossiers.jsonl"), _job_by_id(root, "memory-updates.jsonl")
+def _build_audit_caches(
+    root: Path,
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+    return (
+        _job_by_id(root, "source-dossiers.jsonl"),
+        _job_by_id(root, "research-ideas.jsonl"),
+        _job_by_id(root, "memory-updates.jsonl"),
+    )
 
 
 def _audit_episode(
@@ -91,6 +97,7 @@ def _audit_episode(
     episode_path: Path | str,
     *,
     source_jobs: dict[str, dict[str, Any]],
+    research_ideas_jobs: dict[str, dict[str, Any]],
     memory_jobs: dict[str, dict[str, Any]],
     prior_usage_by_path: dict[str, dict[str, list[str]]],
     require_audio_review: bool,
@@ -141,6 +148,9 @@ def _audit_episode(
     source_job_id = str(manifest.get("script_job_id") or source_dossier_job_id(episode_id))
     errors.extend(_validate_referenced_job(root, source_jobs, source_job_id, "source dossier"))
 
+    research_ideas_job_id_value = research_ideas_job_id(episode_id)
+    errors.extend(_validate_referenced_job(root, research_ideas_jobs, research_ideas_job_id_value, "research ideas"))
+
     memory_job_id = promote_memory_job_id(episode_id)
     errors.extend(_validate_referenced_job(root, memory_jobs, memory_job_id, "memory update"))
 
@@ -163,11 +173,12 @@ def validate_episode_artifacts(
     episode_path: Path | str,
     require_audio_review: bool = False,
 ) -> EpisodeAuditReport:
-    source_jobs, memory_jobs = _build_audit_caches(root)
+    source_jobs, research_ideas_jobs, memory_jobs = _build_audit_caches(root)
     return _audit_episode(
         root,
         episode_path,
         source_jobs=source_jobs,
+        research_ideas_jobs=research_ideas_jobs,
         memory_jobs=memory_jobs,
         prior_usage_by_path={},
         require_audio_review=require_audio_review,
@@ -178,7 +189,7 @@ def audit_episodes(root: Path, require_audio_review: bool = False) -> list[Episo
     episodes_dir = root / "episodes"
     if not episodes_dir.exists():
         return []
-    source_jobs, memory_jobs = _build_audit_caches(root)
+    source_jobs, research_ideas_jobs, memory_jobs = _build_audit_caches(root)
     global_usage = find_episode_paper_usage(root)
     manifest_paths = sorted(episodes_dir.glob("*/*/manifest.json"))
     prior_usage_by_path: dict[str, dict[str, list[str]]] = {}
@@ -195,6 +206,7 @@ def audit_episodes(root: Path, require_audio_review: bool = False) -> list[Episo
             root,
             manifest_path.parent,
             source_jobs=source_jobs,
+            research_ideas_jobs=research_ideas_jobs,
             memory_jobs=memory_jobs,
             prior_usage_by_path=prior_usage_by_path,
             require_audio_review=require_audio_review,

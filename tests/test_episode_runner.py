@@ -9,6 +9,7 @@ from unittest.mock import patch
 from paper_radio.core.io import load_jsonl
 from paper_radio.episodes.angles import series_angle_index_path, write_episode_angle_file
 from paper_radio.episodes.notebooklm_handoff import handoff_path_for_bundle, render_notebooklm_handoff
+from paper_radio.episodes.research_ideas import render_research_ideas_markdown
 from paper_radio.episodes.runner import (
     ReviewReadinessError,
     plan_episode_jobs,
@@ -102,10 +103,43 @@ class EpisodeRunnerTest(unittest.TestCase):
             "output_path": "episodes/2026-05-12/01_peft/memory_update.json",
         }
 
-    def _write_job_manifests(self, root: Path, source_job: dict[str, object], memory_job: dict[str, object]) -> None:
+    def _research_ideas_job(self, paper_ids: list[str]) -> dict[str, object]:
+        review_paths = [f"data/reviews/{paper_id}.json" for paper_id in paper_ids]
+        return {
+            "job_id": "episode-2026-05-12-01-research-ideas",
+            "kind": "research_ideas",
+            "episode_id": "episode-2026-05-12-01",
+            "title": "PEFT papers with stale baselines",
+            "episode_type": "paper_roundup",
+            "paper_ids": paper_ids,
+            "review_paths": review_paths,
+            "input_paths": [
+                "episodes/2026-05-12/01_peft/manifest.json",
+                "episodes/2026-05-12/01_peft/script.json",
+                "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
+                *review_paths,
+            ],
+            "episode_manifest_path": "episodes/2026-05-12/01_peft/manifest.json",
+            "source_output_path": "episodes/2026-05-12/01_peft/script.json",
+            "bundle_output_path": "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
+            "output_path": "episodes/2026-05-12/01_peft/research_ideas.json",
+            "research_ideas_markdown_path": "episodes/2026-05-12/01_peft/research_ideas.md",
+        }
+
+    def _write_job_manifests(
+        self,
+        root: Path,
+        source_job: dict[str, object],
+        research_ideas_job: dict[str, object],
+        memory_job: dict[str, object],
+    ) -> None:
         manifests_dir = root / "agent_jobs" / "manifests"
         manifests_dir.mkdir(parents=True, exist_ok=True)
         (manifests_dir / "source-dossiers.jsonl").write_text(json.dumps(source_job) + "\n", encoding="utf-8")
+        (manifests_dir / "research-ideas.jsonl").write_text(
+            json.dumps(research_ideas_job) + "\n",
+            encoding="utf-8",
+        )
         (manifests_dir / "memory-updates.jsonl").write_text(json.dumps(memory_job) + "\n", encoding="utf-8")
 
     def _substantive_dossier(self, paper_ids: list[str]) -> str:
@@ -230,15 +264,62 @@ These papers are useful but incomplete. The listener should ask which comparison
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(json.dumps(output, indent=2) + "\n", encoding="utf-8")
 
+    def _research_ideas_output(self, paper_ids: list[str], review_paths: list[str]) -> dict[str, object]:
+        return {
+            "episode_id": "episode-2026-05-12-01",
+            "title": "PEFT papers with stale baselines",
+            "episode_type": "paper_roundup",
+            "ideas": [
+                {
+                    "title": "Budget language as a claim diagnostic",
+                    "seed_papers": paper_ids[:1],
+                    "research_question": (
+                        "When does comparison budget language carry an adaptation paper's claim?"
+                    ),
+                    "scenario": "A review table that compares adaptation claims across several papers.",
+                    "why_it_is_interesting": (
+                        "It makes an abstract critique portable without rerunning any paper's experiments."
+                    ),
+                    "serious_version": "Build a reusable claim-framing artifact across adaptation papers.",
+                    "tractable_first_step": (
+                        "Collect five adaptation claims and tag whether budget language carries the argument."
+                    ),
+                    "project_shape": "quick_probe",
+                    "estimated_effort": "tiny",
+                    "priority": "primary",
+                    "citations": ["episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md", *review_paths],
+                }
+            ],
+            "citations": ["episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md", *review_paths],
+            "missing_inputs": [],
+        }
+
+    def _write_research_ideas_output(self, root: Path, research_ideas_job: dict[str, object]) -> None:
+        raw_paper_ids = research_ideas_job["paper_ids"]
+        raw_review_paths = research_ideas_job["review_paths"]
+        if not isinstance(raw_paper_ids, list) or not isinstance(raw_review_paths, list):
+            raise TypeError("research ideas job fixture needs list paper_ids and review_paths")
+        paper_ids = [str(paper_id) for paper_id in raw_paper_ids]
+        review_paths = [str(path) for path in raw_review_paths]
+        output = self._research_ideas_output(paper_ids, review_paths)
+        output_path = root / str(research_ideas_job["output_path"])
+        markdown_path = root / str(research_ideas_job["research_ideas_markdown_path"])
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        markdown_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(json.dumps(output, indent=2) + "\n", encoding="utf-8")
+        markdown_path.write_text(render_research_ideas_markdown(research_ideas_job, output), encoding="utf-8")
+
     def _write_valid_episode_outputs(
         self, root: Path, paper_ids: list[str]
-    ) -> tuple[dict[str, object], dict[str, object]]:
+    ) -> tuple[dict[str, object], dict[str, object], dict[str, object]]:
         source_job = self._source_dossier_job(paper_ids)
+        research_ideas_job = self._research_ideas_job(paper_ids)
         memory_job = self._memory_job(paper_ids)
-        self._write_job_manifests(root, source_job, memory_job)
+        self._write_job_manifests(root, source_job, research_ideas_job, memory_job)
         self._write_source_outputs(root, source_job)
+        self._write_research_ideas_output(root, research_ideas_job)
         self._write_memory_output(root, memory_job)
-        return source_job, memory_job
+        return source_job, research_ideas_job, memory_job
 
     def test_plan_episode_jobs_runs_reviews_before_source_dossier(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -264,6 +345,7 @@ These papers are useful but incomplete. The listener should ask which comparison
                     "review-arxiv-2604.01694",
                     "review-arxiv-2604.09999",
                     "episode-2026-05-12-01-dossier",
+                    "episode-2026-05-12-01-research-ideas",
                     "episode-2026-05-12-01-promote-memory",
                 ],
             )
@@ -477,6 +559,7 @@ These papers are useful but incomplete. The listener should ask which comparison
                 [
                     "review-arxiv-2604.09999",
                     "episode-2026-05-12-01-dossier",
+                    "episode-2026-05-12-01-research-ideas",
                     "episode-2026-05-12-01-promote-memory",
                 ],
             )
@@ -529,12 +612,15 @@ These papers are useful but incomplete. The listener should ask which comparison
             self._write_episode_manifest(root, paper_ids)
             self._write_substantive_review(root, paper_ids[0])
             source_job = self._source_dossier_job(paper_ids)
+            research_ideas_job = self._research_ideas_job(paper_ids)
             memory_job = self._memory_job(paper_ids)
-            self._write_job_manifests(root, source_job, memory_job)
+            self._write_job_manifests(root, source_job, research_ideas_job, memory_job)
 
             def fake_run_job(manifest: Path, job_id: str, agent: str, *, root: Path) -> list[str]:
                 if job_id == source_job["job_id"]:
                     self._write_source_outputs(root, source_job)
+                elif job_id == research_ideas_job["job_id"]:
+                    self._write_research_ideas_output(root, research_ideas_job)
                 elif job_id == memory_job["job_id"]:
                     self._write_memory_output(root, memory_job)
                 return [str(manifest), job_id, agent]
@@ -544,9 +630,35 @@ These papers are useful but incomplete. The listener should ask which comparison
 
             self.assertEqual(
                 [command[1] for command in commands],
-                ["episode-2026-05-12-01-dossier", "episode-2026-05-12-01-promote-memory"],
+                [
+                    "episode-2026-05-12-01-dossier",
+                    "episode-2026-05-12-01-research-ideas",
+                    "episode-2026-05-12-01-promote-memory",
+                ],
             )
             self.assertTrue((root / "episodes" / "2026-05-12" / "01_peft" / "script.json").exists())
+
+    def test_run_episode_reruns_when_research_ideas_output_is_missing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paper_ids = ["arxiv-2604.01694"]
+            self._write_episode_manifest(root, paper_ids)
+            self._write_substantive_review(root, paper_ids[0])
+            self._write_valid_episode_outputs(root, paper_ids)
+            ideas_path = root / "episodes" / "2026-05-12" / "01_peft" / "research_ideas.json"
+            ideas_path.unlink()
+            research_ideas_job = self._research_ideas_job(paper_ids)
+
+            def fake_run_job(manifest: Path, job_id: str, agent: str, *, root: Path) -> list[str]:
+                if job_id == research_ideas_job["job_id"]:
+                    self._write_research_ideas_output(root, research_ideas_job)
+                return [str(manifest), job_id, agent]
+
+            with patch("paper_radio.episodes.runner.run_job", side_effect=fake_run_job):
+                commands = run_episode("episodes/2026-05-12/01_peft", "codex", root=root)
+
+            self.assertEqual([command[1] for command in commands], ["episode-2026-05-12-01-research-ideas"])
+            self.assertTrue(ideas_path.exists())
 
     def test_run_episode_repairs_stale_angle_index_without_rerunning_dossier(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -661,6 +773,7 @@ These papers are useful but incomplete. The listener should ask which comparison
                 [
                     "review-arxiv-2604.09999",
                     "episode-2026-05-12-01-dossier",
+                    "episode-2026-05-12-01-research-ideas",
                     "episode-2026-05-12-01-promote-memory",
                 ],
             )
@@ -684,7 +797,11 @@ These papers are useful but incomplete. The listener should ask which comparison
 
             self.assertEqual(
                 [command[1] for command in commands],
-                ["episode-2026-05-12-01-dossier", "episode-2026-05-12-01-promote-memory"],
+                [
+                    "episode-2026-05-12-01-dossier",
+                    "episode-2026-05-12-01-research-ideas",
+                    "episode-2026-05-12-01-promote-memory",
+                ],
             )
 
     def test_run_episode_reports_corrupt_episode_job_manifest(self):
@@ -707,9 +824,10 @@ These papers are useful but incomplete. The listener should ask which comparison
             self._write_episode_manifest(root, paper_ids)
             self._write_substantive_review(root, paper_ids[0])
             source_job = self._source_dossier_job(paper_ids)
+            research_ideas_job = self._research_ideas_job(paper_ids)
             memory_job = self._memory_job(paper_ids)
             source_job.pop("bundle_output_path")
-            self._write_job_manifests(root, source_job, memory_job)
+            self._write_job_manifests(root, source_job, research_ideas_job, memory_job)
 
             with self.assertRaisesRegex(RuntimeError, "missing required field"):
                 run_episode("episodes/2026-05-12/01_peft", "codex", root=root)

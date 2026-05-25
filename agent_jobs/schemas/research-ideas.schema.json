@@ -1,0 +1,120 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "citations": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "episode_id": {
+      "type": "string"
+    },
+    "episode_type": {
+      "type": "string"
+    },
+    "ideas": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "citations": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "estimated_effort": {
+            "enum": [
+              "tiny",
+              "small",
+              "medium",
+              "large"
+            ],
+            "type": "string"
+          },
+          "priority": {
+            "enum": [
+              "primary",
+              "secondary"
+            ],
+            "type": "string"
+          },
+          "project_shape": {
+            "enum": [
+              "quick_probe",
+              "focused_project",
+              "ambitious_direction"
+            ],
+            "type": "string"
+          },
+          "research_question": {
+            "description": "The standalone question or hypothesis motivated by the episode material.",
+            "type": "string"
+          },
+          "scenario": {
+            "description": "The concrete setting, artifact, deployment context, or toy world for the idea.",
+            "type": "string"
+          },
+          "seed_papers": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "serious_version": {
+            "description": "The full valuable version of the idea, even when it is a larger project.",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "tractable_first_step": {
+            "description": "A first slice that makes progress without reducing the idea to a toy-only result.",
+            "type": "string"
+          },
+          "why_it_is_interesting": {
+            "description": "Why this matters on its own as research or analysis, not because it helps an episode.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "seed_papers",
+          "research_question",
+          "scenario",
+          "why_it_is_interesting",
+          "serious_version",
+          "tractable_first_step",
+          "project_shape",
+          "estimated_effort",
+          "priority",
+          "citations"
+        ],
+        "type": "object"
+      },
+      "maxItems": 5,
+      "minItems": 1,
+      "type": "array"
+    },
+    "missing_inputs": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "title": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "episode_id",
+    "title",
+    "episode_type",
+    "ideas",
+    "citations",
+    "missing_inputs"
+  ],
+  "type": "object"
+}

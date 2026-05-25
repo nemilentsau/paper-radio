@@ -1,0 +1,21 @@
+{
+  "episode_id": "episode-2026-05-24-02-applied-domain-ml-roundup",
+  "title": "Applied-domain ML roundup for 2026-05-24",
+  "episode_type": "applied_domain_ml_roundup",
+  "paper_ids": [
+    "arxiv-2605.14671",
+    "arxiv-2605.20885",
+    "arxiv-2605.16699"
+  ],
+  "paper_titles": {
+    "arxiv-2605.14671": "Agentic Design of Compositional Descriptors via Autoresearch for Materials Science Applications",
+    "arxiv-2605.20885": "Training distribution determines the ceiling of drug-blind cancer sensitivity prediction",
+    "arxiv-2605.16699": "Your SaaS Is an Insurance Product: A Modeling Framework"
+  },
+  "paper_paths": {
+    "arxiv-2605.14671": "data/papers/arxiv-2605.14671.md",
+    "arxiv-2605.20885": "data/papers/arxiv-2605.20885.md",
+    "arxiv-2605.16699": "data/papers/arxiv-2605.16699.md"
+  },
+  "script_job_id": "episode-2026-05-24-02-applied-domain-ml-roundup-dossier"
+}

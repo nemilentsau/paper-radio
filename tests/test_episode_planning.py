@@ -65,10 +65,12 @@ class EpisodePlanningTest(unittest.TestCase):
 
             review_jobs = read_jsonl(root / "agent_jobs" / "manifests" / "reviews.jsonl")
             source_jobs = read_jsonl(root / "agent_jobs" / "manifests" / "source-dossiers.jsonl")
+            research_jobs = read_jsonl(root / "agent_jobs" / "manifests" / "research-ideas.jsonl")
             memory_jobs = read_jsonl(root / "agent_jobs" / "manifests" / "memory-updates.jsonl")
 
             self.assertEqual(result.review_job_ids, ["review-arxiv-2604.01694", "review-arxiv-2604.09999"])
             self.assertEqual(result.source_dossier_job_id, "episode-2026-05-12-01-dossier")
+            self.assertEqual(result.research_ideas_job_id, "episode-2026-05-12-01-research-ideas")
             self.assertEqual(result.promote_memory_job_id, "episode-2026-05-12-01-promote-memory")
             self.assertEqual([job["job_id"] for job in review_jobs], result.review_job_ids)
             self.assertEqual(review_jobs[0]["kind"], "review")
@@ -94,6 +96,17 @@ class EpisodePlanningTest(unittest.TestCase):
             )
             self.assertEqual(source_jobs[0]["memory_note_path"], "episodes/2026-05-12/01_peft/memory_note.md")
             self.assertNotIn("schema_path", source_jobs[0])
+
+            self.assertEqual(len(research_jobs), 1)
+            self.assertEqual(research_jobs[0]["kind"], "research_ideas")
+            self.assertEqual(research_jobs[0]["job_id"], "episode-2026-05-12-01-research-ideas")
+            self.assertEqual(research_jobs[0]["source_output_path"], "episodes/2026-05-12/01_peft/script.json")
+            self.assertEqual(research_jobs[0]["output_path"], "episodes/2026-05-12/01_peft/research_ideas.json")
+            self.assertEqual(
+                research_jobs[0]["research_ideas_markdown_path"],
+                "episodes/2026-05-12/01_peft/research_ideas.md",
+            )
+            self.assertNotIn("schema_path", research_jobs[0])
 
             self.assertEqual(len(memory_jobs), 1)
             self.assertEqual(memory_jobs[0]["kind"], "promote_memory")
@@ -139,13 +152,17 @@ class EpisodePlanningTest(unittest.TestCase):
 
             review_jobs = read_jsonl(root / "agent_jobs" / "manifests" / "reviews.jsonl")
             source_jobs = read_jsonl(root / "agent_jobs" / "manifests" / "source-dossiers.jsonl")
+            research_jobs = read_jsonl(root / "agent_jobs" / "manifests" / "research-ideas.jsonl")
             memory_jobs = read_jsonl(root / "agent_jobs" / "manifests" / "memory-updates.jsonl")
 
             self.assertEqual(len(review_jobs), 1)
             self.assertEqual(len(source_jobs), 1)
+            self.assertEqual(len(research_jobs), 1)
             self.assertEqual(len(memory_jobs), 1)
             self.assertEqual(source_jobs[0]["title"], "Updated title")
             self.assertEqual(source_jobs[0]["episode_type"], "anchor")
+            self.assertEqual(research_jobs[0]["title"], "Updated title")
+            self.assertEqual(research_jobs[0]["episode_type"], "anchor")
             self.assertEqual(memory_jobs[0]["title"], "Updated title")
             self.assertEqual(memory_jobs[0]["episode_type"], "anchor")
 

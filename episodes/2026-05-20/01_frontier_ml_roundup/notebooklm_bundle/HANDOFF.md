@@ -15,6 +15,7 @@
 ## Episode Angle
 
 - Lead angle: Reliability from evidence acquisition, representation boundaries, and system control
+- Reuse decision: extend
 - Brief summary: This roundup extends the prior systems frame by asking which part of a model workflow creates reliability: clinical evidence seeking, runtime agent architecture, staged perception-reasoning, rubric rewards, or benchmark design.
 - Selection rationale: The strongest current papers do not just add model accuracy; they inspect where reliability enters the system. That makes continuity with the previous frontier episode more honest than forcing a new unrelated theme.
 
@@ -91,6 +92,7 @@ provenance. Important review details should be synthesized into `research_dossie
 Use the uploaded research dossier as the controlling factual source material for a NotebookLM Deep Dive.
 Keep the tone analytical and concrete.
 Use this lead angle as the organizing frame: Reliability from evidence acquisition, representation boundaries, and system control
+Respect this editorial continuity decision: extend
 Preserve critique, uncertainty, and paper-to-paper comparisons.
 Discuss both research quality and podcast value.
 If one or two original paper sources are also uploaded, use them only to sharpen details about those anchor papers.

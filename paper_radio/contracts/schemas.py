@@ -137,6 +137,85 @@ SOURCE_DOSSIER_SCHEMA: dict[str, Any] = {
     "additionalProperties": False,
 }
 
+RESEARCH_IDEAS_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "episode_id": {"type": "string"},
+        "title": {"type": "string"},
+        "episode_type": {"type": "string"},
+        "ideas": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string"},
+                    "seed_papers": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+                    "research_question": {
+                        "type": "string",
+                        "description": "The standalone question or hypothesis motivated by the episode material.",
+                    },
+                    "scenario": {
+                        "type": "string",
+                        "description": "The concrete setting, artifact, deployment context, or toy world for the idea.",
+                    },
+                    "why_it_is_interesting": {
+                        "type": "string",
+                        "description": (
+                            "Why this matters on its own as research or analysis, not because it helps an episode."
+                        ),
+                    },
+                    "serious_version": {
+                        "type": "string",
+                        "description": (
+                            "The full valuable version of the idea, even when it is a larger project."
+                        ),
+                    },
+                    "tractable_first_step": {
+                        "type": "string",
+                        "description": (
+                            "A first slice that makes progress without reducing the idea to a toy-only result."
+                        ),
+                    },
+                    "project_shape": {
+                        "type": "string",
+                        "enum": ["quick_probe", "focused_project", "ambitious_direction"],
+                    },
+                    "estimated_effort": {"type": "string", "enum": ["tiny", "small", "medium", "large"]},
+                    "priority": {"type": "string", "enum": ["primary", "secondary"]},
+                    "citations": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+                },
+                "required": [
+                    "title",
+                    "seed_papers",
+                    "research_question",
+                    "scenario",
+                    "why_it_is_interesting",
+                    "serious_version",
+                    "tractable_first_step",
+                    "project_shape",
+                    "estimated_effort",
+                    "priority",
+                    "citations",
+                ],
+                "additionalProperties": False,
+            },
+        },
+        "citations": {"type": "array", "items": {"type": "string"}},
+        "missing_inputs": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": [
+        "episode_id",
+        "title",
+        "episode_type",
+        "ideas",
+        "citations",
+        "missing_inputs",
+    ],
+    "additionalProperties": False,
+}
+
 MEMORY_UPDATE_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {

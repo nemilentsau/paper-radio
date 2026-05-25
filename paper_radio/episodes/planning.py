@@ -3,7 +3,12 @@ from pathlib import Path
 from typing import Any
 
 from paper_radio.agents.contracts import manifest_path_for_kind
-from paper_radio.agents.jobs import promote_memory_job_id, review_job_id, source_dossier_job_id
+from paper_radio.agents.jobs import (
+    promote_memory_job_id,
+    research_ideas_job_id,
+    review_job_id,
+    source_dossier_job_id,
+)
 from paper_radio.core.io import read_json, upsert_jsonl_by_key
 from paper_radio.core.paths import project_relative
 from paper_radio.discovery.source_fetch import validate_full_text_source
@@ -15,6 +20,7 @@ from paper_radio.records.papers import load_paper_record
 class EpisodeJobPlan:
     review_job_ids: list[str]
     source_dossier_job_id: str
+    research_ideas_job_id: str | None = None
     promote_memory_job_id: str | None = None
 
 
@@ -109,6 +115,32 @@ def _promote_memory_job(root: Path, manifest: dict[str, Any], episode_path: str)
     }
 
 
+def _research_ideas_job(manifest: dict[str, Any], episode_path: str) -> dict[str, Any]:
+    paper_ids = _paper_ids(manifest)
+    review_paths = [f"data/reviews/{paper_id}.json" for paper_id in paper_ids]
+    episode_id = str(manifest["episode_id"])
+    return {
+        "job_id": research_ideas_job_id(episode_id),
+        "kind": "research_ideas",
+        "episode_id": episode_id,
+        "title": str(manifest["title"]),
+        "episode_type": str(manifest["episode_type"]),
+        "paper_ids": paper_ids,
+        "review_paths": review_paths,
+        "input_paths": [
+            f"{episode_path}/manifest.json",
+            f"{episode_path}/script.json",
+            f"{episode_path}/notebooklm_bundle/research_dossier.md",
+            *review_paths,
+        ],
+        "episode_manifest_path": f"{episode_path}/manifest.json",
+        "source_output_path": f"{episode_path}/script.json",
+        "bundle_output_path": f"{episode_path}/notebooklm_bundle/research_dossier.md",
+        "output_path": f"{episode_path}/research_ideas.json",
+        "research_ideas_markdown_path": f"{episode_path}/research_ideas.md",
+    }
+
+
 def write_episode_job_manifests(root: Path, episode_path: str) -> EpisodeJobPlan:
     ensure_memory_scaffold(root)
     relative_episode_path = _relative_episode_path(root, episode_path)
@@ -118,14 +150,17 @@ def write_episode_job_manifests(root: Path, episode_path: str) -> EpisodeJobPlan
     paper_paths = _paper_paths(manifest)
     review_jobs = [_review_job(root, paper_id, paper_paths) for paper_id in _paper_ids(manifest)]
     source_dossier_job = _source_dossier_job(manifest, relative_episode_path)
+    research_ideas_job = _research_ideas_job(manifest, relative_episode_path)
     promote_memory_job = _promote_memory_job(root, manifest, relative_episode_path)
 
     upsert_jsonl_by_key(manifest_path_for_kind(root, "review"), review_jobs)
     upsert_jsonl_by_key(manifest_path_for_kind(root, "source_dossier"), [source_dossier_job])
+    upsert_jsonl_by_key(manifest_path_for_kind(root, "research_ideas"), [research_ideas_job])
     upsert_jsonl_by_key(manifest_path_for_kind(root, "promote_memory"), [promote_memory_job])
 
     return EpisodeJobPlan(
         review_job_ids=[str(job["job_id"]) for job in review_jobs],
         source_dossier_job_id=str(source_dossier_job["job_id"]),
+        research_ideas_job_id=str(research_ideas_job["job_id"]),
         promote_memory_job_id=str(promote_memory_job["job_id"]),
     )

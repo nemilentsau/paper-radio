@@ -15,6 +15,7 @@
 ## Episode Angle
 
 - Lead angle: Applied ML before the expensive handoff
+- Reuse decision: extend
 - Brief summary: This episode groups three systems that make real domain bottlenecks more modelable: lifetime earnings for tax policy, 3D molecular geometry, and expert-guided ferroelectric microscopy. The shared tension is that each paper improves an intermediate control surface, but the decisive validation would occur after an expensive handoff to production microsimulation, physical chemistry checks, or live microscope time.
 - Selection rationale: A generic missing-baselines angle would be true but too broad. This batch has a sharper common shape: every paper is valuable because it enters a real domain workflow before the user spends scarce policy attention, chemistry validation effort, or microscope time. The critique is not that proxies are useless; it is that the claimed operational handoff remains under-tested.
 
@@ -70,6 +71,7 @@ provenance. Important review details should be synthesized into `research_dossie
 Use the uploaded research dossier as the controlling factual source material for a NotebookLM Deep Dive.
 Keep the tone analytical and concrete.
 Use this lead angle as the organizing frame: Applied ML before the expensive handoff
+Respect this editorial continuity decision: extend
 Preserve critique, uncertainty, and paper-to-paper comparisons.
 Discuss both research quality and podcast value.
 If one or two original paper sources are also uploaded, use them only to sharpen details about those anchor papers.

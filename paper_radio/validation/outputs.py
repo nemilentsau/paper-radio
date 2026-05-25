@@ -12,6 +12,7 @@ from paper_radio.episodes.angles import (
     episode_angle_path,
 )
 from paper_radio.episodes.notebooklm_handoff import validate_notebooklm_handoff
+from paper_radio.episodes.research_ideas import research_ideas_markdown_path_for_job
 from paper_radio.memory.cards import MemoryValidationError, validate_memory_update_record
 from paper_radio.records.papers import paper_markdown_relpath, paper_pdf_relpath
 from paper_radio.triage.records import TRIAGE_DECISIONS, normalize_triage_decision, read_triage_json
@@ -68,6 +69,27 @@ SOURCE_DOSSIER_FIELDS = {
     "citations",
     "missing_inputs",
 }
+RESEARCH_IDEA_FIELDS = {
+    "title",
+    "seed_papers",
+    "research_question",
+    "scenario",
+    "why_it_is_interesting",
+    "serious_version",
+    "tractable_first_step",
+    "project_shape",
+    "estimated_effort",
+    "priority",
+    "citations",
+}
+RESEARCH_IDEAS_FIELDS = {
+    "episode_id",
+    "title",
+    "episode_type",
+    "ideas",
+    "citations",
+    "missing_inputs",
+}
 EPISODE_ANGLE_FIELDS = {
     "lead_angle",
     "brief_summary",
@@ -107,6 +129,22 @@ MIN_UPLOAD_RATIONALE_CHARS = 24
 MIN_LEAD_ANGLE_CHARS = 12
 MIN_ANGLE_SUMMARY_CHARS = 80
 MIN_ANGLE_RATIONALE_CHARS = 80
+MIN_RESEARCH_IDEA_TITLE_CHARS = 8
+MIN_RESEARCH_IDEA_TEXT_CHARS = 40
+RESEARCH_IDEA_EFFORTS = {"tiny", "small", "medium", "large"}
+RESEARCH_IDEA_PROJECT_SHAPES = {"quick_probe", "focused_project", "ambitious_direction"}
+RESEARCH_IDEA_PRIORITIES = {"primary", "secondary"}
+RESEARCH_IDEA_INTERNAL_JUSTIFICATION_PHRASES = (
+    "paper radio",
+    "future episode",
+    "future episodes",
+    "this episode",
+    "podcast",
+    "listener",
+    "listeners",
+    "editorial lens",
+    "episode segment",
+)
 
 
 class OutputValidationError(RuntimeError):
@@ -460,6 +498,151 @@ def validate_source_dossier_files(root: Path, job: Mapping[str, object]) -> None
         raise OutputValidationError(f"Source dossier output is not production-ready:\n- {error}") from error
 
 
+def _research_idea_text_error(
+    value: object,
+    field: str,
+    label: str,
+    minimum: int = MIN_RESEARCH_IDEA_TEXT_CHARS,
+) -> str | None:
+    if not isinstance(value, str) or len(value.strip()) < minimum:
+        return f"{label} has too-short field `{field}`"
+    if _is_placeholder(value):
+        return f"{label} has placeholder field `{field}`"
+    return None
+
+
+def _research_idea_citation_errors(value: object, label: str) -> list[str]:
+    errors: list[str] = []
+    if not isinstance(value, list) or not value:
+        return [f"{label} has empty field `citations`"]
+    for item in value:
+        if not isinstance(item, str) or len(item.strip()) < MIN_TRIAGE_LIST_ITEM_CHARS:
+            errors.append(f"{label} has too-short item in `citations`")
+            break
+        if _is_placeholder(item):
+            errors.append(f"{label} has placeholder item in `citations`")
+            break
+    return errors
+
+
+def _research_idea_standalone_interest_error(value: object, label: str) -> str | None:
+    if not isinstance(value, str):
+        return None
+    folded = re.sub(r"\s+", " ", value.casefold())
+    for phrase in RESEARCH_IDEA_INTERNAL_JUSTIFICATION_PHRASES:
+        if phrase in folded:
+            return f"{label} justifies interest with internal episode framing"
+    return None
+
+
+def validate_research_ideas_record(
+    job: Mapping[str, object], output: Mapping[str, Any], root: Path | None = None
+) -> None:
+    errors: list[str] = []
+    missing = RESEARCH_IDEAS_FIELDS - set(output)
+    extra = set(output) - RESEARCH_IDEAS_FIELDS
+    if missing:
+        errors.append(f"research ideas output is missing fields: {', '.join(sorted(missing))}")
+    if extra:
+        errors.append(f"research ideas output has unexpected fields: {', '.join(sorted(extra))}")
+    for field in ("episode_id", "title", "episode_type"):
+        expected = job.get(field)
+        if expected is not None and output.get(field) != expected:
+            errors.append(f"research ideas output has {field} {output.get(field)!r}, expected {expected!r}")
+
+    paper_ids = {str(paper_id) for paper_id in _job_items(job, "paper_ids")}
+    ideas = output.get("ideas")
+    if not isinstance(ideas, list) or not ideas:
+        errors.append("research ideas output ideas must contain at least one idea")
+    elif len(ideas) > 5:
+        errors.append("research ideas output ideas must contain at most five ideas")
+    else:
+        for index, idea in enumerate(ideas):
+            label = f"research ideas output ideas[{index}]"
+            if not isinstance(idea, Mapping):
+                errors.append(f"{label} must be an object")
+                continue
+            missing_fields = RESEARCH_IDEA_FIELDS - set(idea)
+            extra_fields = set(idea) - RESEARCH_IDEA_FIELDS
+            if missing_fields:
+                errors.append(f"{label} is missing fields: {', '.join(sorted(missing_fields))}")
+            if extra_fields:
+                errors.append(f"{label} has unexpected fields: {', '.join(sorted(extra_fields))}")
+            for field, minimum in (
+                ("title", MIN_RESEARCH_IDEA_TITLE_CHARS),
+                ("research_question", MIN_RESEARCH_IDEA_TEXT_CHARS),
+                ("scenario", MIN_RESEARCH_IDEA_TEXT_CHARS),
+                ("why_it_is_interesting", MIN_RESEARCH_IDEA_TEXT_CHARS),
+                ("serious_version", MIN_RESEARCH_IDEA_TEXT_CHARS),
+                ("tractable_first_step", MIN_RESEARCH_IDEA_TEXT_CHARS),
+            ):
+                error = _research_idea_text_error(idea.get(field), field, label, minimum)
+                if error:
+                    errors.append(error)
+            standalone_error = _research_idea_standalone_interest_error(idea.get("why_it_is_interesting"), label)
+            if standalone_error:
+                errors.append(standalone_error)
+            seed_papers = idea.get("seed_papers")
+            if not isinstance(seed_papers, list) or not seed_papers:
+                errors.append(f"{label} has empty field `seed_papers`")
+            else:
+                unknown_seed_papers = sorted(
+                    str(paper_id) for paper_id in seed_papers if str(paper_id) not in paper_ids
+                )
+                if unknown_seed_papers:
+                    errors.append(f"{label} has unknown seed_papers: {', '.join(unknown_seed_papers)}")
+            if idea.get("estimated_effort") not in RESEARCH_IDEA_EFFORTS:
+                errors.append(f"{label} has invalid estimated_effort {idea.get('estimated_effort')!r}")
+            if idea.get("project_shape") not in RESEARCH_IDEA_PROJECT_SHAPES:
+                errors.append(f"{label} has invalid project_shape {idea.get('project_shape')!r}")
+            if idea.get("priority") not in RESEARCH_IDEA_PRIORITIES:
+                errors.append(f"{label} has invalid priority {idea.get('priority')!r}")
+            errors.extend(_research_idea_citation_errors(idea.get("citations"), label))
+
+    missing_inputs = output.get("missing_inputs")
+    if not isinstance(missing_inputs, list) or missing_inputs:
+        errors.append("research ideas output must have missing_inputs == []")
+    citations = output.get("citations")
+    if not isinstance(citations, list) or not citations:
+        errors.append("research ideas output must cite local source dossier inputs")
+    else:
+        required_citations = [
+            str(job.get("bundle_output_path", "")),
+            *[str(path) for path in _job_items(job, "review_paths")],
+        ]
+        for citation in required_citations:
+            if citation and citation not in citations:
+                errors.append(f"research ideas output does not cite {citation}")
+    if errors:
+        raise OutputValidationError("Research ideas output is not production-ready:\n- " + "\n- ".join(errors))
+
+
+def validate_research_ideas_files(root: Path, job: Mapping[str, object]) -> None:
+    output_path = resolve_project_path(root, job["output_path"])
+    markdown_path = research_ideas_markdown_path_for_job(root, job)
+    if not output_path.exists():
+        raise OutputValidationError(
+            f"Research ideas output is not production-ready:\n- {display_path(output_path, root)} is missing"
+        )
+    if not markdown_path.exists():
+        raise OutputValidationError(
+            f"Research ideas output is not production-ready:\n- {display_path(markdown_path, root)} is missing"
+        )
+    try:
+        output = read_json(output_path)
+    except json.JSONDecodeError as error:
+        raise OutputValidationError(
+            "Research ideas output is not production-ready:\n"
+            f"- {display_path(output_path, root)} is not valid JSON: {error}"
+        ) from error
+    if not isinstance(output, Mapping):
+        raise OutputValidationError(
+            "Research ideas output is not production-ready:\n"
+            f"- {display_path(output_path, root)} must contain an object"
+        )
+    validate_research_ideas_record(job, output, root=root)
+
+
 def validate_job_output(root: Path, job: Mapping[str, object]) -> None:
     kind = str(job.get("kind", ""))
     if kind == "triage":
@@ -469,6 +652,8 @@ def validate_job_output(root: Path, job: Mapping[str, object]) -> None:
         validate_review_file(root, str(job["paper_id"]))
     elif kind == "source_dossier":
         validate_source_dossier_files(root, job)
+    elif kind == "research_ideas":
+        validate_research_ideas_files(root, job)
     elif kind == "promote_memory":
         output_path = resolve_project_path(root, job["output_path"])
         if not output_path.exists():

@@ -15,6 +15,7 @@
 ## Episode Angle
 
 - Lead angle: Hidden interfaces around frontier ML systems
+- Reuse decision: hybrid
 - Brief summary: This episode rotates from a generic proxy-gap lead toward the interfaces where frontier claims now succeed or fail: retrieval, citations, KV caches, recurrent state, self-rewriting harnesses, reward vectors, tokenizers, and elasticities.
 - Selection rationale: The proxy-gap theme remains present, but the more specific and fresh lead is that failure surfaces have moved into interfaces around the model. A hybrid decision preserves continuity without making the series sound stuck.
 
@@ -91,6 +92,7 @@ provenance. Important review details should be synthesized into `research_dossie
 Use the uploaded research dossier as the controlling factual source material for a NotebookLM Deep Dive.
 Keep the tone analytical and concrete.
 Use this lead angle as the organizing frame: Hidden interfaces around frontier ML systems
+Respect this editorial continuity decision: hybrid
 Preserve critique, uncertainty, and paper-to-paper comparisons.
 Discuss both research quality and podcast value.
 If one or two original paper sources are also uploaded, use them only to sharpen details about those anchor papers.

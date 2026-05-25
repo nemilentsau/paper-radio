@@ -1,13 +1,15 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
-from paper_radio.agents.contracts import schema_for_kind, schema_path_for_kind
+from paper_radio.agents.contracts import JOB_CONTRACTS, schema_for_kind, schema_path_for_kind
 from paper_radio.agents.jobs import write_agent_job_artifacts
 from paper_radio.core.config import PROJECT_ROOT
-from paper_radio.prompts import build_job_prompt, build_source_dossier_prompt
+from paper_radio.prompts import build_job_prompt, build_research_ideas_prompt, build_source_dossier_prompt
 
 
 class AgentJobsTest(unittest.TestCase):
@@ -19,12 +21,28 @@ class AgentJobsTest(unittest.TestCase):
         self.assertEqual(schema_path_for_kind("review"), "agent_jobs/schemas/review-record.schema.json")
         self.assertIn("episode_angle", schema_for_kind("source_dossier")["required"])
         self.assertIn("research_dossier_markdown", schema_for_kind("source_dossier")["required"])
+        self.assertIn("ideas", schema_for_kind("research_ideas")["required"])
         self.assertEqual(schema_for_kind("source_dossier"), self._schema(schema_path_for_kind("source_dossier")))
+
+    def test_codex_contracts_pin_full_model_and_reasoning_levels(self):
+        contracts = {contract.kind: contract for contract in JOB_CONTRACTS}
+
+        for contract in contracts.values():
+            model = str(contract.codex_model)
+            self.assertEqual(model, "gpt-5.5")
+            self.assertNotIn("mini", model)
+
+        self.assertEqual(contracts["triage"].codex_reasoning_effort, "medium")
+        self.assertEqual(contracts["review"].codex_reasoning_effort, "high")
+        self.assertEqual(contracts["source_dossier"].codex_reasoning_effort, "high")
+        self.assertEqual(contracts["research_ideas"].codex_reasoning_effort, "xhigh")
+        self.assertEqual(contracts["promote_memory"].codex_reasoning_effort, "high")
 
     def test_schemas_define_standalone_paper_radio_records(self):
         triage_schema = self._schema(schema_path_for_kind("triage"))
         review_schema = self._schema(schema_path_for_kind("review"))
         source_schema = self._schema(schema_path_for_kind("source_dossier"))
+        research_schema = self._schema(schema_path_for_kind("research_ideas"))
         memory_schema = self._schema(schema_path_for_kind("promote_memory"))
 
         self.assertIn("paper_id", triage_schema["required"])
@@ -51,6 +69,20 @@ class AgentJobsTest(unittest.TestCase):
             1,
         )
         self.assertEqual(source_schema["properties"]["recommended_upload_sources"]["maxItems"], 2)
+        self.assertEqual(research_schema["properties"]["ideas"]["maxItems"], 5)
+        self.assertEqual(
+            research_schema["properties"]["ideas"]["items"]["properties"]["estimated_effort"]["enum"],
+            ["tiny", "small", "medium", "large"],
+        )
+        self.assertEqual(
+            research_schema["properties"]["ideas"]["items"]["properties"]["project_shape"]["enum"],
+            ["quick_probe", "focused_project", "ambitious_direction"],
+        )
+        self.assertEqual(
+            research_schema["properties"]["ideas"]["items"]["properties"]["priority"]["enum"],
+            ["primary", "secondary"],
+        )
+        self.assertNotIn("backlog_ideas", research_schema["properties"])
         self.assertIn("updates", memory_schema["required"])
         self.assertEqual(memory_schema["properties"]["updates"]["maxItems"], 3)
 
@@ -77,6 +109,7 @@ class AgentJobsTest(unittest.TestCase):
             self.assertTrue((root / "agent_jobs" / "schemas" / "triage-record.schema.json").exists())
             self.assertTrue((root / "agent_jobs" / "schemas" / "review-record.schema.json").exists())
             self.assertTrue((root / "agent_jobs" / "schemas" / "source-dossier.schema.json").exists())
+            self.assertTrue((root / "agent_jobs" / "schemas" / "research-ideas.schema.json").exists())
             self.assertTrue((root / "agent_jobs" / "schemas" / "memory-update.schema.json").exists())
             self.assertTrue((root / "agent_jobs" / "README.md").exists())
 
@@ -86,6 +119,98 @@ class AgentJobsTest(unittest.TestCase):
             self.assertIn("research_dossier_markdown", source_schema["required"])
             self.assertIn("recommended_upload_sources", source_schema["required"])
             self.assertNotIn("schema_path", cleaned_manifest[0])
+
+    def test_research_ideas_prompt_embeds_dossier_and_reviews(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            episode_dir = root / "episodes" / "2026-05-12" / "01_peft"
+            bundle_dir = episode_dir / "notebooklm_bundle"
+            review_path = root / "data" / "reviews" / "arxiv-2604.01694.json"
+            bundle_dir.mkdir(parents=True)
+            review_path.parent.mkdir(parents=True)
+            (episode_dir / "script.json").write_text(
+                json.dumps({"episode_id": "episode-2026-05-12-01", "episode_angle": {"lead_angle": "Ethics gap"}}),
+                encoding="utf-8",
+            )
+            (bundle_dir / "research_dossier.md").write_text(
+                "### arxiv-2604.01694: Clinical ethics value profiles in medical LLMs",
+                encoding="utf-8",
+            )
+            review_path.write_text(
+                json.dumps(
+                    {
+                        "paper_id": "arxiv-2604.01694",
+                        "one_line_claim": "Medical LLMs encode stable ethics value profiles.",
+                        "citations": ["Review-local citation noise."],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            job = {
+                "job_id": "episode-2026-05-12-01-research-ideas",
+                "kind": "research_ideas",
+                "episode_id": "episode-2026-05-12-01",
+                "title": "Medical LLM ethics roundup",
+                "episode_type": "frontier_ml_roundup",
+                "paper_ids": ["arxiv-2604.01694"],
+                "review_paths": ["data/reviews/arxiv-2604.01694.json"],
+                "source_output_path": "episodes/2026-05-12/01_peft/script.json",
+                "bundle_output_path": "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
+                "research_ideas_markdown_path": "episodes/2026-05-12/01_peft/research_ideas.md",
+            }
+
+            prompt = build_research_ideas_prompt(job, root=root, version="v1")
+
+        self.assertIn("Clinical ethics value profiles", prompt)
+        self.assertIn("Medical LLMs encode stable ethics value profiles.", prompt)
+        self.assertNotIn("Review-local citation noise.", prompt)
+        self.assertIn("agent_jobs/schemas/research-ideas.schema.json", prompt)
+        self.assertIn("episodes/2026-05-12/01_peft/research_ideas.md", prompt)
+        self.assertIn("Do not exile ambitious ideas", prompt)
+        self.assertIn("real serving stack", prompt)
+        self.assertIn("authoring controls create false confidence", prompt)
+        self.assertIn("quick probes, focused projects, or ambitious directions", prompt)
+        self.assertIn("first slice to try without pretending the big version is unimportant", prompt)
+        self.assertIn("not because it helps an episode", prompt)
+
+    def test_research_ideas_prompt_versioning(self):
+        job: dict[str, Any] = {
+            "job_id": "episode-2026-05-12-01-research-ideas",
+            "kind": "research_ideas",
+            "episode_id": "episode-2026-05-12-01",
+            "title": "Medical LLM ethics roundup",
+            "episode_type": "frontier_ml_roundup",
+            "paper_ids": ["arxiv-2604.01694"],
+            "review_paths": ["data/reviews/arxiv-2604.01694.json"],
+            "bundle_output_path": "episodes/2026-05-12/01_ethics/notebooklm_bundle/research_dossier.md",
+            "research_ideas_markdown_path": "episodes/2026-05-12/01_ethics/research_ideas.md",
+        }
+
+        v1 = build_research_ideas_prompt(job, version="v1")
+        v2 = build_research_ideas_prompt(job, version="v2")
+
+        # The default selects v2, and the two versions differ in guidance.
+        self.assertEqual(build_research_ideas_prompt(job), v2)
+        self.assertNotEqual(v1, v2)
+
+        # Versioning only swaps the guidance; both versions embed the same inputs.
+        for prompt in (v1, v2):
+            self.assertIn("agent_jobs/schemas/research-ideas.schema.json", prompt)
+            self.assertIn("episodes/2026-05-12/01_ethics/research_ideas.md", prompt)
+            self.assertIn(
+                "episodes/2026-05-12/01_ethics/notebooklm_bundle/research_dossier.md", prompt
+            )
+
+        # v2 adds the count/distinctness/build-on-method guidance and rebalances the example pair.
+        self.assertIn("Ideas must not overlap", v2)
+        self.assertIn("build on, extend, generalize, or repurpose", v2)
+        self.assertNotIn("authoring controls create false confidence", v2)
+
+        # The env var overrides the default; an unknown value falls back to v2.
+        with mock.patch.dict(os.environ, {"PAPER_RADIO_RESEARCH_IDEAS_PROMPT_VERSION": "v1"}):
+            self.assertEqual(build_research_ideas_prompt(job), v1)
+        with mock.patch.dict(os.environ, {"PAPER_RADIO_RESEARCH_IDEAS_PROMPT_VERSION": "bogus"}):
+            self.assertEqual(build_research_ideas_prompt(job), v2)
 
     def test_source_dossier_prompt_embeds_review_records_without_citation_noise(self):
         with tempfile.TemporaryDirectory() as tmp:

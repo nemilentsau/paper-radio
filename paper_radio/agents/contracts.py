@@ -4,6 +4,7 @@ from typing import Any
 
 from paper_radio.contracts.schemas import (
     MEMORY_UPDATE_SCHEMA,
+    RESEARCH_IDEAS_SCHEMA,
     REVIEW_SCHEMA,
     SOURCE_DOSSIER_SCHEMA,
     TRIAGE_SCHEMA,
@@ -12,6 +13,7 @@ from paper_radio.core.config import JOB_MANIFESTS_DIRNAME, JOB_SCHEMAS_DIRNAME
 from paper_radio.core.io import write_json
 
 AGENT_CHOICES = ("codex", "claude")
+CODEX_MODEL = "gpt-5.5"
 
 
 @dataclass(frozen=True)
@@ -45,8 +47,8 @@ JOB_CONTRACTS: tuple[JobContract, ...] = (
         schema_name="triage-record.schema.json",
         schema=TRIAGE_SCHEMA,
         prompt_contract="paper_triage_v1",
-        codex_model="gpt-5.4-mini",
-        codex_reasoning_effort="low",
+        codex_model=CODEX_MODEL,
+        codex_reasoning_effort="medium",
         codex_ignore_user_config=True,
     ),
     JobContract(
@@ -55,6 +57,8 @@ JOB_CONTRACTS: tuple[JobContract, ...] = (
         schema_name="review-record.schema.json",
         schema=REVIEW_SCHEMA,
         prompt_contract="paper_review_v1",
+        codex_model=CODEX_MODEL,
+        codex_reasoning_effort="high",
     ),
     JobContract(
         kind="source_dossier",
@@ -62,6 +66,17 @@ JOB_CONTRACTS: tuple[JobContract, ...] = (
         schema_name="source-dossier.schema.json",
         schema=SOURCE_DOSSIER_SCHEMA,
         prompt_contract="notebooklm_factual_source_dossier_v1",
+        codex_model=CODEX_MODEL,
+        codex_reasoning_effort="high",
+    ),
+    JobContract(
+        kind="research_ideas",
+        manifest_name="research-ideas.jsonl",
+        schema_name="research-ideas.schema.json",
+        schema=RESEARCH_IDEAS_SCHEMA,
+        prompt_contract="small_research_ideas_v1",
+        codex_model=CODEX_MODEL,
+        codex_reasoning_effort="xhigh",
     ),
     JobContract(
         kind="promote_memory",
@@ -69,6 +84,8 @@ JOB_CONTRACTS: tuple[JobContract, ...] = (
         schema_name="memory-update.schema.json",
         schema=MEMORY_UPDATE_SCHEMA,
         prompt_contract="memory_update_v1",
+        codex_model=CODEX_MODEL,
+        codex_reasoning_effort="high",
     ),
 )
 
