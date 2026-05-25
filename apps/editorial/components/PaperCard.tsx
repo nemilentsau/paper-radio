@@ -50,9 +50,7 @@ export function PaperCard({
               );
             })}
           </div>
-        ) : (
-          <span className="text-xs font-semibold text-slate-400">No episode usage yet</span>
-        )}
+        ) : null}
         {showActions ? <PaperDecisionButtons paper={paper} /> : null}
       </div>
     </article>
@@ -71,4 +69,3 @@ function episodePathToHref(episodePath: string) {
   const match = /^episodes\/([^/]+)\/([^/]+)$/.exec(episodePath);
   return match ? `/episodes/${match[1]}/${match[2]}` : "";
 }
-
