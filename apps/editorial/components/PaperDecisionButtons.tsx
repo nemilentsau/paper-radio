@@ -1,24 +1,30 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Archive, Bookmark, Star, X } from "lucide-react";
+import { Bookmark, Star, X } from "lucide-react";
 import type { PaperRow } from "@/lib/types";
 
 const actions = [
-  { status: "starred", label: "Star", icon: Star },
-  { status: "saved_for_later", label: "Save", icon: Bookmark },
-  { status: "rejected", label: "Reject", icon: X },
-  { status: "archived", label: "Archive", icon: Archive },
-].filter((item) => item.status !== "archived");
+  { status: "starred", label: "Star", activeLabel: "Starred", clearLabel: "Unstar", icon: Star },
+  { status: "saved_for_later", label: "Save", activeLabel: "Saved", clearLabel: "Unsave", icon: Bookmark },
+  { status: "rejected", label: "Reject", activeLabel: "Rejected", clearLabel: "Unreject", icon: X },
+];
 
 export function PaperDecisionButtons({ paper }: { paper: PaperRow }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState("");
+  const [currentStatus, setCurrentStatus] = useState(paper.editorial?.status ?? "new");
+
+  useEffect(() => {
+    setCurrentStatus(paper.editorial?.status ?? "new");
+  }, [paper.editorial?.status, paper.paper_id]);
 
   async function save(status: string) {
     setError("");
+    const previousStatus = currentStatus;
+    setCurrentStatus(status);
     const response = await fetch("/api/paper-decisions", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -31,6 +37,7 @@ export function PaperDecisionButtons({ paper }: { paper: PaperRow }) {
     });
     if (!response.ok) {
       const body = await response.json();
+      setCurrentStatus(previousStatus);
       setError(body.error ?? "Unable to save decision");
       return;
     }
@@ -41,17 +48,26 @@ export function PaperDecisionButtons({ paper }: { paper: PaperRow }) {
     <div className="flex flex-wrap items-center gap-2">
       {actions.map((action) => {
         const Icon = action.icon;
+        const isActive = currentStatus === action.status;
+        const nextStatus = isActive ? "new" : action.status;
+        const label = isActive ? action.activeLabel : action.label;
+        const title = isActive ? action.clearLabel : action.label;
         return (
           <button
             key={action.status}
             type="button"
-            onClick={() => save(action.status)}
+            onClick={() => save(nextStatus)}
             disabled={isPending}
-            title={action.label}
-            className="inline-flex h-8 items-center gap-1 rounded-md border border-line bg-white px-2 text-xs font-semibold text-slate-700 hover:bg-paper disabled:opacity-60"
+            title={title}
+            aria-pressed={isActive}
+            className={`inline-flex h-8 items-center gap-1 rounded-md border px-2 text-xs font-semibold disabled:opacity-60 ${
+              isActive
+                ? "border-accent bg-accent text-white hover:bg-accent/90"
+                : "border-line bg-white text-slate-700 hover:bg-paper"
+            }`}
           >
-            <Icon className="h-3.5 w-3.5" aria-hidden />
-            {action.label}
+            <Icon className="h-3.5 w-3.5" fill={isActive ? "currentColor" : "none"} aria-hidden />
+            {label}
           </button>
         );
       })}
@@ -59,4 +75,3 @@ export function PaperDecisionButtons({ paper }: { paper: PaperRow }) {
     </div>
   );
 }
-
