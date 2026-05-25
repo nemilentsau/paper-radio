@@ -200,6 +200,54 @@ class CliTest(unittest.TestCase):
         self.assertEqual(audio_args.command, "init-audio-review")
         self.assertTrue(audio_args.overwrite)
 
+    def test_parser_accepts_editorial_commands(self):
+        parser = build_parser()
+
+        index_args = parser.parse_args(["editorial-index"])
+        paper_args = parser.parse_args(
+            [
+                "editorial-save-paper-decision",
+                "--paper-id",
+                "arxiv-2605.20158",
+                "--status",
+                "starred",
+                "--notes",
+                "Strong hook.",
+                "--tags",
+                "medical, grounding",
+            ]
+        )
+        episode_args = parser.parse_args(
+            [
+                "editorial-save-episode-review",
+                "--episode-path",
+                "episodes/2026-05-24/01_frontier_ml_roundup",
+                "--status",
+                "needs_review",
+            ]
+        )
+        idea_args = parser.parse_args(
+            [
+                "editorial-save-research-idea",
+                "--idea-id",
+                "visual-grounding",
+                "--title",
+                "Visual grounding failures",
+                "--status",
+                "seed",
+                "--paper-id",
+                "arxiv-2605.20158",
+            ]
+        )
+
+        self.assertEqual(index_args.command, "editorial-index")
+        self.assertEqual(paper_args.command, "editorial-save-paper-decision")
+        self.assertEqual(paper_args.status, "starred")
+        self.assertEqual(episode_args.command, "editorial-save-episode-review")
+        self.assertEqual(episode_args.status, "needs_review")
+        self.assertEqual(idea_args.command, "editorial-save-research-idea")
+        self.assertEqual(idea_args.paper_id, ["arxiv-2605.20158"])
+
 
 if __name__ == "__main__":
     unittest.main()

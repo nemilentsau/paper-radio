@@ -2,9 +2,14 @@
 .ruff_cache/
 .uv-cache/
 .worktrees/
+.DS_Store
 __pycache__/
 *.py[cod]
 *.egg-info/
+node_modules/
+.next/
+.next-*/
+*.tsbuildinfo
 data/raw/pdfs/
 
 # Generated Paper Radio caches and raw provenance.

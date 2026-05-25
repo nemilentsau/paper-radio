@@ -11,6 +11,8 @@ from paper_radio.discovery.applied_domains import fetch_applied_domain_portfolio
 from paper_radio.discovery.arxiv import ArxivApiError, ArxivThrottleError, fetch_recent_candidates, ingest_arxiv_ids
 from paper_radio.discovery.candidate_sources import CANDIDATE_SOURCE_CHOICES
 from paper_radio.discovery.source_fetch import fetch_paper_source
+from paper_radio.editorial.index import build_editorial_index
+from paper_radio.editorial.records import save_episode_review, save_paper_decision, save_research_idea
 from paper_radio.episodes.audio_review import write_audio_review_template
 from paper_radio.episodes.audit import audit_episodes, validate_episode_artifacts
 from paper_radio.episodes.daily import (
@@ -198,6 +200,50 @@ def cmd_audit_episodes(args: argparse.Namespace) -> None:
 def cmd_init_audio_review(args: argparse.Namespace) -> None:
     path = write_audio_review_template(PROJECT_ROOT, args.episode_path, overwrite=args.overwrite)
     print(json.dumps({"audio_review_path": str(path)}, indent=2))
+
+
+def _split_csv(value: str | None) -> list[str]:
+    if not value:
+        return []
+    return [item.strip() for item in value.split(",") if item.strip()]
+
+
+def cmd_editorial_index(args: argparse.Namespace) -> None:
+    print(json.dumps(build_editorial_index(PROJECT_ROOT), indent=2))
+
+
+def cmd_editorial_save_paper_decision(args: argparse.Namespace) -> None:
+    row = save_paper_decision(
+        PROJECT_ROOT,
+        paper_id=args.paper_id,
+        status=args.status,
+        notes=args.notes or "",
+        tags=_split_csv(args.tags),
+    )
+    print(json.dumps(row, indent=2))
+
+
+def cmd_editorial_save_episode_review(args: argparse.Namespace) -> None:
+    row = save_episode_review(
+        PROJECT_ROOT,
+        episode_path=args.episode_path,
+        status=args.status,
+        notes=args.notes or "",
+    )
+    print(json.dumps(row, indent=2))
+
+
+def cmd_editorial_save_research_idea(args: argparse.Namespace) -> None:
+    row = save_research_idea(
+        PROJECT_ROOT,
+        idea_id=args.idea_id,
+        title=args.title,
+        status=args.status,
+        notes=args.notes or "",
+        paper_ids=args.paper_id,
+        tags=_split_csv(args.tags),
+    )
+    print(json.dumps(row, indent=2))
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -432,6 +478,46 @@ def build_parser() -> argparse.ArgumentParser:
     audio_review_parser.add_argument("--episode-path", required=True, help="Episode dir")
     audio_review_parser.add_argument("--overwrite", action="store_true", help="Overwrite an existing template")
     audio_review_parser.set_defaults(func=cmd_init_audio_review)
+
+    editorial_index_parser = subparsers.add_parser("editorial-index")
+    editorial_index_parser.set_defaults(func=cmd_editorial_index)
+
+    paper_decision_parser = subparsers.add_parser("editorial-save-paper-decision")
+    paper_decision_parser.add_argument("--paper-id", required=True, help="Stored paper ID")
+    paper_decision_parser.add_argument(
+        "--status",
+        required=True,
+        choices=["new", "starred", "assigned", "rejected", "used", "saved_for_later"],
+        help="Human paper decision status",
+    )
+    paper_decision_parser.add_argument("--notes", default="", help="Human notes")
+    paper_decision_parser.add_argument("--tags", default="", help="Comma-separated tags")
+    paper_decision_parser.set_defaults(func=cmd_editorial_save_paper_decision)
+
+    episode_review_parser = subparsers.add_parser("editorial-save-episode-review")
+    episode_review_parser.add_argument("--episode-path", required=True, help="Episode dir")
+    episode_review_parser.add_argument(
+        "--status",
+        required=True,
+        choices=["generated", "needs_review", "needs_revision", "approved", "ready_for_notebooklm", "archived"],
+        help="Human episode review status",
+    )
+    episode_review_parser.add_argument("--notes", default="", help="Human notes")
+    episode_review_parser.set_defaults(func=cmd_editorial_save_episode_review)
+
+    research_idea_parser = subparsers.add_parser("editorial-save-research-idea")
+    research_idea_parser.add_argument("--idea-id", required=True, help="Stable idea ID")
+    research_idea_parser.add_argument("--title", required=True, help="Working idea title")
+    research_idea_parser.add_argument(
+        "--status",
+        required=True,
+        choices=["seed", "collecting_papers", "shaping_angle", "ready_to_run", "promoted", "archived"],
+        help="Research idea status",
+    )
+    research_idea_parser.add_argument("--notes", default="", help="Human notes")
+    research_idea_parser.add_argument("--paper-id", action="append", default=[], help="Attached paper ID")
+    research_idea_parser.add_argument("--tags", default="", help="Comma-separated tags")
+    research_idea_parser.set_defaults(func=cmd_editorial_save_research_idea)
 
     return parser
 

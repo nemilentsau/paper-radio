@@ -136,3 +136,52 @@ The API should derive schema paths and job contracts from
 4. Add human notes and selection persistence.
 5. Add safe buttons that call existing CLI commands.
 6. Only then add richer review editing and memory curation.
+
+## Initial Editorial Console
+
+The first local console lives in `apps/editorial`. It is a Next.js + Tailwind
+app whose server routes call the existing Python pipeline through `uv run
+paper-radio ...`.
+
+Canonical pipeline logic remains in Python:
+
+- `uv run paper-radio editorial-index` returns the joined view of episodes,
+  papers, generated reviews, readiness, and human overlays.
+- `uv run paper-radio editorial-save-paper-decision` persists paper status,
+  notes, and tags in `data/editorial/paper_decisions.jsonl`.
+- `uv run paper-radio editorial-save-episode-review` persists episode review
+  status and notes in `data/editorial/episode_reviews.jsonl`.
+- `uv run paper-radio editorial-save-research-idea` persists planning ideas in
+  `data/editorial/research_ideas.jsonl`.
+
+Run the console locally with:
+
+```bash
+cd apps/editorial
+npm install
+npm run dev
+```
+
+The frontend should keep writes narrow: human editorial records first, structured
+episode-angle editing later, and production runs only through the existing
+ordered episode runner.
+
+## Storage Direction
+
+The initial console reads from the filesystem because generated artifacts already
+live there and the Python pipeline owns their contracts. That is useful for the
+first vertical slice, but it should not become the long-term query layer.
+
+Use SQLite once the console needs durable editorial search and calendar-style
+navigation beyond simple file scans. The likely split:
+
+- Generated artifacts remain filesystem outputs of the reproducible pipeline.
+- SQLite stores human editorial state, indexed artifact metadata, calendar rows,
+  paper decisions, research ideas, and saved searches.
+- A Python sync command rebuilds or refreshes SQLite from `episodes/`, `data/`,
+  and `agent_jobs/` without mutating generated records.
+- Next.js reads calendar/search views from SQLite through Python-backed commands
+  or a small local API boundary.
+
+This keeps the pipeline reproducible while giving the review UI real query
+semantics instead of treating directory walks as an application database.
