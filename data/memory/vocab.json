@@ -21,6 +21,14 @@
       ],
       "rationale": "Captures recurring failures where models fail to update, stop too early, or remain overconfident under new evidence."
     },
+    "hidden-work-accounting": {
+      "aliases": [
+        "offstage compute",
+        "hidden state accounting",
+        "undercounted machinery"
+      ],
+      "rationale": "Captures recurring frontier-ML evaluation failures where improvements depend on hidden compute, state, scaffolding, baseline choices, or partial system costs that are not counted in the deployment-relevant unit."
+    },
     "proxy-workflow-validation": {
       "aliases": [
         "workflow surrogate mismatch",
