@@ -21,7 +21,7 @@ This gives us broader coverage without increasing deep-review cost or building a
 Use a new episode type:
 
 ```text
-applied_domain_llm_roundup
+applied_domain_ml_roundup
 ```
 
 Default discovery now uses a ten-preset portfolio and narrows only when a run

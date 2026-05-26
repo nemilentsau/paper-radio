@@ -16,6 +16,7 @@ from paper_radio.discovery.arxiv import (
     build_arxiv_search_query_url,
     build_submitted_date_search_query,
     fetch_arxiv_records,
+    fetch_arxiv_records_until_exhausted,
     fetch_text,
     parse_arxiv_atom,
 )
@@ -116,6 +117,30 @@ class ArxivTest(unittest.TestCase):
             papers = fetch_arxiv_records("cat:cs.LG", source_type="arxiv_recent", max_results=0)
 
         self.assertEqual(papers, [])
+
+    def test_fetch_arxiv_records_until_exhausted_respects_record_cap(self):
+        fetched_urls: list[str] = []
+
+        def fake_fetch_text(url: str) -> str:
+            fetched_urls.append(url)
+            return SAMPLE_ATOM
+
+        with patch("paper_radio.discovery.arxiv.fetch_text", side_effect=fake_fetch_text):
+            papers = fetch_arxiv_records_until_exhausted(
+                "cat:cs.LG",
+                source_type="arxiv_recent",
+                page_size=50,
+                max_records=1,
+            )
+
+        query = parse_qs(urlparse(fetched_urls[0]).query)
+        self.assertEqual(query["max_results"], ["1"])
+        self.assertEqual([paper.paper_id for paper in papers], ["arxiv-2604.01694"])
+        self.assertEqual(len(fetched_urls), 1)
+
+    def test_fetch_arxiv_records_until_exhausted_rejects_invalid_record_cap(self):
+        with self.assertRaisesRegex(ValueError, "max_records must be positive"):
+            fetch_arxiv_records_until_exhausted("cat:cs.LG", source_type="arxiv_recent", max_records=0)
 
     def test_fetch_text_waits_between_legacy_api_requests_and_records_completion(self):
         with tempfile.TemporaryDirectory() as tmp:

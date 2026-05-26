@@ -55,6 +55,29 @@ def small_preset(*, min_candidates: int = 1) -> DiscoveryPreset:
     )
 
 
+def overlapping_preset() -> DiscoveryPreset:
+    return DiscoveryPreset(
+        name="applied",
+        output_name="arxiv_applied_domain",
+        default_episode_slug="02_applied_domain_ml_roundup",
+        default_episode_type="applied_domain_ml_roundup",
+        default_title_template="Applied-domain ML roundup for {run_date}",
+        min_candidates=1,
+        queries=(
+            DiscoveryQuery(
+                name="bio_medicine",
+                label="Bio, medicine, and clinical workflows",
+                category_groups=(("q-bio.QM",), ("cs.CL",)),
+            ),
+            DiscoveryQuery(
+                name="scientific_discovery",
+                label="Scientific literature and discovery workflows",
+                category_groups=(("q-bio.QM",), ("cs.CL",)),
+            ),
+        ),
+    )
+
+
 class DiscoveryPresetsTest(unittest.TestCase):
     def test_config_exposes_two_top_level_discovery_presets(self):
         presets = load_discovery_presets(Path.cwd())
@@ -97,7 +120,8 @@ class DiscoveryPresetsTest(unittest.TestCase):
                     small_preset(),
                     run_date="2026-05-25",
                     candidate_date=None,
-                    max_results=100,
+                    page_size=100,
+                    max_candidates_per_query=100,
                     processed_paper_ids=set(),
                 )
 
@@ -109,9 +133,44 @@ class DiscoveryPresetsTest(unittest.TestCase):
         self.assertIn("submittedDate:[202605240000 TO 202605242359]", queries[0])
         self.assertEqual(paths.json_path.name, "arxiv_applied_domain.json")
         self.assertEqual(candidates[0]["candidate_preset"], "applied")
-        self.assertEqual(candidates[0]["candidate_query"], "bio_medicine")
+        self.assertEqual(candidates[0]["candidate_queries"], ["bio_medicine"])
+        self.assertEqual(candidates[0]["candidate_query_labels"], ["Bio, medicine, and clinical workflows"])
         self.assertEqual(candidates[0]["candidate_submitted_date"], "2026-05-24")
         self.assertIn("arXiv query mode: submitted-date preset windows", markdown)
+
+    def test_preset_fetch_merges_overlapping_yaml_queries_without_stale_scalar_query(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            responses = [
+                atom_with_categories("2605.11111", "2026-05-24T00:00:00Z", ["q-bio.QM", "cs.CL"]),
+                EMPTY_ATOM,
+                atom_with_categories("2605.11111", "2026-05-24T00:00:00Z", ["q-bio.QM", "cs.CL"]),
+                EMPTY_ATOM,
+            ]
+
+            def fake_fetch_text(url: str) -> str:
+                return responses.pop(0)
+
+            with patch("paper_radio.discovery.arxiv.fetch_text", side_effect=fake_fetch_text):
+                paths = fetch_candidates_for_preset(
+                    root,
+                    overlapping_preset(),
+                    run_date="2026-05-25",
+                    candidate_date="2026-05-24",
+                    page_size=100,
+                    max_candidates_per_query=100,
+                    processed_paper_ids=set(),
+                )
+
+            candidates = json.loads(paths.json_path.read_text(encoding="utf-8"))
+
+        self.assertNotIn("candidate_query", candidates[0])
+        self.assertEqual(candidates[0]["candidate_queries"], ["bio_medicine", "scientific_discovery"])
+        self.assertEqual(
+            candidates[0]["candidate_query_labels"],
+            ["Bio, medicine, and clinical workflows", "Scientific literature and discovery workflows"],
+        )
+        self.assertEqual(candidates[0]["source_query_category_groups"], [["q-bio.QM"], ["cs.CL"]])
 
     def test_preset_fetch_falls_back_to_d_minus_two_and_d_minus_three_until_minimum_met(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -135,7 +194,8 @@ class DiscoveryPresetsTest(unittest.TestCase):
                     small_preset(min_candidates=2),
                     run_date="2026-05-25",
                     candidate_date=None,
-                    max_results=100,
+                    page_size=100,
+                    max_candidates_per_query=100,
                     processed_paper_ids=set(),
                 )
 
@@ -166,7 +226,8 @@ class DiscoveryPresetsTest(unittest.TestCase):
                     small_preset(),
                     run_date="2026-05-25",
                     candidate_date="2026-05-21",
-                    max_results=100,
+                    page_size=100,
+                    max_candidates_per_query=100,
                     processed_paper_ids=set(),
                 )
 

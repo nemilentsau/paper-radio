@@ -32,7 +32,8 @@ from paper_radio.validation.outputs import (
     validate_review_file,
 )
 
-DEFAULT_DAILY_MAX_RESULTS = 10
+DEFAULT_DAILY_PAGE_SIZE = 10
+DEFAULT_DAILY_MAX_CANDIDATES_PER_QUERY = 10
 
 
 @dataclass(frozen=True)
@@ -124,7 +125,8 @@ def _ensure_candidate_batch(
     root: Path,
     run_date: str,
     candidate_date: str | None,
-    max_results: int,
+    page_size: int,
+    max_candidates_per_query: int | None,
     fresh: bool,
     preset_name: str,
     candidate_path: Path | None,
@@ -142,9 +144,36 @@ def _ensure_candidate_batch(
         preset,
         run_date=run_date,
         candidate_date=candidate_date,
-        max_results=max_results,
+        page_size=page_size,
+        max_candidates_per_query=max_candidates_per_query,
     )
     return fetched_paths.json_path, False
+
+
+def _ensure_agent_output(
+    *,
+    root: Path,
+    manifest_kind: str,
+    job_id: str,
+    output_path: Path,
+    agent: str,
+    fresh: bool,
+) -> bool:
+    if fresh:
+        _remove_path(output_path)
+    manifest_path = manifest_path_for_kind(root, manifest_kind)
+    job = find_job(manifest_path, job_id)
+    job_run = False
+    if output_path.exists():
+        try:
+            validate_job_output(root, job)
+        except OutputValidationError:
+            _remove_path(output_path)
+    if not output_path.exists():
+        run_job(manifest_path, job_id, agent, root=root)
+        job_run = True
+    validate_job_output(root, job)
+    return job_run
 
 
 def _ensure_sources(root: Path, paper_ids: list[str]) -> list[str]:
@@ -173,20 +202,14 @@ def _ensure_candidate_shortlist(
         episode_type=episode_type,
     )
     output_path = resolve_project_path(root, plan.output_path)
-    if fresh:
-        _remove_path(output_path)
-    manifest_path = manifest_path_for_kind(root, "candidate_shortlist")
-    job = find_job(manifest_path, plan.job_id)
-    job_run = False
-    if output_path.exists():
-        try:
-            validate_job_output(root, job)
-        except OutputValidationError:
-            _remove_path(output_path)
-    if not output_path.exists():
-        run_job(manifest_path, plan.job_id, agent, root=root)
-        job_run = True
-    validate_job_output(root, job)
+    job_run = _ensure_agent_output(
+        root=root,
+        manifest_kind="candidate_shortlist",
+        job_id=plan.job_id,
+        output_path=output_path,
+        agent=agent,
+        fresh=fresh,
+    )
     return plan.job_id, output_path, job_run, read_candidate_shortlist_paper_ids(output_path)
 
 
@@ -250,27 +273,22 @@ def _ensure_episode_selection(
         max_selected=max_selected,
     )
     output_path = resolve_project_path(root, plan.output_path)
-    if fresh:
-        _remove_path(output_path)
-    manifest_path = manifest_path_for_kind(root, "episode_selection")
-    job = find_job(manifest_path, plan.job_id)
-    job_run = False
-    if output_path.exists():
-        try:
-            validate_job_output(root, job)
-        except OutputValidationError:
-            _remove_path(output_path)
-    if not output_path.exists():
-        run_job(manifest_path, plan.job_id, agent, root=root)
-        job_run = True
-    validate_job_output(root, job)
+    job_run = _ensure_agent_output(
+        root=root,
+        manifest_kind="episode_selection",
+        job_id=plan.job_id,
+        output_path=output_path,
+        agent=agent,
+        fresh=fresh,
+    )
     return plan.job_id, output_path, job_run, read_episode_selection_paper_ids(output_path)
 
 
 def run_daily(
     root: Path = PROJECT_ROOT,
     run_date: str = "",
-    max_results: int = DEFAULT_DAILY_MAX_RESULTS,
+    page_size: int = DEFAULT_DAILY_PAGE_SIZE,
+    max_candidates_per_query: int | None = DEFAULT_DAILY_MAX_CANDIDATES_PER_QUERY,
     episode_slug: str | None = None,
     title: str | None = None,
     episode_type: str | None = None,
@@ -296,7 +314,8 @@ def run_daily(
         root=root,
         run_date=run_date,
         candidate_date=candidate_date,
-        max_results=max_results,
+        page_size=page_size,
+        max_candidates_per_query=max_candidates_per_query,
         fresh=fresh,
         preset_name=preset_name,
         candidate_path=candidate_path,

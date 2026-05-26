@@ -291,6 +291,10 @@ class AgentJobsTest(unittest.TestCase):
                             "title": "SkillOpt: Executive Strategy for Self-Evolving Agent Skills",
                             "abstract": "Agent skills are optimized through scored rollouts and held-out validation.",
                             "categories": ["cs.AI", "cs.CL"],
+                            "candidate_preset": "frontier",
+                            "candidate_queries": ["frontier_ml"],
+                            "candidate_query_labels": ["Frontier ML"],
+                            "source_query_category_groups": [["cs.LG", "cs.CL", "cs.AI"]],
                             "pdf_url": "https://arxiv.org/pdf/2605.23904",
                         }
                     ]
@@ -325,6 +329,8 @@ class AgentJobsTest(unittest.TestCase):
 
         self.assertIn("arxiv-2605.23904", prompt)
         self.assertIn("SkillOpt", prompt)
+        self.assertIn("Frontier ML", prompt)
+        self.assertIn("source_query_category_groups", prompt)
         self.assertIn("Prior agent skills angle", prompt)
         self.assertIn("agent_jobs/schemas/candidate-shortlist.schema.json", prompt)
         self.assertIn("data/triage/shortlists/2026-05-25/arxiv.json", prompt)

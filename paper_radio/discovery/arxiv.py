@@ -275,18 +275,26 @@ def fetch_arxiv_records_until_exhausted(
     search_query: str,
     source_type: str,
     page_size: int = ARXIV_SUBMITTED_DATE_PAGE_SIZE,
+    max_records: int | None = None,
     page_delay_seconds: float = 0.0,
     sleep: Callable[[float], None] = time.sleep,
 ) -> list[PaperRecord]:
     if page_size <= 0:
         raise ValueError("page_size must be positive")
+    if max_records is not None and max_records <= 0:
+        raise ValueError("max_records must be positive")
     papers_by_id: dict[str, PaperRecord] = {}
     start = 0
     while True:
+        if max_records is not None and len(papers_by_id) >= max_records:
+            break
+        current_page_size = page_size
+        if max_records is not None:
+            current_page_size = min(current_page_size, max_records - len(papers_by_id))
         xml_text = fetch_text(
             build_arxiv_search_query_url(
                 search_query=search_query,
-                max_results=page_size,
+                max_results=current_page_size,
                 start=start,
             )
         )
@@ -295,10 +303,12 @@ def fetch_arxiv_records_until_exhausted(
             break
         previous_count = len(papers_by_id)
         for paper in page_papers:
+            if max_records is not None and len(papers_by_id) >= max_records:
+                break
             papers_by_id.setdefault(paper.paper_id, paper)
         if len(papers_by_id) == previous_count:
             break
-        start += page_size
+        start += current_page_size
         if page_delay_seconds > 0:
             sleep(page_delay_seconds)
     return list(papers_by_id.values())

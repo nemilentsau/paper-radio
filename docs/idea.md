@@ -500,9 +500,9 @@ Do not upload raw review JSON unless debugging. The dossier should synthesize th
 
 ### Next Small Step
 
-Memory-aware daily runs are now in place. The next small step is an applied-domain LLM lane that still uses the current production flow after candidate selection.
+Memory-aware daily runs are now in place. The next small step is an applied-domain ML lane that still uses the current production flow after candidate selection.
 
-1. Define an `applied_domain_llm_roundup` episode type.
+1. Define an `applied_domain_ml_roundup` episode type.
 2. Add domain-category arXiv query presets with Boolean `AND` between non-AI domain categories and AI/ML categories.
 3. Let the candidate shortlist decide applied ML relevance from title, abstract, categories, and source metadata.
 4. Add domain-use-case criteria to shortlist/review prompts.

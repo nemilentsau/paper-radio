@@ -17,7 +17,12 @@ SHORTLIST_CANDIDATE_FIELDS = (
     "trusted_orgs",
     "published_at",
     "updated_at",
+    "candidate_preset",
     "candidate_submitted_date",
+    "candidate_queries",
+    "candidate_query_labels",
+    "source_query_categories",
+    "source_query_category_groups",
     "source_types",
 )
 MAX_SHORTLIST_ABSTRACT_CHARS = 350
