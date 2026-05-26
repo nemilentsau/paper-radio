@@ -7,6 +7,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { EpisodeReviewForm } from "@/components/EpisodeReviewForm";
 import { EpisodePapersWorkspace } from "@/components/EpisodePapersWorkspace";
+import { UnderlineTabs } from "@/components/UnderlineTabs";
 import { getEditorialIndex, repoRoot } from "@/lib/python";
 import type { EpisodeRow, PaperRow } from "@/lib/types";
 
@@ -178,33 +179,34 @@ function EpisodeTabs({
   activeTab: EpisodeTab;
   paperCount: number;
 }) {
-  const tabs: Array<{ key: EpisodeTab; label: string; count?: number }> = [
-    { key: "dossier", label: "Research Dossier" },
-    { key: "papers", label: "Papers", count: paperCount },
-    { key: "ideas", label: "Research Ideas" },
-    { key: "handoff", label: "Handoff" },
+  const tabs = [
+    {
+      key: "dossier",
+      label: "Research Dossier",
+      href: `/episodes/${date}/${slug}?tab=dossier`,
+      active: activeTab === "dossier",
+    },
+    {
+      key: "papers",
+      label: "Papers",
+      href: `/episodes/${date}/${slug}?tab=papers`,
+      active: activeTab === "papers",
+      count: paperCount,
+    },
+    {
+      key: "ideas",
+      label: "Research Ideas",
+      href: `/episodes/${date}/${slug}?tab=ideas`,
+      active: activeTab === "ideas",
+    },
+    {
+      key: "handoff",
+      label: "Handoff",
+      href: `/episodes/${date}/${slug}?tab=handoff`,
+      active: activeTab === "handoff",
+    },
   ];
-  return (
-    <nav className="flex flex-wrap gap-2 border-b border-line" aria-label="Episode sections">
-      {tabs.map((tab) => {
-        const isActive = activeTab === tab.key;
-        return (
-          <Link
-            key={tab.key}
-            href={`/episodes/${date}/${slug}?tab=${tab.key}`}
-            className={`border-b-2 px-3 py-2 text-sm font-semibold ${
-              isActive
-                ? "border-accent text-accent"
-                : "border-transparent text-slate-600 hover:border-line hover:text-ink"
-            }`}
-          >
-            {tab.label}
-            {typeof tab.count === "number" ? <span className="ml-2 text-xs text-slate-500">{tab.count}</span> : null}
-          </Link>
-        );
-      })}
-    </nav>
-  );
+  return <UnderlineTabs tabs={tabs} label="Episode sections" />;
 }
 
 function parseEpisodeTab(value: string | undefined): EpisodeTab {
@@ -230,10 +232,10 @@ function DossierTab({ text, episode }: { text: string; episode: EpisodeRow }) {
   );
 }
 
-function MarkdownPanel({ title, text, priority = false }: { title: string; text: string; priority?: boolean }) {
+function MarkdownPanel({ title, text }: { title: string; text: string }) {
   return (
-    <section className={priority ? "border-b border-line pb-5" : "border border-line bg-white p-4"}>
-      <h2 className={priority ? "text-2xl font-semibold text-ink" : "text-lg font-semibold text-ink"}>{title}</h2>
+    <section className="border border-line bg-white p-4">
+      <h2 className="text-lg font-semibold text-ink">{title}</h2>
       <MarkdownContent text={text} />
     </section>
   );

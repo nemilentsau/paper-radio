@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Lightbulb, Save } from "lucide-react";
+import { responseErrorMessage } from "@/lib/http";
 
 export function ResearchIdeaForm({ starredPaperIds }: { starredPaperIds: string[] }) {
   const router = useRouter();
@@ -31,8 +32,7 @@ export function ResearchIdeaForm({ starredPaperIds }: { starredPaperIds: string[
       }),
     });
     if (!response.ok) {
-      const body = await response.json();
-      setError(body.error ?? "Unable to save idea");
+      setError(await responseErrorMessage(response, "Unable to save idea"));
       return;
     }
     setTitle("");
@@ -80,4 +80,3 @@ export function ResearchIdeaForm({ starredPaperIds }: { starredPaperIds: string[
     </section>
   );
 }
-

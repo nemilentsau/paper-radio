@@ -1,6 +1,15 @@
 import Link from "next/link";
 import { CalendarDays, ChevronLeft, ChevronRight, Search } from "lucide-react";
 import { StatusBadge } from "@/components/StatusBadge";
+import {
+  formatLongDate,
+  formatMonth,
+  localDateString,
+  shiftMonth,
+  utcDateString,
+  validDate,
+  validMonth,
+} from "@/lib/dates";
 import { getEditorialIndex } from "@/lib/python";
 import type { EpisodeRow } from "@/lib/types";
 
@@ -16,7 +25,7 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 export default async function EpisodesPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
   const params = await searchParams;
   const index = await getEditorialIndex();
-  const today = localDateString(new Date());
+  const today = localDateString();
   const selectedDate = validDate(params.date) ?? today;
   const monthAnchor = validMonth(params.month) ?? selectedDate.slice(0, 7);
   const days = calendarDays(monthAnchor);
@@ -244,46 +253,8 @@ function calendarDays(monthAnchor: string) {
     const current = new Date(start);
     current.setUTCDate(start.getUTCDate() + index);
     return {
-      date: localDateString(current),
+      date: utcDateString(current),
       inMonth: current.getUTCMonth() === month - 1,
     };
   });
-}
-
-function validDate(value: string | undefined) {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const date = new Date(`${value}T00:00:00Z`);
-  return Number.isNaN(date.valueOf()) ? null : value;
-}
-
-function validMonth(value: string | undefined) {
-  if (!value || !/^\d{4}-\d{2}$/.test(value)) return null;
-  const date = new Date(`${value}-01T00:00:00Z`);
-  return Number.isNaN(date.valueOf()) ? null : value;
-}
-
-function shiftMonth(monthAnchor: string, offset: number) {
-  const [year, month] = monthAnchor.split("-").map(Number);
-  const date = new Date(Date.UTC(year, month - 1 + offset, 1));
-  return localDateString(date).slice(0, 7);
-}
-
-function localDateString(date: Date) {
-  return date.toISOString().slice(0, 10);
-}
-
-function formatMonth(monthAnchor: string) {
-  return new Intl.DateTimeFormat("en-US", { month: "long", year: "numeric", timeZone: "UTC" }).format(
-    new Date(`${monthAnchor}-01T00:00:00Z`),
-  );
-}
-
-function formatLongDate(date: string) {
-  return new Intl.DateTimeFormat("en-US", {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(`${date}T00:00:00Z`));
 }

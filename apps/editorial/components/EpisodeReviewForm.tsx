@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Save } from "lucide-react";
+import { responseErrorMessage } from "@/lib/http";
 import type { EpisodeRow } from "@/lib/types";
 
 const statuses = ["generated", "needs_review", "needs_revision", "approved", "ready_for_notebooklm", "archived"];
@@ -22,8 +23,7 @@ export function EpisodeReviewForm({ episode, compact = false }: { episode: Episo
       body: JSON.stringify({ episode_path: episode.episode_path, status, notes }),
     });
     if (!response.ok) {
-      const body = await response.json();
-      setError(body.error ?? "Unable to save review");
+      setError(await responseErrorMessage(response, "Unable to save review"));
       return;
     }
     startTransition(() => router.refresh());
@@ -53,12 +53,12 @@ export function EpisodeReviewForm({ episode, compact = false }: { episode: Episo
           />
         ) : (
           <textarea
-          value={notes}
-          onChange={(event) => setNotes(event.target.value)}
-          rows={3}
-          className="rounded-md border-line bg-white text-sm"
-          placeholder="Editorial notes"
-        />
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
+            rows={3}
+            className="rounded-md border-line bg-white text-sm"
+            placeholder="Editorial notes"
+          />
         )}
         <button
           type="button"
