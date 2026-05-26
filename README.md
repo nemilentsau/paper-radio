@@ -272,6 +272,13 @@ NotebookLM settings:
 - length: Long
 - do not use Debate
 
+When generating NotebookLM audio from an agent session, use the already-open
+Google Chrome window through Chrome automation so the logged-in NotebookLM
+session can upload the handoff files and start generation. Do not substitute
+`open https://notebooklm.google.com`, manual instructions, or a local audio
+generation workaround. If Chrome automation is unavailable after the documented
+extension checks, say that plainly and stop.
+
 Critique and adversarial framing belong in the source dossier and custom prompt,
 not in a separate debate-format audio mode.
 
