@@ -17,6 +17,10 @@ MEMORY_UPDATE_ITEM_FIELDS = {
     "aliases",
     "evidence",
     "updated_at",
+    "one_line",
+    "use_when",
+    "do_not_use_when",
+    "review_questions",
     "body_markdown",
     "changelog_entry",
 }
@@ -147,6 +151,13 @@ def _render_card(update: Mapping[str, Any], existing_text: str | None = None) ->
         "evidence": evidence,
         "updated_at": str(update["updated_at"]),
     }
+    one_line = str(update.get("one_line", "")).strip()
+    if one_line:
+        frontmatter["one_line"] = one_line
+    for key in ("use_when", "do_not_use_when", "review_questions"):
+        items = _string_list(update.get(key))
+        if items:
+            frontmatter[key] = items
     frontmatter_text = "\n".join(f"{key}: {_frontmatter_value(value)}" for key, value in frontmatter.items())
     return f"---\n{frontmatter_text}\n---\n\n{body}\n\n## Changelog\n{changelog}\n"
 
@@ -261,6 +272,15 @@ def validate_memory_update_record(job: Mapping[str, object], output: Mapping[str
         word_count = len(re.findall(r"\b\w+\b", body))
         if not MIN_CARD_BODY_WORDS <= word_count <= MAX_CARD_BODY_WORDS:
             errors.append(f"{label} body_markdown should be roughly {MIN_CARD_BODY_WORDS}-{MAX_CARD_BODY_WORDS} words")
+        one_line = update.get("one_line")
+        if not isinstance(one_line, str) or len(one_line.strip()) < MIN_NO_UPDATE_REASON_CHARS:
+            errors.append(f"{label} one_line is too short")
+        for field in ("use_when", "do_not_use_when", "review_questions"):
+            items = _string_list(update.get(field))
+            if not items:
+                errors.append(f"{label} {field} must not be empty")
+            elif any(len(item) < MIN_NO_UPDATE_REASON_CHARS for item in items):
+                errors.append(f"{label} {field} has too-short item")
         changelog_entry = str(update.get("changelog_entry", "")).strip()
         if expected_episode_id not in changelog_entry:
             errors.append(f"{label} changelog_entry must mention {expected_episode_id}")

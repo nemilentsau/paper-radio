@@ -18,6 +18,10 @@ def source_dossier_job_id(episode_id: str) -> str:
     return f"{episode_id}-dossier"
 
 
+def memory_card_selection_job_id(episode_id: str) -> str:
+    return f"{episode_id}-memory-card-selection"
+
+
 def research_ideas_job_id(episode_id: str) -> str:
     return f"{episode_id}-research-ideas"
 
@@ -33,6 +37,7 @@ This generated directory holds the contracts for headless Codex or Claude Code r
 - `manifests/candidate-shortlists.jsonl`: batch jobs that choose the most promising metadata candidates
 - `manifests/episode-selections.jsonl`: review-backed jobs that choose final episode papers
 - `manifests/reviews.jsonl`: full paper review jobs
+- `manifests/memory-card-selections.jsonl`: jobs that choose which durable memory lenses apply
 - `manifests/source-dossiers.jsonl`: episode-level NotebookLM source dossier jobs
 - `manifests/research-ideas.jsonl`: small, episode-level follow-up idea jobs
 - `manifests/memory-updates.jsonl`: post-dossier durable memory promotion jobs

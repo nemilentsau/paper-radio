@@ -4,6 +4,7 @@ from typing import Any
 
 from paper_radio.agents.contracts import manifest_path_for_kind
 from paper_radio.agents.jobs import (
+    memory_card_selection_job_id,
     promote_memory_job_id,
     research_ideas_job_id,
     review_job_id,
@@ -20,6 +21,7 @@ from paper_radio.records.papers import load_paper_record
 class EpisodeJobPlan:
     review_job_ids: list[str]
     source_dossier_job_id: str
+    memory_card_selection_job_id: str | None = None
     research_ideas_job_id: str | None = None
     promote_memory_job_id: str | None = None
 
@@ -66,11 +68,39 @@ def write_review_job_manifest(root: Path, paper_ids: list[str], paper_paths: dic
     return [str(job["job_id"]) for job in review_jobs]
 
 
+def _candidate_card_paths(root: Path) -> list[str]:
+    cards_dir = memory_cards_dir(root)
+    if not cards_dir.exists():
+        return []
+    return [path.relative_to(root).as_posix() for path in sorted(cards_dir.glob("*/*.md"))[:50]]
+
+
+def _memory_card_selection_job(root: Path, manifest: dict[str, Any], episode_path: str) -> dict[str, Any]:
+    paper_ids = _paper_ids(manifest)
+    review_paths = [f"data/reviews/{paper_id}.json" for paper_id in paper_ids]
+    episode_id = str(manifest["episode_id"])
+    candidate_card_paths = _candidate_card_paths(root)
+    return {
+        "job_id": memory_card_selection_job_id(episode_id),
+        "kind": "memory_card_selection",
+        "episode_id": episode_id,
+        "title": str(manifest["title"]),
+        "episode_type": str(manifest["episode_type"]),
+        "paper_ids": paper_ids,
+        "review_paths": review_paths,
+        "candidate_card_paths": candidate_card_paths,
+        "input_paths": [f"{episode_path}/manifest.json", *review_paths, *candidate_card_paths],
+        "episode_manifest_path": f"{episode_path}/manifest.json",
+        "output_path": f"{episode_path}/memory_card_selection.json",
+    }
+
+
 def _source_dossier_job(manifest: dict[str, Any], episode_path: str) -> dict[str, Any]:
     paper_ids = _paper_ids(manifest)
     review_paths = [f"data/reviews/{paper_id}.json" for paper_id in paper_ids]
     episode_id = str(manifest["episode_id"])
     source_job_id = str(manifest.get("script_job_id", source_dossier_job_id(episode_id)))
+    memory_card_selection_path = f"{episode_path}/memory_card_selection.json"
     return {
         "job_id": source_job_id,
         "kind": "source_dossier",
@@ -79,20 +109,14 @@ def _source_dossier_job(manifest: dict[str, Any], episode_path: str) -> dict[str
         "episode_type": str(manifest["episode_type"]),
         "paper_ids": paper_ids,
         "review_paths": review_paths,
-        "input_paths": [f"{episode_path}/manifest.json", *review_paths],
+        "input_paths": [f"{episode_path}/manifest.json", *review_paths, memory_card_selection_path],
         "episode_manifest_path": f"{episode_path}/manifest.json",
         "output_path": f"{episode_path}/script.json",
         "notebooklm_bundle_dir": f"{episode_path}/notebooklm_bundle",
         "bundle_output_path": f"{episode_path}/notebooklm_bundle/research_dossier.md",
         "memory_note_path": f"{episode_path}/memory_note.md",
+        "memory_card_selection_path": memory_card_selection_path,
     }
-
-
-def _candidate_card_paths(root: Path) -> list[str]:
-    cards_dir = memory_cards_dir(root)
-    if not cards_dir.exists():
-        return []
-    return [path.relative_to(root).as_posix() for path in sorted(cards_dir.glob("*/*.md"))[:50]]
 
 
 def _promote_memory_job(root: Path, manifest: dict[str, Any], episode_path: str) -> dict[str, Any]:
@@ -155,17 +179,20 @@ def write_episode_job_manifests(root: Path, episode_path: str) -> EpisodeJobPlan
         raise ValueError(f"Expected episode manifest object at {_manifest_path(root, episode_path)}")
     paper_paths = _paper_paths(manifest)
     review_jobs = [_review_job(root, paper_id, paper_paths) for paper_id in _paper_ids(manifest)]
+    memory_card_selection_job = _memory_card_selection_job(root, manifest, relative_episode_path)
     source_dossier_job = _source_dossier_job(manifest, relative_episode_path)
     research_ideas_job = _research_ideas_job(manifest, relative_episode_path)
     promote_memory_job = _promote_memory_job(root, manifest, relative_episode_path)
 
     upsert_jsonl_by_key(manifest_path_for_kind(root, "review"), review_jobs)
+    upsert_jsonl_by_key(manifest_path_for_kind(root, "memory_card_selection"), [memory_card_selection_job])
     upsert_jsonl_by_key(manifest_path_for_kind(root, "source_dossier"), [source_dossier_job])
     upsert_jsonl_by_key(manifest_path_for_kind(root, "research_ideas"), [research_ideas_job])
     upsert_jsonl_by_key(manifest_path_for_kind(root, "promote_memory"), [promote_memory_job])
 
     return EpisodeJobPlan(
         review_job_ids=[str(job["job_id"]) for job in review_jobs],
+        memory_card_selection_job_id=str(memory_card_selection_job["job_id"]),
         source_dossier_job_id=str(source_dossier_job["job_id"]),
         research_ideas_job_id=str(research_ideas_job["job_id"]),
         promote_memory_job_id=str(promote_memory_job["job_id"]),

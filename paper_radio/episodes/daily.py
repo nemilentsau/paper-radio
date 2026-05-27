@@ -51,6 +51,7 @@ class DailyRunReport:
     fetched_source_paper_ids: list[str]
     episode_path: Path
     review_job_ids: list[str]
+    memory_card_selection_job_id: str | None
     source_dossier_job_id: str
     research_ideas_job_id: str | None
     promote_memory_job_id: str | None
@@ -78,6 +79,7 @@ class DailyRunReport:
             "fetched_source_paper_ids": self.fetched_source_paper_ids,
             "episode_path": self.episode_path.as_posix(),
             "review_job_ids": self.review_job_ids,
+            "memory_card_selection_job_id": self.memory_card_selection_job_id,
             "source_dossier_job_id": self.source_dossier_job_id,
             "research_ideas_job_id": self.research_ideas_job_id,
             "promote_memory_job_id": self.promote_memory_job_id,
@@ -391,6 +393,7 @@ def run_daily(
         fetched_source_paper_ids=fetched_source_paper_ids,
         episode_path=episode_path,
         review_job_ids=episode_plan.review_job_ids,
+        memory_card_selection_job_id=episode_plan.memory_card_selection_job_id,
         source_dossier_job_id=episode_plan.source_dossier_job_id,
         research_ideas_job_id=episode_plan.research_ideas_job_id,
         promote_memory_job_id=episode_plan.promote_memory_job_id,

@@ -47,6 +47,10 @@ Rules:
 - evidence must include the current episode ID: {job["episode_id"]}.
 - citations must include both `{job["memory_note_path"]}` and `{job["bundle_output_path"]}`.
 - card_path must be `data/memory/cards/<card_type>/<slug>.md`.
+- one_line must define the card's reusable lens in one sentence.
+- use_when must list concrete conditions where the card should be pulled into a future episode.
+- do_not_use_when must list conditions where the tag or topic might sound related but the lens should not apply.
+- review_questions must list the specific questions the card should make future reviews ask.
 - body_markdown should be 75-900 words and must distinguish current evidence from prior framing.
 - changelog_entry must mention {job["episode_id"]}.
 

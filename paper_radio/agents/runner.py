@@ -143,9 +143,39 @@ def _normalize_research_ideas_output(job: Mapping[str, object], output: Any) -> 
     return normalized
 
 
+def _normalize_memory_card_selection_output(job: Mapping[str, object], output: Any) -> Any:
+    if job.get("kind") != "memory_card_selection" or not isinstance(output, dict):
+        return output
+    normalized = dict(output)
+    for field in ("episode_id", "title", "episode_type"):
+        value = job.get(field)
+        if value is not None:
+            normalized[field] = str(value)
+    existing_citations = normalized.get("citations", [])
+    if not isinstance(existing_citations, list):
+        existing_citations = []
+    citations = [str(citation) for citation in existing_citations if str(citation)]
+    review_paths = job.get("review_paths", [])
+    if isinstance(review_paths, list | tuple):
+        for review_path in review_paths:
+            review_path_text = str(review_path)
+            if review_path_text not in citations:
+                citations.append(review_path_text)
+    selected_cards = normalized.get("selected_cards", [])
+    if isinstance(selected_cards, list):
+        for selected in selected_cards:
+            if isinstance(selected, Mapping):
+                card_path = str(selected.get("card_path", ""))
+                if card_path and card_path not in citations:
+                    citations.append(card_path)
+    normalized["citations"] = citations
+    return normalized
+
+
 def _normalize_job_output(job: Mapping[str, object], output: Any) -> Any:
     output = _normalize_source_dossier_output(job, output)
-    return _normalize_research_ideas_output(job, output)
+    output = _normalize_research_ideas_output(job, output)
+    return _normalize_memory_card_selection_output(job, output)
 
 
 def _extract_claude_output(stdout: str) -> Any:

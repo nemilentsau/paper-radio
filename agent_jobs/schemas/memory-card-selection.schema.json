@@ -1,0 +1,113 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "citations": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "episode_id": {
+      "type": "string"
+    },
+    "episode_type": {
+      "type": "string"
+    },
+    "missing_inputs": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "missing_lens_candidates": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "proposed_label": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "proposed_label",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "maxItems": 3,
+      "type": "array"
+    },
+    "rejected_cards": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "card_id": {
+            "type": "string"
+          },
+          "card_path": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "card_id",
+          "card_path",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "selected_cards": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "card_id": {
+            "type": "string"
+          },
+          "card_path": {
+            "type": "string"
+          },
+          "confidence": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "card_id",
+          "card_path",
+          "reason",
+          "confidence"
+        ],
+        "type": "object"
+      },
+      "maxItems": 5,
+      "type": "array"
+    },
+    "title": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "episode_id",
+    "title",
+    "episode_type",
+    "selected_cards",
+    "rejected_cards",
+    "missing_lens_candidates",
+    "citations",
+    "missing_inputs"
+  ],
+  "type": "object"
+}

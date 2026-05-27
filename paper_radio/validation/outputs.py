@@ -14,6 +14,7 @@ from paper_radio.episodes.angles import (
 from paper_radio.episodes.notebooklm_handoff import validate_notebooklm_handoff
 from paper_radio.episodes.research_ideas import research_ideas_markdown_path_for_job
 from paper_radio.memory.cards import MemoryValidationError, validate_memory_update_record
+from paper_radio.memory.selection import MemoryCardSelectionError, validate_memory_card_selection_file
 from paper_radio.records.papers import paper_markdown_relpath, paper_pdf_relpath
 
 REVIEW_STRING_FIELDS = (
@@ -854,6 +855,11 @@ def validate_job_output(root: Path, job: Mapping[str, object]) -> None:
         validate_review_file(root, str(job["paper_id"]))
     elif kind == "source_dossier":
         validate_source_dossier_files(root, job)
+    elif kind == "memory_card_selection":
+        try:
+            validate_memory_card_selection_file(root, job)
+        except MemoryCardSelectionError as error:
+            raise OutputValidationError(str(error)) from error
     elif kind == "research_ideas":
         validate_research_ideas_files(root, job)
     elif kind == "promote_memory":
