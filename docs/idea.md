@@ -28,7 +28,7 @@ The current local pipeline already proves the core shape:
 5. Build an episode-level factual dossier.
 6. Hand NotebookLM a dossier plus selected anchor sources.
 7. Write per-episode memory notes.
-8. Retrieve and update durable memory cards when a reusable pattern recurs.
+8. Select and update durable memory cards when a reusable pattern recurs.
 
 The 2026-05-19 run showed the key lesson: the dossier is the product. NotebookLM should remain the final audio renderer, while Paper Radio owns the judgment, memory, source selection, and critique.
 
@@ -464,7 +464,7 @@ Review outputs should remain compact:
 
 ### Stage 5: Memory Grounding
 
-Before dossier generation, retrieve 3-8 relevant memory notes:
+Before dossier generation, select a small set of relevant durable memory cards:
 
 - same topic
 - same benchmark
@@ -473,7 +473,7 @@ Before dossier generation, retrieve 3-8 relevant memory notes:
 - same domain workflow
 - repeated red flag
 
-The source dossier should say when a new paper matches a prior pattern.
+The source dossier should say when a new paper matches a prior pattern, but memory remains framing guidance rather than evidence. Recent episode dossiers stay available as bounded working memory.
 
 ### Stage 6: Episode Packaging
 
@@ -483,7 +483,7 @@ Each episode should include:
 
 - controlling dossier
 - selected original sources
-- relevant memory notes
+- selected durable-card context when it materially grounds comparisons
 - upload/handoff instructions
 
 ### Stage 7: NotebookLM Audio
@@ -492,7 +492,7 @@ NotebookLM receives the smallest sufficient source set:
 
 - always the episode dossier
 - one or two original papers/blogs when needed
-- memory notes when they materially ground comparisons
+- durable-card or recent-working-memory context only when it materially grounds comparisons
 
 Do not upload raw review JSON unless debugging. The dossier should synthesize the important critique.
 
@@ -538,7 +538,7 @@ Implemented:
 - durable cards under `data/memory/cards/`
 - `data/memory/vocab.json`
 - promote-memory job after dossier generation
-- tag/alias card retrieval plus recent working-memory context
+- explicit memory-card-selection job plus recent working-memory context
 - validation for memory updates and handoffs
 
 ### Milestone 2: Applied Domain Lane

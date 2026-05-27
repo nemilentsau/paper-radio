@@ -53,8 +53,10 @@ uv run python -m unittest discover -s tests -v
 - The ordered runner must preserve this sequence:
   1. run every required `review-<paper-id>` job
   2. validate that review records are substantive and not placeholders
-  3. run the single source-dossier job for the episode
-  4. prepare the `notebooklm_bundle/research_dossier.md`, `notebooklm_bundle/HANDOFF.md`, and `episode_angle.json` handoff artifacts
+  3. run the memory-card-selection job for the episode
+  4. run the single source-dossier job for the episode
+  5. prepare the `notebooklm_bundle/research_dossier.md`, `notebooklm_bundle/HANDOFF.md`, and `episode_angle.json` handoff artifacts
+  6. run post-dossier research-ideas and memory-promotion jobs unless `--dossier-only` was requested
 - `run-job` is low-level debugging/comparison only. Do not use it as the production path for a whole episode.
 
 ## Paper Radio Domain Rules

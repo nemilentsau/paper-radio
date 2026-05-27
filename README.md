@@ -13,8 +13,9 @@ The current system can:
 3. Shortlist candidates, review the shortlisted papers, and select the episode from reviews.
 4. Fetch PDFs and extracted full text.
 5. Generate compact paper review records with separate research and podcast scores.
-6. Build one episode-level factual source dossier and compact editorial angle record.
-7. Prepare a NotebookLM handoff bundle.
+6. Select which durable memory cards should guide the episode.
+7. Build one episode-level factual source dossier and compact editorial angle record.
+8. Prepare a NotebookLM handoff bundle.
 
 The current memory layer is intentionally lightweight: each completed source
 dossier writes a per-episode `memory_note.md`, then a validated promotion job can
@@ -31,7 +32,7 @@ Working today:
 - quality gates for review and dossier outputs
 - episode artifact auditing via `validate-episode` and `audit-episodes`
 - basic promoted memory: episode notes, durable cards, vocab validation, and
-  prompt-time retrieval
+  explicit memory-card selection before dossier generation
 - arXiv discovery presets for frontier ML and applied-domain ML
 - lightweight post-audio review templates for listener feedback
 
@@ -47,6 +48,22 @@ See:
 - [Implementation plan](docs/implementation-plan.md)
 - [Applied domain LLM plan](docs/applied-domain-plan.md)
 - [Python package refactor plan](docs/refactor-plan.md)
+
+Planning and diagnostic docs:
+
+- [Triage improvement plan](docs/triage-improvement-plan.md): current plan for
+  making shortlist evidence more stable and final selection more reviewable.
+- [Shortlist stability summary](docs/triage-shortlist-stability-compact.md):
+  compact readout of the 2026-05-25 shortlist-stability probe.
+- [Shortlist stability full notes](docs/triage-shortlist-stability.md):
+  detailed run notes and position-bias analysis from the same probe.
+- [Human-in-the-loop review](docs/human-in-the-loop.md): editorial console and
+  durable human-decision direction.
+- [Cleanup plan](docs/cleanup-plan.md): open cleanup item for global review-job
+  manifest state.
+- [Paper processing improvement plan](paper-processing-improvement-plan.md):
+  implemented historical plan for the date-window candidate-pull and
+  shallow-triage/deep-review split.
 
 ## Setup
 
@@ -160,8 +177,12 @@ The runner deliberately executes exactly one episode:
 
 1. Run every required `review-<paper-id>` job.
 2. Validate that review records are substantive and not placeholders.
-3. Run the source-dossier job.
-4. Prepare `notebooklm_bundle/research_dossier.md` and `HANDOFF.md`.
+3. Run the memory-card-selection job for the episode.
+4. Run the source-dossier job.
+5. Prepare `notebooklm_bundle/research_dossier.md`, `HANDOFF.md`, and
+   `episode_angle.json`.
+6. Run post-dossier research-ideas and memory-promotion jobs unless
+   `--dossier-only` was requested.
 
 Use `run-job` only for low-level debugging or comparison. Do not use it as the
 normal production path for a whole episode.
