@@ -50,8 +50,9 @@ For each selected paper, set episode_role to:
 Use rejected_papers for reviewed papers that should not be in the final dossier, with concrete review-grounded
 reasons.
 
-Set missing_inputs to [] when the embedded review JSON inputs above are present. Include every selected and
-rejected review path in citations exactly as written.
+Set review_paths to the complete ordered "Review inputs to read" list above, including both selected and rejected
+papers, exactly as written. Set missing_inputs to [] when the embedded review JSON inputs above are present.
+Include every selected and rejected review path in citations exactly as written.
 
 Return only JSON matching the schema.
 """

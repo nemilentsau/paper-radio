@@ -84,7 +84,8 @@ uv run python -m paper_radio.cli daily-run \
   --run-date 2026-05-19 \
   --candidate-date 2026-05-18 \
   --preset frontier \
-  --max-results 10 \
+  --page-size 10 \
+  --max-candidates-per-query 10 \
   --episode-slug 01_frontier_ml_roundup \
   --title "Frontier ML roundup" \
   --episode-type frontier_ml_roundup \
@@ -100,7 +101,8 @@ For applied-domain episodes, switch only the preset:
 uv run python -m paper_radio.cli daily-run \
   --run-date 2026-05-21 \
   --preset applied \
-  --max-results 25 \
+  --page-size 25 \
+  --max-candidates-per-query 25 \
   --episode-slug 02_applied_domain_ml_roundup \
   --title "Applied-domain ML roundup" \
   --episode-type applied_domain_ml_roundup \
@@ -129,7 +131,8 @@ To fetch candidates without running an episode:
 ```bash
 uv run python -m paper_radio.cli candidate-preset \
   --preset applied \
-  --max-results 100 \
+  --page-size 100 \
+  --max-candidates-per-query 100 \
   --run-date 2026-05-21
 ```
 
@@ -190,15 +193,17 @@ uv run python -m paper_radio.cli candidate-preset \
   --preset frontier \
   --run-date 2026-05-25 \
   --candidate-date 2026-05-24 \
-  --max-results 100
+  --page-size 100 \
+  --max-candidates-per-query 100
 ```
 
-Discover applied-domain LLM/foundation-model candidates:
+Discover applied-domain ML/foundation-model candidates:
 
 ```bash
 uv run python -m paper_radio.cli candidate-preset \
   --preset applied \
-  --max-results 100 \
+  --page-size 100 \
+  --max-candidates-per-query 100 \
   --run-date 2026-05-20
 ```
 
@@ -266,6 +271,13 @@ NotebookLM settings:
 - format: Deep Dive
 - length: Long
 - do not use Debate
+
+When generating NotebookLM audio from an agent session, use the already-open
+Google Chrome window through Chrome automation so the logged-in NotebookLM
+session can upload the handoff files and start generation. Do not substitute
+`open https://notebooklm.google.com`, manual instructions, or a local audio
+generation workaround. If Chrome automation is unavailable after the documented
+extension checks, say that plainly and stop.
 
 Critique and adversarial framing belong in the source dossier and custom prompt,
 not in a separate debate-format audio mode.

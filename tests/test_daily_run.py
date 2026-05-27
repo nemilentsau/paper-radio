@@ -236,7 +236,7 @@ class DailyRunTest(unittest.TestCase):
                 report = run_daily(
                     root=root,
                     run_date=run_date,
-                    max_results=2,
+                    page_size=2,
                     episode_slug=episode_slug,
                     title=title,
                     episode_type=episode_type,
@@ -268,11 +268,13 @@ class DailyRunTest(unittest.TestCase):
                 *,
                 run_date: str,
                 candidate_date: str | None,
-                max_results: int,
+                page_size: int,
+                max_candidates_per_query: int | None,
             ):
                 self.assertEqual(preset.name, "applied")
                 self.assertEqual(candidate_date, "2026-05-24")
-                self.assertEqual(max_results, 20)
+                self.assertEqual(page_size, 20)
+                self.assertEqual(max_candidates_per_query, 12)
                 candidate_path = self.write_candidates(root, run_date, paper_ids, source=source)
                 return CandidatePaths(json_path=candidate_path, markdown_path=candidate_path.with_suffix(".md"))
 
@@ -315,7 +317,8 @@ class DailyRunTest(unittest.TestCase):
                 report = run_daily(
                     root=root,
                     run_date=run_date,
-                    max_results=20,
+                    page_size=20,
+                    max_candidates_per_query=12,
                     candidate_date="2026-05-24",
                     episode_slug=episode_slug,
                     title=title,
@@ -351,9 +354,12 @@ class DailyRunTest(unittest.TestCase):
                 *,
                 run_date: str,
                 candidate_date: str | None,
-                max_results: int,
+                page_size: int,
+                max_candidates_per_query: int | None,
             ):
                 self.assertEqual(preset.name, "frontier")
+                self.assertEqual(page_size, 10)
+                self.assertEqual(max_candidates_per_query, 10)
                 candidate_path = self.write_candidates(root, run_date, paper_ids)
                 return CandidatePaths(json_path=candidate_path, markdown_path=candidate_path.with_suffix(".md"))
 
@@ -397,7 +403,7 @@ class DailyRunTest(unittest.TestCase):
                 report = run_daily(
                     root=root,
                     run_date=run_date,
-                    max_results=10,
+                    page_size=10,
                     episode_slug=episode_slug,
                     title=title,
                     episode_type=episode_type,
@@ -453,7 +459,7 @@ class DailyRunTest(unittest.TestCase):
                 report = run_daily(
                     root=root,
                     run_date=run_date,
-                    max_results=5,
+                    page_size=5,
                     episode_slug=episode_slug,
                     title=title,
                     episode_type=episode_type,
@@ -490,10 +496,13 @@ class DailyRunTest(unittest.TestCase):
                 *,
                 run_date: str,
                 candidate_date: str | None,
-                max_results: int,
+                page_size: int,
+                max_candidates_per_query: int | None,
             ):
                 self.assertEqual(preset.name, "frontier")
                 self.assertIsNone(candidate_date)
+                self.assertEqual(page_size, 1)
+                self.assertEqual(max_candidates_per_query, 10)
                 candidate_path = self.write_candidates(root, run_date, paper_ids)
                 return CandidatePaths(json_path=candidate_path, markdown_path=candidate_path.with_suffix(".md"))
 
@@ -541,7 +550,7 @@ class DailyRunTest(unittest.TestCase):
                 run_daily(
                     root=root,
                     run_date="2026-05-13",
-                    max_results=1,
+                    page_size=1,
                     episode_slug="01_frontier_ml_roundup",
                     title="Daily frontier ML",
                     episode_type="frontier_ml_roundup",
@@ -571,9 +580,12 @@ class DailyRunTest(unittest.TestCase):
                 *,
                 run_date: str,
                 candidate_date: str | None,
-                max_results: int,
+                page_size: int,
+                max_candidates_per_query: int | None,
             ):
                 self.assertEqual(preset.name, "applied")
+                self.assertEqual(page_size, 20)
+                self.assertEqual(max_candidates_per_query, 10)
                 paper_ids = [f"arxiv-2605.000{index:02d}" for index in range(2, 12)]
                 candidate_path = self.write_candidates(
                     root,
@@ -626,7 +638,7 @@ class DailyRunTest(unittest.TestCase):
                 run_daily(
                     root=root,
                     run_date="2026-05-13",
-                    max_results=20,
+                    page_size=20,
                     episode_slug="02_applied_domain_ml_roundup",
                     title="Applied-domain ML roundup",
                     episode_type="applied_domain_ml_roundup",
@@ -657,7 +669,7 @@ class DailyRunTest(unittest.TestCase):
                 run_daily(
                     root=root,
                     run_date="2026-05-25",
-                    max_results=10,
+                    page_size=10,
                     episode_slug="01_frontier_ml_roundup",
                     title="Daily frontier ML",
                     episode_type="frontier_ml_roundup",

@@ -38,7 +38,7 @@ The 2026-05-19 and 2026-05-20 runs proved the memory loop:
 
 Small production lesson from the 2026-05-20 run: validation should reject real scratch outputs without banning legitimate technical terms. The review placeholder guard was tightened after a false positive on a substantive review phrase. A later consolidation pass added `validate-episode`, `audit-episodes`, applied-domain `daily-run` source selection, repeat-paper policy metadata, and `audio_review.json` scaffolds.
 
-Production watch item from 2026-05-21: an attempted applied-domain candidate pull with `--max-results 100` timed out against arXiv, and an immediate smaller retry hit HTTP 429 rate limiting. Treat this as an observed operational limit, not yet a design mandate. If it repeats across later runs, add polite backoff/retry behavior, lower documented applied-domain fetch sizes, and prefer reusing cached candidate batches or known paper IDs instead of retrying the arXiv API immediately.
+Production watch item from 2026-05-21: an attempted broad applied-domain candidate pull timed out against arXiv, and an immediate smaller retry hit HTTP 429 rate limiting. Treat this as an observed operational limit, not yet a design mandate. If it repeats across later runs, add polite backoff/retry behavior, lower documented applied-domain page sizes and per-query caps, and prefer reusing cached candidate batches or known paper IDs instead of retrying the arXiv API immediately.
 
 ## Phase 1: Stabilize The Current Daily Run
 
@@ -173,7 +173,7 @@ Status: implemented for tag/alias card retrieval and recent working memory. The 
 
 ## Phase 4: Add Applied-Domain LLM Use Cases
 
-Before adding Hugging Face, lab blogs, or a multi-source portfolio selector, add one focused source lane for applied-domain LLM/foundation-model papers.
+Before adding Hugging Face, lab blogs, or a multi-source portfolio selector, add one focused source lane for applied-domain ML/foundation-model papers.
 
 Detailed plan: [Applied Domain LLM Plan](applied-domain-plan.md).
 
@@ -198,7 +198,7 @@ dossier machinery as frontier runs.
 
 Target episode type:
 
-- `applied_domain_llm_roundup`
+- `applied_domain_ml_roundup`
 
 Target paper count:
 
@@ -219,8 +219,8 @@ The current implementation exposes two top-level discovery presets:
 uv run python -m paper_radio.cli daily-run \
   --run-date 2026-05-21 \
   --preset applied \
-  --episode-slug 01_applied_domain_llm_roundup \
-  --episode-type applied_domain_llm_roundup \
+  --episode-slug 02_applied_domain_ml_roundup \
+  --episode-type applied_domain_ml_roundup \
   --agent codex
 ```
 
@@ -229,7 +229,8 @@ The explicit candidate command is:
 ```bash
 uv run python -m paper_radio.cli candidate-preset \
   --preset applied \
-  --max-results 100 \
+  --page-size 100 \
+  --max-candidates-per-query 100 \
   --run-date 2026-05-21
 ```
 
@@ -246,7 +247,7 @@ Operational note: the first broad applied-domain fetch observed on 2026-05-21
 timed out and an immediate retry triggered arXiv HTTP 429. Treat this as
 persistent enough to be policy: do not hammer the API after a timeout or 429,
 keep Export API requests serialized and at least three seconds apart, use
-conservative `--max-results`, and make cached candidate batches or known arXiv
+conservative `--page-size` and `--max-candidates-per-query` values, and make cached candidate batches or known arXiv
 IDs the normal retry path.
 
 Current presets:
@@ -266,7 +267,7 @@ The current behavior is:
 
 1. Pull the configured preset's arXiv metadata for D-1, then D-2 and D-3 if needed.
 2. Keep the full metadata candidate batch for candidate shortlisting.
-3. Add candidate metadata such as `candidate_preset`, `candidate_query`, and source query categories.
+3. Add candidate metadata such as `candidate_preset`, `candidate_queries`, and source query categories.
 4. Shortlist candidates with domain-use-case criteria.
 5. Fetch and review the shortlisted papers.
 6. Select the final episode set from the completed reviews.
@@ -406,6 +407,6 @@ Build in this order:
 
 The next real milestone:
 
-**A small set of applied-domain LLM episodes runs through the existing production pipeline, still reviewing only about 10 papers each, with selection errors and domain-validation failures fed back into presets, shortlist guidance, and review prompts.**
+**A small set of applied-domain ML episodes runs through the existing production pipeline, still reviewing only about 10 papers each, with selection errors and domain-validation failures fed back into presets, shortlist guidance, and review prompts.**
 
 That is the smallest step that changes the system from "frontier ML recent papers" to "frontier ML plus practical domain use cases" without prematurely building a multi-source discovery platform.

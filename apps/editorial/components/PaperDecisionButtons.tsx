@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Bookmark, Star, X } from "lucide-react";
+import { responseErrorMessage } from "@/lib/http";
 import type { PaperRow } from "@/lib/types";
 
 const actions = [
@@ -40,9 +41,8 @@ export function PaperDecisionButtons({ paper }: { paper: PaperRow }) {
       }),
     });
     if (!response.ok) {
-      const body = await response.json();
       setOptimistic(null);
-      setError(body.error ?? "Unable to save decision");
+      setError(await responseErrorMessage(response, "Unable to save decision"));
       return;
     }
     startTransition(() => router.refresh());

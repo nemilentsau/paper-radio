@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { PaperDecisionButtons } from "@/components/PaperDecisionButtons";
+import { UnderlineTabs } from "@/components/UnderlineTabs";
 import { score, titleCase } from "@/lib/format";
 import {
   episodePathToHref,
@@ -55,25 +56,14 @@ function PaperTabs({ view, papers, stream }: { view: PapersView; papers: PaperRo
     { key: "rejected", label: "Rejected", count: countByStatus(papers, "rejected") },
   ];
   return (
-    <nav className="flex flex-wrap gap-2 border-b border-line" aria-label="Paper queues">
-      {tabs.map((tab) => {
-        const isActive = view === tab.key;
-        return (
-          <Link
-            key={tab.key}
-            href={papersHref({ view: tab.key, stream })}
-            className={`border-b-2 px-3 py-2 text-sm font-semibold ${
-              isActive
-                ? "border-accent text-accent"
-                : "border-transparent text-slate-600 hover:border-line hover:text-ink"
-            }`}
-          >
-            {tab.label}
-            <span className="ml-2 text-xs text-slate-500">{tab.count}</span>
-          </Link>
-        );
-      })}
-    </nav>
+    <UnderlineTabs
+      tabs={tabs.map((tab) => ({
+        ...tab,
+        href: papersHref({ view: tab.key, stream }),
+        active: view === tab.key,
+      }))}
+      label="Paper queues"
+    />
   );
 }
 

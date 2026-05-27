@@ -21,6 +21,8 @@ from paper_radio.records.papers import PaperRecord
 DEFAULT_DISCOVERY_PRESET = "frontier"
 DEFAULT_DISCOVERY_PRESET_PATH = Path("config/discovery_presets.yaml")
 DEFAULT_DISCOVERY_LOOKBACK_DAYS = 3
+DEFAULT_DISCOVERY_PAGE_SIZE = ARXIV_SUBMITTED_DATE_PAGE_SIZE
+DEFAULT_MAX_CANDIDATES_PER_QUERY = ARXIV_SUBMITTED_DATE_PAGE_SIZE
 
 
 @dataclass(frozen=True)
@@ -163,10 +165,17 @@ def _paper_matches_query(paper: PaperRecord, query: DiscoveryQuery) -> bool:
     return all(paper_categories.intersection(group) for group in query.category_groups)
 
 
-def _merge_unique(current: object, incoming: object) -> list[str]:
+def _merge_unique(current: object, incoming: object) -> list[Any]:
     current_values = current if isinstance(current, list) else ([] if current is None else [current])
     incoming_values = incoming if isinstance(incoming, list) else ([] if incoming is None else [incoming])
-    return list(dict.fromkeys([*(str(value) for value in current_values), *(str(value) for value in incoming_values)]))
+    merged: list[Any] = []
+    seen: set[str] = set()
+    for value in [*current_values, *incoming_values]:
+        key = repr(value)
+        if key not in seen:
+            seen.add(key)
+            merged.append(value)
+    return merged
 
 
 def _merge_metadata(current: dict[str, Any], incoming: dict[str, Any]) -> dict[str, Any]:
@@ -224,7 +233,6 @@ def _metadata_for_query(
         "candidate_submitted_date": submitted_date,
         "candidate_submitted_date_window": {"start": submitted_date_start, "end": submitted_date_end},
         "candidate_preset": preset.name,
-        "candidate_query": query.name,
         "candidate_queries": [query.name],
         "candidate_query_labels": [query.label],
         "source_query_categories": categories,
@@ -246,15 +254,18 @@ def fetch_candidates_for_preset(
     *,
     run_date: str,
     candidate_date: str | None,
-    max_results: int,
+    page_size: int = DEFAULT_DISCOVERY_PAGE_SIZE,
+    max_candidates_per_query: int | None = DEFAULT_MAX_CANDIDATES_PER_QUERY,
     page_delay_seconds: float = 0.0,
     sleep: Callable[[float], None] | None = None,
     processed_paper_ids: Collection[str] | None = None,
 ) -> CandidatePaths:
     import time
 
-    if max_results <= 0:
-        raise ValueError("max_results must be positive")
+    if page_size <= 0:
+        raise ValueError("page_size must be positive")
+    if max_candidates_per_query is not None and max_candidates_per_query <= 0:
+        raise ValueError("max_candidates_per_query must be positive")
     sleep_fn = sleep or time.sleep
     trusted_orgs = load_trusted_orgs(root)
     processed_ids = set(
@@ -262,7 +273,12 @@ def fetch_candidates_for_preset(
     )
     submitted_dates = [candidate_date] if candidate_date else default_candidate_dates_for_run(run_date)
     records: list[tuple[PaperRecord, dict[str, Any], tuple[str, ...]]] = []
-    batch_metadata_lines = [f"- Run date: {run_date}", "- arXiv query mode: submitted-date preset windows"]
+    batch_metadata_lines = [
+        f"- Run date: {run_date}",
+        "- arXiv query mode: submitted-date preset windows",
+        f"- arXiv page size: {page_size}",
+        f"- Max candidates per query: {max_candidates_per_query or 'unbounded'}",
+    ]
 
     for submitted_date in submitted_dates:
         submitted_date_start, submitted_date_end = submitted_date_window(submitted_date)
@@ -272,7 +288,8 @@ def fetch_candidates_for_preset(
             for paper in fetch_arxiv_records_until_exhausted(
                 search_query,
                 source_type=preset.output_name,
-                page_size=max_results or ARXIV_SUBMITTED_DATE_PAGE_SIZE,
+                page_size=page_size,
+                max_records=max_candidates_per_query,
                 page_delay_seconds=page_delay_seconds,
                 sleep=sleep_fn,
             ):

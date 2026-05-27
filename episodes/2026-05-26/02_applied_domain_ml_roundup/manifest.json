@@ -1,0 +1,39 @@
+{
+  "episode_id": "episode-2026-05-26-02-applied-domain-ml-roundup",
+  "title": "Applied-domain ML roundup for 2026-05-26",
+  "episode_type": "applied_domain_ml_roundup",
+  "paper_ids": [
+    "arxiv-2605.25878",
+    "arxiv-2605.25652",
+    "arxiv-2605.26074",
+    "arxiv-2605.25836",
+    "arxiv-2605.25949",
+    "arxiv-2605.25937",
+    "arxiv-2605.25868",
+    "arxiv-2605.25856",
+    "arxiv-2605.25682"
+  ],
+  "paper_titles": {
+    "arxiv-2605.25878": "A Clinically Validated Foundation Model for Comprehensive Lung Pathology Interpretation",
+    "arxiv-2605.25652": "A Two-Phase Stability Study of LLM Judges and Bar Council Examiners on Thai Bar-Exam Free-Form Essays",
+    "arxiv-2605.26074": "StakeBench: Evaluating Language Understanding Grounded in Market Commitment",
+    "arxiv-2605.25836": "TTPrint: Evidence-Grounded TTP Extraction via Diverge-then-Converge Verification",
+    "arxiv-2605.25949": "Small Models, Strong Priors: Architectural Inductive Bias for Parameter-Efficient Neural PDE Solvers",
+    "arxiv-2605.25937": "Building an Adversarial Malware Dataset by Family and Type: Generation, Evasion, and Poisoning Evaluation",
+    "arxiv-2605.25868": "The Timing Dependencies of Trust: Speed, Accuracy, and cBCI Neuro-Decoupling in Human-AI Teams",
+    "arxiv-2605.25856": "Explaining Too Much? Understanding How Large Language Model Reasoning Traces Influence Performance and Metacognition",
+    "arxiv-2605.25682": "Profiling-Driven Adaptive Distributed Transformer Inference on Embedded Edge Deployment"
+  },
+  "paper_paths": {
+    "arxiv-2605.25878": "data/papers/arxiv-2605.25878.md",
+    "arxiv-2605.25652": "data/papers/arxiv-2605.25652.md",
+    "arxiv-2605.26074": "data/papers/arxiv-2605.26074.md",
+    "arxiv-2605.25836": "data/papers/arxiv-2605.25836.md",
+    "arxiv-2605.25949": "data/papers/arxiv-2605.25949.md",
+    "arxiv-2605.25937": "data/papers/arxiv-2605.25937.md",
+    "arxiv-2605.25868": "data/papers/arxiv-2605.25868.md",
+    "arxiv-2605.25856": "data/papers/arxiv-2605.25856.md",
+    "arxiv-2605.25682": "data/papers/arxiv-2605.25682.md"
+  },
+  "script_job_id": "episode-2026-05-26-02-applied-domain-ml-roundup-dossier"
+}

@@ -119,18 +119,25 @@ class CandidateTest(unittest.TestCase):
                 run_date="2026-05-12",
                 source="arxiv_applied_domain",
                 papers=[make_paper()],
-                metadata_by_paper_id={"arxiv-2604.01694": {"applied_domain": "bio_medicine"}},
+                metadata_by_paper_id={
+                    "arxiv-2604.01694": {
+                        "candidate_preset": "applied",
+                        "candidate_queries": ["bio_medicine"],
+                        "candidate_query_labels": ["Bio, medicine, and clinical workflows"],
+                    }
+                },
                 metadata_lines_by_paper_id={
-                    "arxiv-2604.01694": ["- Applied selection policy: category_pull_for_candidate_shortlist"]
+                    "arxiv-2604.01694": ["- Candidate query label: Bio, medicine, and clinical workflows"]
                 },
             )
 
             candidates = json.loads(paths.json_path.read_text(encoding="utf-8"))
             markdown = paths.markdown_path.read_text(encoding="utf-8")
 
-        self.assertEqual(candidates[0]["applied_domain"], "bio_medicine")
-        self.assertNotIn("Applied selection policy", json.dumps(candidates))
-        self.assertIn("Applied selection policy", markdown)
+        self.assertEqual(candidates[0]["candidate_queries"], ["bio_medicine"])
+        self.assertEqual(candidates[0]["candidate_query_labels"], ["Bio, medicine, and clinical workflows"])
+        self.assertNotIn("Candidate query label", json.dumps(candidates))
+        self.assertIn("Candidate query label", markdown)
 
 
 if __name__ == "__main__":

@@ -9,7 +9,9 @@ from paper_radio.agents.runner import run_job
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.discovery.arxiv import ArxivApiError, ArxivThrottleError, ingest_arxiv_ids
 from paper_radio.discovery.presets import (
+    DEFAULT_DISCOVERY_PAGE_SIZE,
     DEFAULT_DISCOVERY_PRESET,
+    DEFAULT_MAX_CANDIDATES_PER_QUERY,
     DiscoveryPreset,
     fetch_candidates_for_preset,
     load_discovery_preset,
@@ -22,7 +24,8 @@ from paper_radio.editorial.records import save_episode_review, save_paper_decisi
 from paper_radio.episodes.audio_review import write_audio_review_template
 from paper_radio.episodes.audit import audit_episodes, validate_episode_artifacts
 from paper_radio.episodes.daily import (
-    DEFAULT_DAILY_MAX_RESULTS,
+    DEFAULT_DAILY_MAX_CANDIDATES_PER_QUERY,
+    DEFAULT_DAILY_PAGE_SIZE,
     default_daily_title,
     run_daily,
 )
@@ -53,7 +56,8 @@ def cmd_candidate_preset(args: argparse.Namespace) -> None:
         preset,
         run_date=run_date,
         candidate_date=args.candidate_date,
-        max_results=args.max_results,
+        page_size=args.page_size,
+        max_candidates_per_query=args.max_candidates_per_query,
     )
     print(json.dumps({"json_path": str(paths.json_path), "markdown_path": str(paths.markdown_path)}, indent=2))
 
@@ -130,7 +134,8 @@ def cmd_daily_run(args: argparse.Namespace) -> None:
     report = run_daily(
         root=PROJECT_ROOT,
         run_date=args.run_date or date.today().isoformat(),
-        max_results=args.max_results,
+        page_size=args.page_size,
+        max_candidates_per_query=args.max_candidates_per_query,
         episode_slug=args.episode_slug,
         title=args.title,
         episode_type=args.episode_type,
@@ -242,10 +247,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="Discovery preset from config/discovery_presets.yaml",
     )
     candidate_preset_parser.add_argument(
-        "--max-results",
+        "--page-size",
         type=int,
-        default=100,
+        default=DEFAULT_DISCOVERY_PAGE_SIZE,
         help="Page size for the submitted-date arXiv metadata pull",
+    )
+    candidate_preset_parser.add_argument(
+        "--max-candidates-per-query",
+        type=int,
+        default=DEFAULT_MAX_CANDIDATES_PER_QUERY,
+        help="Maximum unique arXiv records to keep from each YAML query",
     )
     candidate_preset_parser.add_argument("--run-date", help="Candidate batch date, defaults to today")
     candidate_preset_parser.add_argument(
@@ -338,10 +349,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="Use an existing candidate JSON batch instead of fetching candidates",
     )
     daily_run_parser.add_argument(
-        "--max-results",
+        "--page-size",
         type=int,
-        default=DEFAULT_DAILY_MAX_RESULTS,
+        default=DEFAULT_DAILY_PAGE_SIZE,
         help="Page size for submitted-date arXiv metadata pulls",
+    )
+    daily_run_parser.add_argument(
+        "--max-candidates-per-query",
+        type=int,
+        default=DEFAULT_DAILY_MAX_CANDIDATES_PER_QUERY,
+        help="Maximum unique arXiv records to keep from each YAML query",
     )
     daily_run_parser.add_argument("--episode-slug", default=None, help="Episode directory slug")
     daily_run_parser.add_argument(

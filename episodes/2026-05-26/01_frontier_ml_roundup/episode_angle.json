@@ -1,0 +1,38 @@
+{
+  "episode_id": "episode-2026-05-26-01-frontier-ml-roundup",
+  "title": "Frontier ML roundup for 2026-05-26",
+  "episode_type": "frontier_ml_roundup",
+  "episode_path": "episodes/2026-05-26/01_frontier_ml_roundup",
+  "dossier_path": "episodes/2026-05-26/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md",
+  "lead_angle": "Hidden compute and state are the claim",
+  "brief_summary": "This frontier roundup is about papers whose headline gains depend on offstage machinery: structured simulator state, self-generated replay, repeated shared layers, offline sleep passes, differentiable decision layers, structured review labels, and hardware datapath assumptions. The credible papers make that hidden state or compute explicit and test where it helps. The weaker claims undercount the cost, brittleness, or external validity of moving work out of the apparent model step.",
+  "secondary_angles": [
+    "compute accounting before architecture claims",
+    "state accounting before agent evaluation",
+    "simulator control versus real-world messiness",
+    "retention metrics versus behavioral retention",
+    "synthetic-task mechanisms versus deployment workloads",
+    "hardware datapaths versus full-system acceleration",
+    "domain decision value versus information gain"
+  ],
+  "angle_reuse_decision": "hybrid",
+  "prior_episode_ids": [
+    "episode-2026-05-25-01-frontier-ml-roundup",
+    "episode-2026-05-24-01-frontier-ml-roundup"
+  ],
+  "selection_rationale": "A straight reuse of the prior evaluation-infrastructure frame would fit MOBILEGYM and the code-review labeling paper, but it would understate the architecture-heavy center of this batch. The stronger common pattern is where the paper relocates work: into simulator JSON state, replay distributions, recurrent loops, fast weights, convex decision objectives, schema-shaped review artifacts, or specialized arithmetic. That frame includes evaluation infrastructure while also explaining the replay, LoopMDM, sleep, and quantization papers without forcing them into a scoreboard story.",
+  "supporting_papers": [
+    "arxiv-2605.26114",
+    "arxiv-2605.26097",
+    "arxiv-2605.26106",
+    "arxiv-2605.26099",
+    "arxiv-2605.26093",
+    "arxiv-2605.26100",
+    "arxiv-2605.26092"
+  ],
+  "what_to_vary_next_time": [
+    "If the next frontier batch is benchmark-heavy, return to external arbiters and evaluator realism rather than repeating hidden compute.",
+    "If the next batch is architecture-heavy, split hidden work by training-time, inference-time, and deployment-time cost.",
+    "Look for papers that close the accounting loop with wall-clock, energy, real workflow, or full-system measurements rather than FLOPs, proxy metrics, or component-only evidence."
+  ]
+}

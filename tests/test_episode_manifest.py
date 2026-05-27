@@ -92,9 +92,9 @@ class EpisodeManifestTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "already used in previous episode"):
                 create_episode_manifest(
                     root=root,
-                    episode_path="episodes/2026-05-20/02_applied_domain_llm_roundup",
-                    title="Applied-domain LLM roundup",
-                    episode_type="applied_domain_llm_roundup",
+                    episode_path="episodes/2026-05-20/02_applied_domain_ml_roundup",
+                    title="Applied-domain ML roundup",
+                    episode_type="applied_domain_ml_roundup",
                     paper_ids=["arxiv-2605.20176"],
                 )
 
@@ -116,9 +116,9 @@ class EpisodeManifestTest(unittest.TestCase):
 
             manifest_path = create_episode_manifest(
                 root=root,
-                episode_path="episodes/2026-05-20/02_applied_domain_llm_roundup",
-                title="Applied-domain LLM roundup",
-                episode_type="applied_domain_llm_roundup",
+                episode_path="episodes/2026-05-20/02_applied_domain_ml_roundup",
+                title="Applied-domain ML roundup",
+                episode_type="applied_domain_ml_roundup",
                 paper_ids=["arxiv-2605.20176"],
                 allow_repeat_papers=True,
                 repeat_reason="This second episode reuses the paper as a clinical evidence-seeking anchor.",
@@ -154,9 +154,9 @@ class EpisodeManifestTest(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "repeat_reason"):
                 create_episode_manifest(
                     root=root,
-                    episode_path="episodes/2026-05-20/02_applied_domain_llm_roundup",
-                    title="Applied-domain LLM roundup",
-                    episode_type="applied_domain_llm_roundup",
+                    episode_path="episodes/2026-05-20/02_applied_domain_ml_roundup",
+                    title="Applied-domain ML roundup",
+                    episode_type="applied_domain_ml_roundup",
                     paper_ids=["arxiv-2605.20176"],
                     allow_repeat_papers=True,
                     repeat_reason="too short",

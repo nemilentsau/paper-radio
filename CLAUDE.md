@@ -41,6 +41,7 @@ uv run python -m unittest discover -s tests -v
 - Do not commit PDFs, extracted paper fulltext, candidate batches, triage records, review JSON, generated job manifests, `script.json`, or NotebookLM audio exports. Keep shareable episode dossiers, `episode_angle.json`, `data/series/episode_angles.jsonl`, and curated memory in Git.
 - NotebookLM is only the final audio handoff target. Research, triage, review, scoring, and source-dossier generation should run through local Python plus headless Codex CLI or Claude Code jobs.
 - For NotebookLM audio, use Deep Dive format with Long length. Do not choose Debate as the NotebookLM format; critique and adversarial framing belong in the custom prompt and factual source dossier.
+- When asked to generate NotebookLM audio, use the already-open Google Chrome window through Chrome automation so the logged-in NotebookLM session can upload the handoff files and start generation. Do not substitute `open https://notebooklm.google.com`, manual instructions, or a local audio-generation workaround. If Chrome automation is unavailable after the documented extension checks, say that plainly and stop.
 - Keep generated paper, review, and episode records schema-shaped so they can be validated, resumed, and used as NotebookLM bundle inputs.
 - `script.json` is a historical artifact name borrowed from the reference project. Its content must be factual NotebookLM source material, especially `research_dossier_markdown`; do not create dialogue, host banter, stage directions, or performed scripts.
 
