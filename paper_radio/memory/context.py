@@ -1,12 +1,10 @@
-import json
 import re
 from collections.abc import Mapping
 from datetime import date, timedelta
 from pathlib import Path
-from typing import Any
 
 from paper_radio.core.paths import resolve_project_path
-from paper_radio.memory.cards import memory_cards_dir, parse_card_frontmatter, slugify_tag
+from paper_radio.memory.selection import selected_memory_cards
 
 MAX_MEMORY_CONTEXT_CHARS = 8000
 RECENT_DOSSIER_LIMIT = 2
@@ -19,61 +17,12 @@ def _safe_read(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
-def _normalize_terms(text: str) -> set[str]:
-    words = {slugify_tag(word) for word in re.findall(r"[A-Za-z][A-Za-z0-9-]{2,}", text)}
-    return {word for word in words if len(word) >= 3}
-
-
-def _json_text(path: Path) -> str:
-    if not path.exists():
-        return ""
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
-        return path.read_text(encoding="utf-8")
-    return json.dumps(data, ensure_ascii=False)
-
-
-def _object_list(value: object) -> list[object]:
-    if not isinstance(value, list | tuple):
-        return []
-    return list(value)
-
-
-def _query_terms(root: Path, job: Mapping[str, object]) -> set[str]:
-    chunks: list[str] = []
-    chunks.extend(str(item) for item in _object_list(job.get("paper_ids", [])) if str(item))
-    chunks.append(str(job.get("title", "")))
-    chunks.append(str(job.get("episode_type", "")))
-    for review_path in _object_list(job.get("review_paths", [])):
-        chunks.append(_json_text(resolve_project_path(root, review_path)))
-    return _normalize_terms(" ".join(chunks))
-
-
 def _body_without_frontmatter(text: str) -> str:
     if text.startswith("---\n"):
         parts = text.split("---\n", 2)
         if len(parts) == 3:
             return parts[2].strip()
     return text.strip()
-
-
-def _matching_cards(root: Path, terms: set[str]) -> list[tuple[dict[str, Any], Path, str]]:
-    cards_root = memory_cards_dir(root)
-    if not cards_root.exists():
-        return []
-    matches: list[tuple[dict[str, Any], Path, str]] = []
-    for path in sorted(cards_root.glob("*/*.md")):
-        text = path.read_text(encoding="utf-8")
-        frontmatter = parse_card_frontmatter(text)
-        searchable = {slugify_tag(str(item)) for key in ("tags", "aliases") for item in frontmatter.get(key, [])}
-        has_match = bool(terms & searchable)
-        if not has_match:
-            has_match = any(all(part in terms for part in token.split("-") if part) for token in searchable)
-        if has_match:
-            matches.append((frontmatter, path, _body_without_frontmatter(text)))
-    matches.sort(key=lambda item: str(item[0].get("updated_at", "")), reverse=True)
-    return matches[:5]
 
 
 def _extract_section(markdown: str, heading: str, max_chars: int = 900) -> str:
@@ -138,22 +87,23 @@ def build_memory_context(
 ) -> str:
     if root is None:
         return "No project root was provided, so no prior memory was retrieved."
-    terms = _query_terms(root, job)
-    card_matches = _matching_cards(root, terms)
+    selected_cards = selected_memory_cards(root, job)
     lines: list[str] = [
         "Memory is framing guidance, not evidence. Current paper sources and review records remain controlling.",
         "",
-        "## Durable Cards",
+        "## Selected Durable Cards",
     ]
-    if not card_matches:
-        lines.append("No prior memory cards matched this episode's tags, aliases, title, or review text.")
+    if not selected_cards:
+        lines.append("No durable memory cards were selected for this episode.")
     else:
-        for frontmatter, path, body in card_matches:
-            tags = ", ".join(str(tag) for tag in frontmatter.get("tags", []))
-            updated_at = str(frontmatter.get("updated_at", "unknown"))
+        for selection, path, text in selected_cards:
             relative_path = path.relative_to(root).as_posix()
-            lines.append(f"### {relative_path} ({frontmatter.get('type', 'unknown')}; {updated_at}; tags: {tags})")
-            lines.append(body[:1600].strip())
+            reason = str(selection.get("reason", "")).strip()
+            confidence = str(selection.get("confidence", "")).strip()
+            lines.append(f"### {relative_path} (confidence: {confidence or 'unknown'})")
+            if reason:
+                lines.append(f"Selection reason: {reason}")
+            lines.append(_body_without_frontmatter(text)[:1600].strip())
     lines.extend(["", "## Recent Working Memory"])
     recent_blocks = _recent_dossiers(root, job)
     if not recent_blocks:

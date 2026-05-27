@@ -115,6 +115,7 @@ def cmd_plan_episode(args: argparse.Namespace) -> None:
         json.dumps(
             {
                 "review_job_ids": result.review_job_ids,
+                "memory_card_selection_job_id": result.memory_card_selection_job_id,
                 "source_dossier_job_id": result.source_dossier_job_id,
                 "research_ideas_job_id": result.research_ideas_job_id,
                 "promote_memory_job_id": result.promote_memory_job_id,

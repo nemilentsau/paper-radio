@@ -5,6 +5,7 @@ from typing import Any
 from paper_radio.agents.contracts import manifest_path_for_kind
 from paper_radio.agents.jobs import (
     find_job,
+    memory_card_selection_job_id,
     promote_memory_job_id,
     research_ideas_job_id,
     review_job_id,
@@ -51,6 +52,10 @@ def _source_dossier_manifest_path(root: Path) -> Path:
     return manifest_path_for_kind(root, "source_dossier")
 
 
+def _memory_card_selection_manifest_path(root: Path) -> Path:
+    return manifest_path_for_kind(root, "memory_card_selection")
+
+
 def _memory_update_manifest_path(root: Path) -> Path:
     return manifest_path_for_kind(root, "promote_memory")
 
@@ -65,6 +70,10 @@ def _paper_ids(manifest: dict[str, Any]) -> list[str]:
 
 def _source_dossier_job_id(manifest: dict[str, Any]) -> str:
     return str(manifest.get("script_job_id", source_dossier_job_id(str(manifest["episode_id"]))))
+
+
+def _memory_card_selection_job_id(manifest: dict[str, Any]) -> str:
+    return memory_card_selection_job_id(str(manifest["episode_id"]))
 
 
 def validate_reviews_ready(root: Path, paper_ids: list[str]) -> None:
@@ -256,6 +265,13 @@ def plan_episode_jobs(
     ]
     plan.append(
         {
+            "kind": "memory_card_selection",
+            "manifest": str(_memory_card_selection_manifest_path(root)),
+            "job_id": _memory_card_selection_job_id(manifest),
+        }
+    )
+    plan.append(
+        {
             "kind": "source_dossier",
             "manifest": str(_source_dossier_manifest_path(root)),
             "job_id": _source_dossier_job_id(manifest),
@@ -311,10 +327,20 @@ def run_episode(
 
     validate_reviews_ready(root, paper_ids)
     episode_id = str(manifest["episode_id"])
+    memory_selection_manifest = _memory_card_selection_manifest_path(root)
+    memory_selection_job_id = _memory_card_selection_job_id(manifest)
+    memory_selection_output_changed = False
+    if review_outputs_changed or not _job_output_is_current(root, memory_selection_manifest, memory_selection_job_id):
+        commands.append(run_job(memory_selection_manifest, memory_selection_job_id, agent, root=root))
+        memory_selection_output_changed = True
     source_manifest = _source_dossier_manifest_path(root)
     source_job_id = _source_dossier_job_id(manifest)
     source_output_changed = False
-    if review_outputs_changed or not _job_output_is_current(root, source_manifest, source_job_id):
+    if (
+        review_outputs_changed
+        or memory_selection_output_changed
+        or not _job_output_is_current(root, source_manifest, source_job_id)
+    ):
         commands.append(run_job(source_manifest, source_job_id, agent, root=root))
         source_output_changed = True
     if dossier_only:

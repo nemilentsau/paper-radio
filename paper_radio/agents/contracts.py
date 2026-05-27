@@ -5,6 +5,7 @@ from typing import Any
 from paper_radio.contracts.schemas import (
     CANDIDATE_SHORTLIST_SCHEMA,
     EPISODE_SELECTION_SCHEMA,
+    MEMORY_CARD_SELECTION_SCHEMA,
     MEMORY_UPDATE_SCHEMA,
     RESEARCH_IDEAS_SCHEMA,
     REVIEW_SCHEMA,
@@ -77,6 +78,15 @@ JOB_CONTRACTS: tuple[JobContract, ...] = (
         schema_name="source-dossier.schema.json",
         schema=SOURCE_DOSSIER_SCHEMA,
         prompt_contract="notebooklm_factual_source_dossier_v1",
+        codex_model=CODEX_MODEL,
+        codex_reasoning_effort="high",
+    ),
+    JobContract(
+        kind="memory_card_selection",
+        manifest_name="memory-card-selections.jsonl",
+        schema_name="memory-card-selection.schema.json",
+        schema=MEMORY_CARD_SELECTION_SCHEMA,
+        prompt_contract="memory_card_selection_v1",
         codex_model=CODEX_MODEL,
         codex_reasoning_effort="high",
     ),

@@ -76,7 +76,22 @@
           "changelog_entry": {
             "type": "string"
           },
+          "do_not_use_when": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "evidence": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "one_line": {
+            "type": "string"
+          },
+          "review_questions": {
             "items": {
               "type": "string"
             },
@@ -90,6 +105,12 @@
           },
           "updated_at": {
             "type": "string"
+          },
+          "use_when": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           }
         },
         "required": [
@@ -100,6 +121,10 @@
           "aliases",
           "evidence",
           "updated_at",
+          "one_line",
+          "use_when",
+          "do_not_use_when",
+          "review_questions",
           "body_markdown",
           "changelog_entry"
         ],

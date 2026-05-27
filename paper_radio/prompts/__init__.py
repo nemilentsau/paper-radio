@@ -3,6 +3,7 @@ from typing import Any
 
 from paper_radio.prompts.episode_selection import build_episode_selection_prompt
 from paper_radio.prompts.memory import build_promote_memory_prompt
+from paper_radio.prompts.memory_selection import build_memory_card_selection_prompt
 from paper_radio.prompts.research_ideas import build_research_ideas_prompt
 from paper_radio.prompts.review import build_review_prompt
 from paper_radio.prompts.shortlist import build_candidate_shortlist_prompt
@@ -15,6 +16,8 @@ def build_job_prompt(job: dict[str, Any], root: Path | None = None) -> str:
         return build_source_dossier_prompt(job, root=root)
     if kind == "promote_memory":
         return build_promote_memory_prompt(job, root=root)
+    if kind == "memory_card_selection":
+        return build_memory_card_selection_prompt(job, root=root)
     if kind == "research_ideas":
         return build_research_ideas_prompt(job, root=root)
     if kind == "review":

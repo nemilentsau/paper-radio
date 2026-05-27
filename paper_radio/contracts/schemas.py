@@ -231,6 +231,69 @@ SOURCE_DOSSIER_SCHEMA: dict[str, Any] = {
     "additionalProperties": False,
 }
 
+MEMORY_CARD_SELECTION_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "episode_id": {"type": "string"},
+        "title": {"type": "string"},
+        "episode_type": {"type": "string"},
+        "selected_cards": {
+            "type": "array",
+            "maxItems": 5,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "card_id": {"type": "string"},
+                    "card_path": {"type": "string"},
+                    "reason": {"type": "string"},
+                    "confidence": {"type": "string", "enum": ["low", "medium", "high"]},
+                },
+                "required": ["card_id", "card_path", "reason", "confidence"],
+                "additionalProperties": False,
+            },
+        },
+        "rejected_cards": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "card_id": {"type": "string"},
+                    "card_path": {"type": "string"},
+                    "reason": {"type": "string"},
+                },
+                "required": ["card_id", "card_path", "reason"],
+                "additionalProperties": False,
+            },
+        },
+        "missing_lens_candidates": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "proposed_label": {"type": "string"},
+                    "reason": {"type": "string"},
+                },
+                "required": ["proposed_label", "reason"],
+                "additionalProperties": False,
+            },
+        },
+        "citations": {"type": "array", "items": {"type": "string"}},
+        "missing_inputs": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": [
+        "episode_id",
+        "title",
+        "episode_type",
+        "selected_cards",
+        "rejected_cards",
+        "missing_lens_candidates",
+        "citations",
+        "missing_inputs",
+    ],
+    "additionalProperties": False,
+}
+
 RESEARCH_IDEAS_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -330,6 +393,10 @@ MEMORY_UPDATE_SCHEMA: dict[str, Any] = {
                     "aliases": {"type": "array", "items": {"type": "string"}},
                     "evidence": {"type": "array", "items": {"type": "string"}},
                     "updated_at": {"type": "string"},
+                    "one_line": {"type": "string"},
+                    "use_when": {"type": "array", "items": {"type": "string"}},
+                    "do_not_use_when": {"type": "array", "items": {"type": "string"}},
+                    "review_questions": {"type": "array", "items": {"type": "string"}},
                     "body_markdown": {"type": "string"},
                     "changelog_entry": {"type": "string"},
                 },
@@ -341,6 +408,10 @@ MEMORY_UPDATE_SCHEMA: dict[str, Any] = {
                     "aliases",
                     "evidence",
                     "updated_at",
+                    "one_line",
+                    "use_when",
+                    "do_not_use_when",
+                    "review_questions",
                     "body_markdown",
                     "changelog_entry",
                 ],

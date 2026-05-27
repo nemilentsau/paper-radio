@@ -71,12 +71,33 @@ class EpisodeRunnerTest(unittest.TestCase):
             "episode_type": "paper_roundup",
             "paper_ids": paper_ids,
             "review_paths": review_paths,
-            "input_paths": ["episodes/2026-05-12/01_peft/manifest.json", *review_paths],
+            "input_paths": [
+                "episodes/2026-05-12/01_peft/manifest.json",
+                *review_paths,
+                "episodes/2026-05-12/01_peft/memory_card_selection.json",
+            ],
             "episode_manifest_path": "episodes/2026-05-12/01_peft/manifest.json",
             "output_path": "episodes/2026-05-12/01_peft/script.json",
             "notebooklm_bundle_dir": "episodes/2026-05-12/01_peft/notebooklm_bundle",
             "bundle_output_path": "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
             "memory_note_path": "episodes/2026-05-12/01_peft/memory_note.md",
+            "memory_card_selection_path": "episodes/2026-05-12/01_peft/memory_card_selection.json",
+        }
+
+    def _memory_card_selection_job(self, paper_ids: list[str]) -> dict[str, object]:
+        review_paths = [f"data/reviews/{paper_id}.json" for paper_id in paper_ids]
+        return {
+            "job_id": "episode-2026-05-12-01-memory-card-selection",
+            "kind": "memory_card_selection",
+            "episode_id": "episode-2026-05-12-01",
+            "title": "PEFT papers with stale baselines",
+            "episode_type": "paper_roundup",
+            "paper_ids": paper_ids,
+            "review_paths": review_paths,
+            "candidate_card_paths": [],
+            "input_paths": ["episodes/2026-05-12/01_peft/manifest.json", *review_paths],
+            "episode_manifest_path": "episodes/2026-05-12/01_peft/manifest.json",
+            "output_path": "episodes/2026-05-12/01_peft/memory_card_selection.json",
         }
 
     def _memory_job(self, paper_ids: list[str]) -> dict[str, object]:
@@ -130,11 +151,16 @@ class EpisodeRunnerTest(unittest.TestCase):
         self,
         root: Path,
         source_job: dict[str, object],
+        memory_card_selection_job: dict[str, object],
         research_ideas_job: dict[str, object],
         memory_job: dict[str, object],
     ) -> None:
         manifests_dir = root / "agent_jobs" / "manifests"
         manifests_dir.mkdir(parents=True, exist_ok=True)
+        (manifests_dir / "memory-card-selections.jsonl").write_text(
+            json.dumps(memory_card_selection_job) + "\n",
+            encoding="utf-8",
+        )
         (manifests_dir / "source-dossiers.jsonl").write_text(json.dumps(source_job) + "\n", encoding="utf-8")
         (manifests_dir / "research-ideas.jsonl").write_text(
             json.dumps(research_ideas_job) + "\n",
@@ -231,6 +257,27 @@ These papers are useful but incomplete. The listener should ask which comparison
             "missing_inputs": [],
         }
 
+    def _write_memory_card_selection_output(
+        self,
+        root: Path,
+        memory_card_selection_job: dict[str, object],
+    ) -> None:
+        raw_review_paths = memory_card_selection_job.get("review_paths", [])
+        review_paths = [str(path) for path in raw_review_paths] if isinstance(raw_review_paths, list) else []
+        output = {
+            "episode_id": "episode-2026-05-12-01",
+            "title": "PEFT papers with stale baselines",
+            "episode_type": "paper_roundup",
+            "selected_cards": [],
+            "rejected_cards": [],
+            "missing_lens_candidates": [],
+            "citations": review_paths,
+            "missing_inputs": [],
+        }
+        output_path = root / str(memory_card_selection_job["output_path"])
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(json.dumps(output, indent=2) + "\n", encoding="utf-8")
+
     def _write_source_outputs(self, root: Path, source_job: dict[str, object]) -> None:
         raw_paper_ids = source_job["paper_ids"]
         raw_review_paths = source_job["review_paths"]
@@ -311,15 +358,17 @@ These papers are useful but incomplete. The listener should ask which comparison
 
     def _write_valid_episode_outputs(
         self, root: Path, paper_ids: list[str]
-    ) -> tuple[dict[str, object], dict[str, object], dict[str, object]]:
+    ) -> tuple[dict[str, object], dict[str, object], dict[str, object], dict[str, object]]:
+        memory_card_selection_job = self._memory_card_selection_job(paper_ids)
         source_job = self._source_dossier_job(paper_ids)
         research_ideas_job = self._research_ideas_job(paper_ids)
         memory_job = self._memory_job(paper_ids)
-        self._write_job_manifests(root, source_job, research_ideas_job, memory_job)
+        self._write_job_manifests(root, source_job, memory_card_selection_job, research_ideas_job, memory_job)
+        self._write_memory_card_selection_output(root, memory_card_selection_job)
         self._write_source_outputs(root, source_job)
         self._write_research_ideas_output(root, research_ideas_job)
         self._write_memory_output(root, memory_job)
-        return source_job, research_ideas_job, memory_job
+        return source_job, memory_card_selection_job, research_ideas_job, memory_job
 
     def test_plan_episode_jobs_runs_reviews_before_source_dossier(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -344,6 +393,7 @@ These papers are useful but incomplete. The listener should ask which comparison
                 [
                     "review-arxiv-2604.01694",
                     "review-arxiv-2604.09999",
+                    "episode-2026-05-12-01-memory-card-selection",
                     "episode-2026-05-12-01-dossier",
                     "episode-2026-05-12-01-research-ideas",
                     "episode-2026-05-12-01-promote-memory",
@@ -373,6 +423,7 @@ These papers are useful but incomplete. The listener should ask which comparison
                 [
                     "review-arxiv-2604.01694",
                     "review-arxiv-2604.09999",
+                    "episode-2026-05-12-01-memory-card-selection",
                     "episode-2026-05-12-01-dossier",
                 ],
             )
@@ -585,6 +636,7 @@ These papers are useful but incomplete. The listener should ask which comparison
                 [command[1] for command in commands],
                 [
                     "review-arxiv-2604.09999",
+                    "episode-2026-05-12-01-memory-card-selection",
                     "episode-2026-05-12-01-dossier",
                     "episode-2026-05-12-01-research-ideas",
                     "episode-2026-05-12-01-promote-memory",
@@ -638,13 +690,16 @@ These papers are useful but incomplete. The listener should ask which comparison
             paper_ids = ["arxiv-2604.01694"]
             self._write_episode_manifest(root, paper_ids)
             self._write_substantive_review(root, paper_ids[0])
+            memory_card_selection_job = self._memory_card_selection_job(paper_ids)
             source_job = self._source_dossier_job(paper_ids)
             research_ideas_job = self._research_ideas_job(paper_ids)
             memory_job = self._memory_job(paper_ids)
-            self._write_job_manifests(root, source_job, research_ideas_job, memory_job)
+            self._write_job_manifests(root, source_job, memory_card_selection_job, research_ideas_job, memory_job)
 
             def fake_run_job(manifest: Path, job_id: str, agent: str, *, root: Path) -> list[str]:
-                if job_id == source_job["job_id"]:
+                if job_id == memory_card_selection_job["job_id"]:
+                    self._write_memory_card_selection_output(root, memory_card_selection_job)
+                elif job_id == source_job["job_id"]:
                     self._write_source_outputs(root, source_job)
                 elif job_id == research_ideas_job["job_id"]:
                     self._write_research_ideas_output(root, research_ideas_job)
@@ -658,6 +713,7 @@ These papers are useful but incomplete. The listener should ask which comparison
             self.assertEqual(
                 [command[1] for command in commands],
                 [
+                    "episode-2026-05-12-01-memory-card-selection",
                     "episode-2026-05-12-01-dossier",
                     "episode-2026-05-12-01-research-ideas",
                     "episode-2026-05-12-01-promote-memory",
@@ -671,22 +727,29 @@ These papers are useful but incomplete. The listener should ask which comparison
             paper_ids = ["arxiv-2604.01694"]
             self._write_episode_manifest(root, paper_ids)
             self._write_substantive_review(root, paper_ids[0])
+            memory_card_selection_job = self._memory_card_selection_job(paper_ids)
             source_job = self._source_dossier_job(paper_ids)
             research_ideas_job = self._research_ideas_job(paper_ids)
             memory_job = self._memory_job(paper_ids)
-            self._write_job_manifests(root, source_job, research_ideas_job, memory_job)
+            self._write_job_manifests(root, source_job, memory_card_selection_job, research_ideas_job, memory_job)
 
             def fake_run_job(manifest: Path, job_id: str, agent: str, *, root: Path) -> list[str]:
-                if job_id != source_job["job_id"]:
+                if job_id == memory_card_selection_job["job_id"]:
+                    self._write_memory_card_selection_output(root, memory_card_selection_job)
+                elif job_id == source_job["job_id"]:
+                    self._write_source_outputs(root, source_job)
+                else:
                     raise AssertionError("dossier-only run should not execute post-dossier jobs")
-                self._write_source_outputs(root, source_job)
                 return [str(manifest), job_id, agent]
 
             with patch("paper_radio.episodes.runner.run_job", side_effect=fake_run_job):
                 commands = run_episode("episodes/2026-05-12/01_peft", "codex", root=root, dossier_only=True)
 
             episode_dir = root / "episodes" / "2026-05-12" / "01_peft"
-            self.assertEqual([command[1] for command in commands], ["episode-2026-05-12-01-dossier"])
+            self.assertEqual(
+                [command[1] for command in commands],
+                ["episode-2026-05-12-01-memory-card-selection", "episode-2026-05-12-01-dossier"],
+            )
             self.assertTrue((episode_dir / "script.json").exists())
             self.assertFalse((episode_dir / "research_ideas.json").exists())
             self.assertFalse((episode_dir / "memory_update.json").exists())
@@ -697,10 +760,16 @@ These papers are useful but incomplete. The listener should ask which comparison
             paper_ids = ["arxiv-2604.01694"]
             self._write_episode_manifest(root, paper_ids)
             self._write_substantive_review(root, paper_ids[0])
+            memory_card_selection_job = self._memory_card_selection_job(paper_ids)
             source_job = self._source_dossier_job(paper_ids)
             manifests_dir = root / "agent_jobs" / "manifests"
             manifests_dir.mkdir(parents=True, exist_ok=True)
+            (manifests_dir / "memory-card-selections.jsonl").write_text(
+                json.dumps(memory_card_selection_job) + "\n",
+                encoding="utf-8",
+            )
             (manifests_dir / "source-dossiers.jsonl").write_text(json.dumps(source_job) + "\n", encoding="utf-8")
+            self._write_memory_card_selection_output(root, memory_card_selection_job)
             self._write_source_outputs(root, source_job)
 
             def fail_run_job(*args, **kwargs):
@@ -848,6 +917,7 @@ These papers are useful but incomplete. The listener should ask which comparison
                 [command[1] for command in commands],
                 [
                     "review-arxiv-2604.09999",
+                    "episode-2026-05-12-01-memory-card-selection",
                     "episode-2026-05-12-01-dossier",
                     "episode-2026-05-12-01-research-ideas",
                     "episode-2026-05-12-01-promote-memory",
@@ -874,6 +944,7 @@ These papers are useful but incomplete. The listener should ask which comparison
             self.assertEqual(
                 [command[1] for command in commands],
                 [
+                    "episode-2026-05-12-01-memory-card-selection",
                     "episode-2026-05-12-01-dossier",
                     "episode-2026-05-12-01-research-ideas",
                     "episode-2026-05-12-01-promote-memory",
@@ -888,6 +959,7 @@ These papers are useful but incomplete. The listener should ask which comparison
             self._write_substantive_review(root, paper_ids[0])
             manifests_dir = root / "agent_jobs" / "manifests"
             manifests_dir.mkdir(parents=True)
+            (manifests_dir / "memory-card-selections.jsonl").write_text("{not valid json\n", encoding="utf-8")
             (manifests_dir / "source-dossiers.jsonl").write_text("{not valid json\n", encoding="utf-8")
 
             with self.assertRaisesRegex(RuntimeError, "Cannot read episode job manifest"):
@@ -899,11 +971,13 @@ These papers are useful but incomplete. The listener should ask which comparison
             paper_ids = ["arxiv-2604.01694"]
             self._write_episode_manifest(root, paper_ids)
             self._write_substantive_review(root, paper_ids[0])
+            memory_card_selection_job = self._memory_card_selection_job(paper_ids)
             source_job = self._source_dossier_job(paper_ids)
             research_ideas_job = self._research_ideas_job(paper_ids)
             memory_job = self._memory_job(paper_ids)
             source_job.pop("bundle_output_path")
-            self._write_job_manifests(root, source_job, research_ideas_job, memory_job)
+            self._write_job_manifests(root, source_job, memory_card_selection_job, research_ideas_job, memory_job)
+            self._write_memory_card_selection_output(root, memory_card_selection_job)
 
             with self.assertRaisesRegex(RuntimeError, "missing required field"):
                 run_episode("episodes/2026-05-12/01_peft", "codex", root=root)

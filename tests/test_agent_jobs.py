@@ -23,6 +23,10 @@ class AgentJobsTest(unittest.TestCase):
         )
         self.assertEqual(schema_path_for_kind("episode_selection"), "agent_jobs/schemas/episode-selection.schema.json")
         self.assertEqual(schema_path_for_kind("review"), "agent_jobs/schemas/review-record.schema.json")
+        self.assertEqual(
+            schema_path_for_kind("memory_card_selection"),
+            "agent_jobs/schemas/memory-card-selection.schema.json",
+        )
         self.assertIn("episode_angle", schema_for_kind("source_dossier")["required"])
         self.assertIn("research_dossier_markdown", schema_for_kind("source_dossier")["required"])
         self.assertIn("ideas", schema_for_kind("research_ideas")["required"])
@@ -40,6 +44,7 @@ class AgentJobsTest(unittest.TestCase):
         self.assertEqual(contracts["episode_selection"].codex_reasoning_effort, "high")
         self.assertEqual(contracts["review"].codex_reasoning_effort, "high")
         self.assertEqual(contracts["source_dossier"].codex_reasoning_effort, "high")
+        self.assertEqual(contracts["memory_card_selection"].codex_reasoning_effort, "high")
         self.assertEqual(contracts["research_ideas"].codex_reasoning_effort, "xhigh")
         self.assertEqual(contracts["promote_memory"].codex_reasoning_effort, "high")
 
@@ -48,6 +53,7 @@ class AgentJobsTest(unittest.TestCase):
         selection_schema = self._schema(schema_path_for_kind("episode_selection"))
         review_schema = self._schema(schema_path_for_kind("review"))
         source_schema = self._schema(schema_path_for_kind("source_dossier"))
+        memory_selection_schema = self._schema(schema_path_for_kind("memory_card_selection"))
         research_schema = self._schema(schema_path_for_kind("research_ideas"))
         memory_schema = self._schema(schema_path_for_kind("promote_memory"))
 
@@ -78,6 +84,8 @@ class AgentJobsTest(unittest.TestCase):
             1,
         )
         self.assertEqual(source_schema["properties"]["recommended_upload_sources"]["maxItems"], 2)
+        self.assertIn("selected_cards", memory_selection_schema["required"])
+        self.assertEqual(memory_selection_schema["properties"]["selected_cards"]["maxItems"], 5)
         self.assertEqual(research_schema["properties"]["ideas"]["maxItems"], 5)
         self.assertEqual(
             research_schema["properties"]["ideas"]["items"]["properties"]["estimated_effort"]["enum"],
@@ -119,6 +127,7 @@ class AgentJobsTest(unittest.TestCase):
             self.assertTrue((root / "agent_jobs" / "schemas" / "episode-selection.schema.json").exists())
             self.assertTrue((root / "agent_jobs" / "schemas" / "review-record.schema.json").exists())
             self.assertTrue((root / "agent_jobs" / "schemas" / "source-dossier.schema.json").exists())
+            self.assertTrue((root / "agent_jobs" / "schemas" / "memory-card-selection.schema.json").exists())
             self.assertTrue((root / "agent_jobs" / "schemas" / "research-ideas.schema.json").exists())
             self.assertTrue((root / "agent_jobs" / "schemas" / "memory-update.schema.json").exists())
             self.assertTrue((root / "agent_jobs" / "README.md").exists())
@@ -277,6 +286,7 @@ class AgentJobsTest(unittest.TestCase):
         self.assertIn("Series angle history", prompt)
         self.assertIn("Prior interface angle", prompt)
         self.assertIn("Reusing, extending, rotating, or hybridizing", prompt)
+        self.assertIn("No durable memory cards were selected", prompt)
 
     def test_candidate_shortlist_prompt_embeds_candidates_and_angle_context_without_blind_reuse(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -370,6 +380,55 @@ class AgentJobsTest(unittest.TestCase):
         self.assertIn('{"tags": {}}', prompt)
         self.assertIn("episodes/2026-05-12/01_peft/memory_update.json", prompt)
         self.assertIn("agent_jobs/schemas/memory-update.schema.json", prompt)
+
+    def test_memory_card_selection_prompt_embeds_compact_card_index(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            card_path = root / "data" / "memory" / "cards" / "red-flag" / "proxy-workflow-validation.md"
+            review_path = root / "data" / "reviews" / "arxiv-2604.01694.json"
+            card_path.parent.mkdir(parents=True)
+            review_path.parent.mkdir(parents=True)
+            card_path.write_text(
+                "---\n"
+                "id: proxy-workflow-validation\n"
+                "type: red-flag\n"
+                'tags: ["proxy-workflow-validation"]\n'
+                'aliases: ["workflow unit of proof"]\n'
+                "one_line: Use when a paper validates a proxy as if it proved a workflow decision.\n"
+                'use_when: ["The paper claims domain workflow value from proxy evidence."]\n'
+                'do_not_use_when: ["The paper only reports a narrow mechanism result."]\n'
+                'review_questions: ["What is the measured unit and the action unit?"]\n'
+                "---\n\n"
+                "## Reusable Framing\n\nProxy workflow validation is a reusable review lens.\n",
+                encoding="utf-8",
+            )
+            review_path.write_text(
+                json.dumps(
+                    {
+                        "paper_id": "arxiv-2604.01694",
+                        "one_line_claim": "The paper claims a workflow improvement from a proxy benchmark.",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            job = {
+                "job_id": "episode-2026-05-12-01-memory-card-selection",
+                "kind": "memory_card_selection",
+                "episode_id": "episode-2026-05-12-01",
+                "title": "Workflow validation roundup",
+                "episode_type": "comparison",
+                "paper_ids": ["arxiv-2604.01694"],
+                "review_paths": ["data/reviews/arxiv-2604.01694.json"],
+                "candidate_card_paths": ["data/memory/cards/red-flag/proxy-workflow-validation.md"],
+                "output_path": "episodes/2026-05-12/01_peft/memory_card_selection.json",
+            }
+
+            prompt = build_job_prompt(job, root=root)
+
+        self.assertIn("agent_jobs/schemas/memory-card-selection.schema.json", prompt)
+        self.assertIn("proxy-workflow-validation", prompt)
+        self.assertIn("Use when a paper validates a proxy", prompt)
+        self.assertIn("The paper claims a workflow improvement", prompt)
 
 
 if __name__ == "__main__":

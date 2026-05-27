@@ -119,9 +119,40 @@ def write_valid_episode(root: Path) -> Path:
         "episode_type": "comparison",
         "paper_ids": ["arxiv-2604.01694"],
         "review_paths": ["data/reviews/arxiv-2604.01694.json"],
+        "memory_card_selection_path": "episodes/2026-05-12/01_peft/memory_card_selection.json",
         "output_path": "episodes/2026-05-12/01_peft/script.json",
         "bundle_output_path": "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
     }
+    memory_selection_job = {
+        "job_id": "episode-2026-05-12-01-peft-memory-card-selection",
+        "kind": "memory_card_selection",
+        "episode_id": "episode-2026-05-12-01-peft",
+        "title": "PEFT papers with stale baselines",
+        "episode_type": "comparison",
+        "paper_ids": ["arxiv-2604.01694"],
+        "review_paths": ["data/reviews/arxiv-2604.01694.json"],
+        "candidate_card_paths": [],
+        "input_paths": [
+            "episodes/2026-05-12/01_peft/manifest.json",
+            "data/reviews/arxiv-2604.01694.json",
+        ],
+        "episode_manifest_path": "episodes/2026-05-12/01_peft/manifest.json",
+        "output_path": "episodes/2026-05-12/01_peft/memory_card_selection.json",
+    }
+    write_json(
+        episode_path / "memory_card_selection.json",
+        {
+            "episode_id": "episode-2026-05-12-01-peft",
+            "title": "PEFT papers with stale baselines",
+            "episode_type": "comparison",
+            "selected_cards": [],
+            "rejected_cards": [],
+            "missing_lens_candidates": [],
+            "citations": ["data/reviews/arxiv-2604.01694.json"],
+            "missing_inputs": [],
+        },
+    )
+    write_jsonl(root / "agent_jobs" / "manifests" / "memory-card-selections.jsonl", [memory_selection_job])
     source_output = {
         "episode_id": "episode-2026-05-12-01-peft",
         "title": "PEFT papers with stale baselines",
