@@ -173,6 +173,8 @@ Status: implemented for explicit card selection and recent working memory. The n
 
 Current watch item: the selection job indexes the first 50 sorted card files. That is fine with the current three-card library, and we should test the memory workflow before adding a more robust retrieval layer. Revisit this before the card set approaches 50 cards or if an applicable card is skipped because it falls outside the indexed prefix.
 
+Operational note: existing episode directories created before memory-card-selection jobs need `plan-episode` rerun before production resumes, so their generated manifests include the memory-card-selection job and the source-dossier dependency on `memory_card_selection.json`.
+
 ## Phase 4: Add Applied-Domain LLM Use Cases
 
 Before adding Hugging Face, lab blogs, or a multi-source portfolio selector, add one focused source lane for applied-domain ML/foundation-model papers.

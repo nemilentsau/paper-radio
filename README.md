@@ -184,6 +184,14 @@ The runner deliberately executes exactly one episode:
 6. Run post-dossier research-ideas and memory-promotion jobs unless
    `--dossier-only` was requested.
 
+If an episode directory was created before memory-card-selection jobs existed,
+regenerate its job manifests before resuming production:
+
+```bash
+uv run python -m paper_radio.cli plan-episode \
+  --episode-path episodes/<date>/<episode-slug>
+```
+
 Use `run-job` only for low-level debugging or comparison. Do not use it as the
 normal production path for a whole episode.
 
