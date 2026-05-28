@@ -93,16 +93,15 @@ submitted-date window starts with the previous day. For example,
 `--run-date 2026-05-25 --preset frontier` first pulls arXiv metadata submitted
 on `2026-05-24` and writes `data/candidates/2026-05-25/arxiv.json`. If fewer
 than 10 candidates are found, it falls back to `2026-05-23`, then `2026-05-22`,
-and stores the combined metadata-only batch under the run date. Use
-`--candidate-date` for an exact one-day backfill or rerun.
+and stores the combined metadata-only batch under the run date. Each submitted
+date is fetched until exhausted; size caps are for explicit smoke tests or
+diagnostics only. Use `--candidate-date` for an exact one-day backfill or rerun.
 
 ```bash
 uv run python -m paper_radio.cli daily-run \
   --run-date 2026-05-19 \
   --candidate-date 2026-05-18 \
   --preset frontier \
-  --page-size 10 \
-  --max-candidates-per-query 10 \
   --episode-slug 01_frontier_ml_roundup \
   --title "Frontier ML roundup" \
   --episode-type frontier_ml_roundup \
@@ -118,15 +117,15 @@ For applied-domain episodes, switch only the preset:
 uv run python -m paper_radio.cli daily-run \
   --run-date 2026-05-21 \
   --preset applied \
-  --page-size 25 \
-  --max-candidates-per-query 25 \
   --episode-slug 02_applied_domain_ml_roundup \
   --title "Applied-domain ML roundup" \
   --episode-type applied_domain_ml_roundup \
   --agent codex
 ```
 
-Use conservative fetch sizes. The arXiv Export API is a legacy API with strict
+Use conservative page sizes when needed, but do not cap the production candidate
+universe. `--max-candidates-per-query` is only for smoke tests and diagnostics.
+The arXiv Export API is a legacy API with strict
 shared limits; Paper Radio serializes those requests and spaces them by at least
 three seconds. If a candidate fetch returns HTTP 429 or times out, stop the run
 and retry later or reuse a cached candidate batch.
@@ -148,8 +147,6 @@ To fetch candidates without running an episode:
 ```bash
 uv run python -m paper_radio.cli candidate-preset \
   --preset applied \
-  --page-size 100 \
-  --max-candidates-per-query 100 \
   --run-date 2026-05-21
 ```
 
@@ -221,9 +218,7 @@ Discover recent arXiv candidates:
 uv run python -m paper_radio.cli candidate-preset \
   --preset frontier \
   --run-date 2026-05-25 \
-  --candidate-date 2026-05-24 \
-  --page-size 100 \
-  --max-candidates-per-query 100
+  --candidate-date 2026-05-24
 ```
 
 Discover applied-domain ML/foundation-model candidates:
@@ -231,8 +226,6 @@ Discover applied-domain ML/foundation-model candidates:
 ```bash
 uv run python -m paper_radio.cli candidate-preset \
   --preset applied \
-  --page-size 100 \
-  --max-candidates-per-query 100 \
   --run-date 2026-05-20
 ```
 

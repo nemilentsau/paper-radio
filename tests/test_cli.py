@@ -59,6 +59,15 @@ class CliTest(unittest.TestCase):
         self.assertEqual(args.run_date, "2026-05-12")
         self.assertEqual(args.candidate_date, "2026-05-11")
 
+    def test_candidate_preset_defaults_to_unbounded_candidate_pull(self):
+        parser = build_parser()
+
+        args = parser.parse_args(["candidate-preset"])
+
+        self.assertEqual(args.command, "candidate-preset")
+        self.assertEqual(args.page_size, 100)
+        self.assertIsNone(args.max_candidates_per_query)
+
     def test_parser_accepts_ingest_arxiv_command(self):
         parser = build_parser()
 
@@ -162,6 +171,15 @@ class CliTest(unittest.TestCase):
         self.assertEqual(args.episode_type, "frontier_ml_roundup")
         self.assertEqual(args.agent, "codex")
         self.assertTrue(args.fresh)
+
+    def test_daily_run_defaults_to_unbounded_candidate_pull(self):
+        parser = build_parser()
+
+        args = parser.parse_args(["daily-run", "--agent", "codex"])
+
+        self.assertEqual(args.command, "daily-run")
+        self.assertEqual(args.page_size, 100)
+        self.assertIsNone(args.max_candidates_per_query)
 
     def test_parser_accepts_audit_and_audio_review_commands(self):
         parser = build_parser()

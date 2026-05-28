@@ -233,8 +233,6 @@ The explicit candidate command is:
 ```bash
 uv run python -m paper_radio.cli candidate-preset \
   --preset applied \
-  --page-size 100 \
-  --max-candidates-per-query 100 \
   --run-date 2026-05-21
 ```
 
@@ -251,7 +249,7 @@ Operational note: the first broad applied-domain fetch observed on 2026-05-21
 timed out and an immediate retry triggered arXiv HTTP 429. Treat this as
 persistent enough to be policy: do not hammer the API after a timeout or 429,
 keep Export API requests serialized and at least three seconds apart, use
-conservative `--page-size` and `--max-candidates-per-query` values, and make cached candidate batches or known arXiv
+conservative `--page-size` values without capping production discovery, and make cached candidate batches or known arXiv
 IDs the normal retry path.
 
 Current presets:

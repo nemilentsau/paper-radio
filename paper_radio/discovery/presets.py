@@ -303,6 +303,8 @@ def fetch_candidates_for_preset(
                 )
                 annotated = annotate_trusted_orgs(paper, trusted_orgs)
                 records.append((annotated, metadata, metadata_lines))
+        # This is only a date-fallback threshold. The submitted-date window above
+        # has already been exhausted; production size caps must stay downstream.
         if len(_sort_records(records)) >= preset.min_candidates:
             break
 
