@@ -3,6 +3,7 @@
 
 import argparse
 import json
+import re
 import shutil
 import subprocess
 from collections import Counter
@@ -60,6 +61,28 @@ def read_jsonl(path: Path) -> list[dict[str, Any]]:
 def write_json(path: Path, value: Any) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(value, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+
+
+def token_usage_from_log(path: Path) -> dict[str, int] | None:
+    if not path.exists():
+        return None
+    usage: dict[str, int] | None = None
+    text = path.read_text(encoding="utf-8")
+    for line in text.splitlines():
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(event, dict):
+            continue
+        if event.get("type") == "turn.completed" and isinstance(event.get("usage"), dict):
+            usage = {str(key): int(value) for key, value in event["usage"].items()}
+    if usage is not None:
+        return usage
+    match = re.search(r"tokens used\s*\n\s*([0-9,]+)", text, flags=re.IGNORECASE)
+    if match is None:
+        return None
+    return {"total_tokens": int(match.group(1).replace(",", ""))}
 
 
 def paper_id_for_record(record: dict[str, Any]) -> str:
@@ -158,6 +181,7 @@ def run_one(
         "codex",
         "exec",
         "--ignore-user-config",
+        "--json",
         "--model",
         model,
         "-c",
@@ -235,6 +259,15 @@ def aggregate(output_dir: Path, records: list[dict[str, Any]], reference_path: P
     scope_counts = Counter(str(item["scope"]) for item in assessments)
     support_counts = Counter(str(item["science_support"]) for item in assessments)
     claim_counts = Counter(str(item["claim_support"]) for item in assessments)
+    token_usage_by_source_id = {
+        str(record["source_id"]): usage
+        for record in records
+        if (usage := token_usage_from_log(output_dir / "logs" / f"{experiment_stem(record)}.log")) is not None
+    }
+    token_usage_totals = {
+        key: sum(usage.get(key, 0) for usage in token_usage_by_source_id.values())
+        for key in sorted({key for usage in token_usage_by_source_id.values() for key in usage})
+    }
     summary: dict[str, Any] = {
         "total_records": len(records),
         "completed_count": len(assessments),
@@ -244,6 +277,8 @@ def aggregate(output_dir: Path, records: list[dict[str, Any]], reference_path: P
         "scope_counts": dict(sorted(scope_counts.items())),
         "science_support_counts": dict(sorted(support_counts.items())),
         "claim_support_counts": dict(sorted(claim_counts.items())),
+        "token_usage_totals": token_usage_totals,
+        "token_usage_by_source_id": token_usage_by_source_id,
         "priority_review_ids": sorted(
             item["source_id"] for item in assessments if item["decision"] == "priority_review"
         ),
