@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run isolated one-paper cheap science checks for frontier triage experiments."""
+"""Run isolated one-paper science checks for frontier triage experiments."""
 
 import argparse
 import json
@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_INPUT = "data/triage/topic_gate_experiments/2026-05-26_frontier_abstract_buckets.capped_candidates.jsonl"
-DEFAULT_OUTPUT_DIR = "data/triage/topic_gate_experiments/2026-05-26_one_paper_science_check"
+DEFAULT_OUTPUT_DIR = "data/triage/topic_gate_experiments/2026-05-26_one_paper_science_check_4bucket_mini"
 
 OUTPUT_SCHEMA: dict[str, Any] = {
     "type": "object",
@@ -37,7 +37,7 @@ OUTPUT_SCHEMA: dict[str, Any] = {
         "science_support": {"enum": ["good", "mixed", "weak"]},
         "claim_support": {"enum": ["substantiated", "partly_substantiated", "overclaimed", "unsupported"]},
         "podcast_value": {"enum": ["high", "medium", "low"]},
-        "decision": {"enum": ["send", "borderline", "drop"]},
+        "decision": {"enum": ["priority_review", "review_candidate", "hold_for_context", "drop"]},
         "confidence": {"enum": ["high", "medium", "low"]},
         "evidence_checked": {
             "type": "array",
@@ -105,16 +105,20 @@ Read:
 
 Question:
 Does the body of this paper contain enough real scientific or engineering evidence to justify the abstract-level
-claims, and is it worth sending to a more expensive full review for a frontier LLM/agent/model-systems episode?
+claims, and how valuable is it as a candidate for a frontier LLM/agent/model-systems episode?
 
-Be skeptical. A paper can have real experiments and still be a drop if it is too narrow, off-topic, weakly supported,
-mostly conceptual, or unlikely to matter for an episode. Do not reward a paper merely for having benchmarks.
+Be skeptical. A paper can have real experiments and still be a low-priority candidate if it is too narrow,
+application-specific, mostly conceptual, or unlikely to matter for an episode. Do not reward a paper merely for
+having benchmarks.
 
 Decision guidance:
-- send: clear core/near-core frontier LLM, agent, model-systems, evaluation, safety, interpretability, inference,
-  or post-training paper with supported claims and meaningful episode value.
-- borderline: real work but uncertain fit, narrow value, or mixed support.
-- drop: off-topic, too narrow/application-specific, weakly supported, overclaimed, or low podcast value.
+- priority_review: clear core/near-core frontier LLM, agent, model-systems, evaluation, safety, interpretability,
+  inference, or post-training paper with supported claims and strong episode value. This should be a likely anchor.
+- review_candidate: legitimate and relevant, with enough evidence and episode value to consider for expensive review,
+  but not obviously an anchor.
+- hold_for_context: real science or useful framing, but narrow, incremental, survey-like, application-specific,
+  or mostly background. Keep as context; do not spend full-review budget by default.
+- drop: off-topic, weakly supported, substantially overclaimed, or too low-value even as context.
 
 Metadata for orientation only:
 {json.dumps(metadata, indent=2, sort_keys=True)}
@@ -146,6 +150,7 @@ def run_one(
     model: str,
     reasoning_effort: str,
     overwrite: bool,
+    call_timeout_seconds: float | None,
 ) -> None:
     if output_path.exists() and not overwrite:
         return
@@ -167,7 +172,14 @@ def run_one(
     ]
     output_path.parent.mkdir(parents=True, exist_ok=True)
     log_path.parent.mkdir(parents=True, exist_ok=True)
-    result = subprocess.run(command, cwd=isolated_dir, text=True, capture_output=True, check=False)
+    result = subprocess.run(
+        command,
+        cwd=isolated_dir,
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=call_timeout_seconds,
+    )
     log_path.write_text(
         f"returncode: {result.returncode}\n\n--- stdout ---\n{result.stdout}\n\n--- stderr ---\n{result.stderr}",
         encoding="utf-8",
@@ -188,6 +200,7 @@ def run_checks(
     model: str,
     reasoning_effort: str,
     overwrite: bool,
+    call_timeout_seconds: float | None,
     limit: int | None,
 ) -> None:
     schema_path = output_dir / "science_check.schema.json"
@@ -203,6 +216,7 @@ def run_checks(
             model=model,
             reasoning_effort=reasoning_effort,
             overwrite=overwrite,
+            call_timeout_seconds=call_timeout_seconds,
         )
 
 
@@ -230,8 +244,15 @@ def aggregate(output_dir: Path, records: list[dict[str, Any]], reference_path: P
         "scope_counts": dict(sorted(scope_counts.items())),
         "science_support_counts": dict(sorted(support_counts.items())),
         "claim_support_counts": dict(sorted(claim_counts.items())),
-        "send_ids": sorted(item["source_id"] for item in assessments if item["decision"] == "send"),
-        "borderline_ids": sorted(item["source_id"] for item in assessments if item["decision"] == "borderline"),
+        "priority_review_ids": sorted(
+            item["source_id"] for item in assessments if item["decision"] == "priority_review"
+        ),
+        "review_candidate_ids": sorted(
+            item["source_id"] for item in assessments if item["decision"] == "review_candidate"
+        ),
+        "hold_for_context_ids": sorted(
+            item["source_id"] for item in assessments if item["decision"] == "hold_for_context"
+        ),
         "drop_ids": sorted(item["source_id"] for item in assessments if item["decision"] == "drop"),
         "assessments": sorted(assessments, key=lambda item: str(item["source_id"])),
     }
@@ -240,7 +261,9 @@ def aggregate(output_dir: Path, records: list[dict[str, Any]], reference_path: P
         reference_yes = set(reference.get("recommended_full_review_ids", []))
         reference_maybe = set(reference.get("borderline_ids", []))
         reference_drop = set(reference.get("drop_ids", []))
-        send = set(summary["send_ids"])
+        priority_review = set(summary["priority_review_ids"])
+        review_candidate = set(summary["review_candidate_ids"])
+        review_subset = priority_review | review_candidate
         drop = set(summary["drop_ids"])
         yes_or_maybe = reference_yes | reference_maybe
         summary["reference_alignment"] = {
@@ -248,12 +271,14 @@ def aggregate(output_dir: Path, records: list[dict[str, Any]], reference_path: P
             "reference_yes_count": len(reference_yes),
             "reference_maybe_count": len(reference_maybe),
             "reference_drop_count": len(reference_drop),
-            "send_overlap_reference_yes_count": len(send & reference_yes),
-            "send_overlap_reference_yes_ids": sorted(send & reference_yes),
-            "reference_yes_missed_by_send_ids": sorted(reference_yes - send),
+            "priority_overlap_reference_yes_count": len(priority_review & reference_yes),
+            "priority_overlap_reference_yes_ids": sorted(priority_review & reference_yes),
+            "review_subset_overlap_reference_yes_count": len(review_subset & reference_yes),
+            "review_subset_overlap_reference_yes_ids": sorted(review_subset & reference_yes),
+            "reference_yes_missed_by_review_subset_ids": sorted(reference_yes - review_subset),
             "drop_contains_reference_yes_ids": sorted(drop & reference_yes),
             "drop_contains_reference_yes_or_maybe_ids": sorted(drop & yes_or_maybe),
-            "send_contains_reference_drop_ids": sorted(send & reference_drop),
+            "review_subset_contains_reference_drop_ids": sorted(review_subset & reference_drop),
         }
     write_json(output_dir / "summary.json", summary)
     return summary
@@ -268,8 +293,9 @@ def compact_summary(summary: dict[str, Any]) -> dict[str, Any]:
         "scope_counts",
         "science_support_counts",
         "claim_support_counts",
-        "send_ids",
-        "borderline_ids",
+        "priority_review_ids",
+        "review_candidate_ids",
+        "hold_for_context_ids",
         "drop_ids",
         "reference_alignment",
     ]
@@ -283,6 +309,8 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--model", default="gpt-5.4-mini")
     parser.add_argument("--reasoning-effort", default="medium")
     parser.add_argument("--limit", type=int)
+    parser.add_argument("--source-id", action="append", dest="source_ids")
+    parser.add_argument("--call-timeout-seconds", type=float)
     parser.add_argument("--overwrite", action="store_true")
     parser.add_argument(
         "--reference",
@@ -299,6 +327,12 @@ def main() -> None:
     input_path = root / args.input
     output_dir = root / args.output_dir
     records = read_jsonl(input_path)
+    if args.source_ids:
+        wanted = set(args.source_ids)
+        records = [record for record in records if str(record["source_id"]) in wanted]
+        missing_source_ids = sorted(wanted - {str(record["source_id"]) for record in records})
+        if missing_source_ids:
+            raise ValueError(f"Unknown --source-id values: {', '.join(missing_source_ids)}")
     if args.limit is not None:
         if args.limit <= 0:
             raise ValueError("--limit must be positive")
@@ -312,6 +346,7 @@ def main() -> None:
             model=args.model,
             reasoning_effort=args.reasoning_effort,
             overwrite=args.overwrite,
+            call_timeout_seconds=args.call_timeout_seconds,
             limit=None,
         )
     reference_path = root / args.reference if args.reference else None
