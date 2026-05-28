@@ -5,6 +5,7 @@ import argparse
 import json
 import re
 from collections import Counter, defaultdict
+from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -248,6 +249,24 @@ def record_score(record: dict[str, object]) -> int:
     return int(str(value))
 
 
+def publication_window_dates(target_date: str, lookback_days: int) -> set[str]:
+    if lookback_days < 0:
+        raise ValueError("lookback_days must be non-negative")
+    parsed_date = date.fromisoformat(target_date)
+    return {(parsed_date - timedelta(days=offset)).isoformat() for offset in range(lookback_days + 1)}
+
+
+def published_in_window(record: dict[str, object], allowed_dates: set[str]) -> bool:
+    return str(record.get("published_at", ""))[:10] in allowed_dates
+
+
+def primary_category_is_listed(record: dict[str, object]) -> bool:
+    categories = string_list(record.get("categories"))
+    if not categories:
+        return False
+    return categories[0] in set(string_list(record.get("list_categories")))
+
+
 def priority_score(record: dict[str, object], buckets: list[str], matched_patterns: dict[str, list[str]]) -> int:
     score = 0
     score += min(8, sum(len(matches) for matches in matched_patterns.values()))
@@ -315,6 +334,12 @@ def main() -> None:
     parser.add_argument("--batch-size", type=int, default=50, help="arXiv id_list batch size")
     parser.add_argument("--request-timeout-seconds", type=float, default=90.0, help="arXiv request timeout")
     parser.add_argument("--cap-per-bucket", type=int, default=8, help="Candidate cap per primary bucket")
+    parser.add_argument(
+        "--publication-lookback-days",
+        type=int,
+        default=1,
+        help="Keep API published_at dates from date minus this many days through date",
+    )
     args = parser.parse_args()
 
     input_path = Path(args.input)
@@ -324,13 +349,26 @@ def main() -> None:
         batch_size=args.batch_size,
         request_timeout_seconds=args.request_timeout_seconds,
     )
-    annotated = annotate_records(hydrated)
+    allowed_publication_dates = publication_window_dates(args.date, args.publication_lookback_days)
+    publication_filtered = [record for record in hydrated if published_in_window(record, allowed_publication_dates)]
+    excluded_by_publication_date = [
+        record for record in hydrated if not published_in_window(record, allowed_publication_dates)
+    ]
+    primary_filtered = [record for record in publication_filtered if primary_category_is_listed(record)]
+    excluded_by_primary_category = [
+        record for record in publication_filtered if not primary_category_is_listed(record)
+    ]
+    annotated = annotate_records(primary_filtered)
     capped = cap_by_bucket(annotated, args.cap_per_bucket)
     uncategorized = [record for record in annotated if record["primary_abstract_bucket"] == "uncategorized"]
 
     output_dir = Path(args.output_dir)
     stem = f"{args.date}_frontier_abstract_buckets"
-    hydrated_path = output_dir / f"{stem}.hydrated.jsonl"
+    hydrated_path = output_dir / f"{stem}.hydrated_all.jsonl"
+    publication_filtered_path = output_dir / f"{stem}.publication_date_filtered.jsonl"
+    excluded_by_publication_date_path = output_dir / f"{stem}.excluded_by_publication_date.jsonl"
+    primary_filtered_path = output_dir / f"{stem}.primary_list_category_filtered.jsonl"
+    excluded_by_primary_category_path = output_dir / f"{stem}.excluded_by_primary_list_category.jsonl"
     bucketed_path = output_dir / f"{stem}.bucketed.jsonl"
     capped_path = output_dir / f"{stem}.capped_candidates.jsonl"
     uncategorized_path = output_dir / f"{stem}.uncategorized.jsonl"
@@ -343,6 +381,11 @@ def main() -> None:
         "input": input_path.as_posix(),
         "input_count": len(records),
         "hydrated_count": sum(1 for record in hydrated if record.get("abstract")),
+        "allowed_publication_dates": sorted(allowed_publication_dates),
+        "publication_date_filtered_count": len(publication_filtered),
+        "excluded_by_publication_date_count": len(excluded_by_publication_date),
+        "primary_list_category_filtered_count": len(primary_filtered),
+        "excluded_by_primary_list_category_count": len(excluded_by_primary_category),
         "bucketed_count": len(annotated),
         "uncategorized_count": len(uncategorized),
         "cap_per_bucket": args.cap_per_bucket,
@@ -350,7 +393,11 @@ def main() -> None:
         "primary_bucket_counts": dict(sorted(primary_counts.items())),
         "multi_label_bucket_counts": dict(sorted(multi_counts.items())),
         "outputs": {
-            "hydrated": hydrated_path.as_posix(),
+            "hydrated_all": hydrated_path.as_posix(),
+            "publication_date_filtered": publication_filtered_path.as_posix(),
+            "excluded_by_publication_date": excluded_by_publication_date_path.as_posix(),
+            "primary_list_category_filtered": primary_filtered_path.as_posix(),
+            "excluded_by_primary_list_category": excluded_by_primary_category_path.as_posix(),
             "bucketed": bucketed_path.as_posix(),
             "capped_candidates": capped_path.as_posix(),
             "uncategorized": uncategorized_path.as_posix(),
@@ -359,6 +406,10 @@ def main() -> None:
     }
 
     write_jsonl(hydrated_path, hydrated)
+    write_jsonl(publication_filtered_path, publication_filtered)
+    write_jsonl(excluded_by_publication_date_path, excluded_by_publication_date)
+    write_jsonl(primary_filtered_path, primary_filtered)
+    write_jsonl(excluded_by_primary_category_path, excluded_by_primary_category)
     write_jsonl(bucketed_path, annotated)
     write_jsonl(capped_path, capped)
     write_jsonl(uncategorized_path, uncategorized)
