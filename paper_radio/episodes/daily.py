@@ -9,6 +9,7 @@ from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.core.io import read_json
 from paper_radio.core.paths import resolve_project_path
 from paper_radio.discovery.presets import (
+    DEFAULT_DISCOVERY_PAGE_SIZE,
     DEFAULT_DISCOVERY_PRESET,
     candidate_path_for_preset,
     fetch_candidates_for_preset,
@@ -32,8 +33,8 @@ from paper_radio.validation.outputs import (
     validate_review_file,
 )
 
-DEFAULT_DAILY_PAGE_SIZE = 10
-DEFAULT_DAILY_MAX_CANDIDATES_PER_QUERY = 10
+DEFAULT_DAILY_PAGE_SIZE = DEFAULT_DISCOVERY_PAGE_SIZE
+DEFAULT_DAILY_MAX_CANDIDATES_PER_QUERY: int | None = None
 
 
 @dataclass(frozen=True)

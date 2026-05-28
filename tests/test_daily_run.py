@@ -359,7 +359,7 @@ class DailyRunTest(unittest.TestCase):
             ):
                 self.assertEqual(preset.name, "frontier")
                 self.assertEqual(page_size, 10)
-                self.assertEqual(max_candidates_per_query, 10)
+                self.assertIsNone(max_candidates_per_query)
                 candidate_path = self.write_candidates(root, run_date, paper_ids)
                 return CandidatePaths(json_path=candidate_path, markdown_path=candidate_path.with_suffix(".md"))
 
@@ -502,7 +502,7 @@ class DailyRunTest(unittest.TestCase):
                 self.assertEqual(preset.name, "frontier")
                 self.assertIsNone(candidate_date)
                 self.assertEqual(page_size, 1)
-                self.assertEqual(max_candidates_per_query, 10)
+                self.assertIsNone(max_candidates_per_query)
                 candidate_path = self.write_candidates(root, run_date, paper_ids)
                 return CandidatePaths(json_path=candidate_path, markdown_path=candidate_path.with_suffix(".md"))
 
@@ -585,7 +585,7 @@ class DailyRunTest(unittest.TestCase):
             ):
                 self.assertEqual(preset.name, "applied")
                 self.assertEqual(page_size, 20)
-                self.assertEqual(max_candidates_per_query, 10)
+                self.assertIsNone(max_candidates_per_query)
                 paper_ids = [f"arxiv-2605.000{index:02d}" for index in range(2, 12)]
                 candidate_path = self.write_candidates(
                     root,

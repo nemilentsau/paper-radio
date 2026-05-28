@@ -101,12 +101,13 @@ class DiscoveryPresetsTest(unittest.TestCase):
             ["2026-05-24", "2026-05-23", "2026-05-22"],
         )
 
-    def test_preset_fetch_uses_submitted_date_window_and_metadata(self):
+    def test_preset_fetch_defaults_to_unbounded_submitted_date_pull_with_metadata(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             fetched_urls: list[str] = []
             responses = [
                 atom_with_categories("2605.11111", "2026-05-24T00:00:00Z", ["q-bio.QM", "cs.CL"]),
+                atom_with_categories("2605.22222", "2026-05-24T01:00:00Z", ["q-bio.QM", "cs.CL"]),
                 EMPTY_ATOM,
             ]
 
@@ -120,8 +121,7 @@ class DiscoveryPresetsTest(unittest.TestCase):
                     small_preset(),
                     run_date="2026-05-25",
                     candidate_date=None,
-                    page_size=100,
-                    max_candidates_per_query=100,
+                    page_size=1,
                     processed_paper_ids=set(),
                 )
 
@@ -129,14 +129,16 @@ class DiscoveryPresetsTest(unittest.TestCase):
             candidates = json.loads(paths.json_path.read_text(encoding="utf-8"))
             markdown = paths.markdown_path.read_text(encoding="utf-8")
 
-        self.assertEqual(len(queries), 2)
+        self.assertEqual(len(queries), 3)
         self.assertIn("submittedDate:[202605240000 TO 202605242359]", queries[0])
         self.assertEqual(paths.json_path.name, "arxiv_applied_domain.json")
+        self.assertEqual(len(candidates), 2)
         self.assertEqual(candidates[0]["candidate_preset"], "applied")
         self.assertEqual(candidates[0]["candidate_queries"], ["bio_medicine"])
         self.assertEqual(candidates[0]["candidate_query_labels"], ["Bio, medicine, and clinical workflows"])
         self.assertEqual(candidates[0]["candidate_submitted_date"], "2026-05-24")
         self.assertIn("arXiv query mode: submitted-date preset windows", markdown)
+        self.assertIn("Max candidates per query: unbounded", markdown)
 
     def test_preset_fetch_merges_overlapping_yaml_queries_without_stale_scalar_query(self):
         with tempfile.TemporaryDirectory() as tmp:

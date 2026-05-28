@@ -257,7 +257,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--max-candidates-per-query",
         type=int,
         default=DEFAULT_MAX_CANDIDATES_PER_QUERY,
-        help="Maximum unique arXiv records to keep from each YAML query",
+        help="Testing-only cap on unique arXiv records to keep from each YAML query; defaults to unbounded",
     )
     candidate_preset_parser.add_argument("--run-date", help="Candidate batch date, defaults to today")
     candidate_preset_parser.add_argument(
@@ -359,7 +359,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--max-candidates-per-query",
         type=int,
         default=DEFAULT_DAILY_MAX_CANDIDATES_PER_QUERY,
-        help="Maximum unique arXiv records to keep from each YAML query",
+        help="Testing-only cap on unique arXiv records to keep from each YAML query; defaults to unbounded",
     )
     daily_run_parser.add_argument("--episode-slug", default=None, help="Episode directory slug")
     daily_run_parser.add_argument(
