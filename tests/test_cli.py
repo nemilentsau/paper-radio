@@ -45,6 +45,8 @@ class CliTest(unittest.TestCase):
                 "50",
                 "--max-candidates-per-query",
                 "12",
+                "--request-timeout-seconds",
+                "90",
                 "--run-date",
                 "2026-05-12",
                 "--candidate-date",
@@ -56,6 +58,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(args.preset, "applied")
         self.assertEqual(args.page_size, 50)
         self.assertEqual(args.max_candidates_per_query, 12)
+        self.assertEqual(args.request_timeout_seconds, 90.0)
         self.assertEqual(args.run_date, "2026-05-12")
         self.assertEqual(args.candidate_date, "2026-05-11")
 
@@ -67,6 +70,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(args.command, "candidate-preset")
         self.assertEqual(args.page_size, 100)
         self.assertIsNone(args.max_candidates_per_query)
+        self.assertEqual(args.request_timeout_seconds, 30.0)
 
     def test_parser_accepts_ingest_arxiv_command(self):
         parser = build_parser()
@@ -147,6 +151,8 @@ class CliTest(unittest.TestCase):
                 "10",
                 "--max-candidates-per-query",
                 "6",
+                "--request-timeout-seconds",
+                "90",
                 "--episode-slug",
                 "01_frontier_ml_roundup",
                 "--title",
@@ -166,6 +172,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(args.candidate_path, "data/candidates/2026-05-13/arxiv_applied_domain.json")
         self.assertEqual(args.page_size, 10)
         self.assertEqual(args.max_candidates_per_query, 6)
+        self.assertEqual(args.request_timeout_seconds, 90.0)
         self.assertEqual(args.episode_slug, "01_frontier_ml_roundup")
         self.assertEqual(args.title, "Daily frontier ML")
         self.assertEqual(args.episode_type, "frontier_ml_roundup")
@@ -180,6 +187,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(args.command, "daily-run")
         self.assertEqual(args.page_size, 100)
         self.assertIsNone(args.max_candidates_per_query)
+        self.assertEqual(args.request_timeout_seconds, 30.0)
 
     def test_parser_accepts_audit_and_audio_review_commands(self):
         parser = build_parser()

@@ -111,7 +111,7 @@ class DiscoveryPresetsTest(unittest.TestCase):
                 EMPTY_ATOM,
             ]
 
-            def fake_fetch_text(url: str) -> str:
+            def fake_fetch_text(url: str, **_kwargs) -> str:
                 fetched_urls.append(url)
                 return responses.pop(0)
 
@@ -139,6 +139,31 @@ class DiscoveryPresetsTest(unittest.TestCase):
         self.assertEqual(candidates[0]["candidate_submitted_date"], "2026-05-24")
         self.assertIn("arXiv query mode: submitted-date preset windows", markdown)
         self.assertIn("Max candidates per query: unbounded", markdown)
+        self.assertIn("arXiv request timeout seconds:", markdown)
+
+    def test_preset_fetch_passes_request_timeout_to_arxiv_pages(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            calls: list[float] = []
+
+            def fake_fetch_records(*_args, request_timeout_seconds: float, **_kwargs):
+                calls.append(request_timeout_seconds)
+                return []
+
+            with patch(
+                "paper_radio.discovery.presets.fetch_arxiv_records_until_exhausted",
+                side_effect=fake_fetch_records,
+            ):
+                fetch_candidates_for_preset(
+                    root,
+                    small_preset(),
+                    run_date="2026-05-25",
+                    candidate_date="2026-05-24",
+                    request_timeout_seconds=90.0,
+                    processed_paper_ids=set(),
+                )
+
+        self.assertEqual(calls, [90.0])
 
     def test_preset_fetch_merges_overlapping_yaml_queries_without_stale_scalar_query(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -150,7 +175,7 @@ class DiscoveryPresetsTest(unittest.TestCase):
                 EMPTY_ATOM,
             ]
 
-            def fake_fetch_text(url: str) -> str:
+            def fake_fetch_text(url: str, **_kwargs) -> str:
                 return responses.pop(0)
 
             with patch("paper_radio.discovery.arxiv.fetch_text", side_effect=fake_fetch_text):
@@ -186,7 +211,7 @@ class DiscoveryPresetsTest(unittest.TestCase):
                 EMPTY_ATOM,
             ]
 
-            def fake_fetch_text(url: str) -> str:
+            def fake_fetch_text(url: str, **_kwargs) -> str:
                 fetched_urls.append(url)
                 return responses.pop(0)
 
@@ -218,7 +243,7 @@ class DiscoveryPresetsTest(unittest.TestCase):
                 EMPTY_ATOM,
             ]
 
-            def fake_fetch_text(url: str) -> str:
+            def fake_fetch_text(url: str, **_kwargs) -> str:
                 fetched_urls.append(url)
                 return responses.pop(0)
 

@@ -11,6 +11,7 @@ from paper_radio.core.paths import resolve_project_path
 from paper_radio.discovery.presets import (
     DEFAULT_DISCOVERY_PAGE_SIZE,
     DEFAULT_DISCOVERY_PRESET,
+    DEFAULT_DISCOVERY_REQUEST_TIMEOUT_SECONDS,
     candidate_path_for_preset,
     fetch_candidates_for_preset,
     load_discovery_preset,
@@ -35,6 +36,7 @@ from paper_radio.validation.outputs import (
 
 DEFAULT_DAILY_PAGE_SIZE = DEFAULT_DISCOVERY_PAGE_SIZE
 DEFAULT_DAILY_MAX_CANDIDATES_PER_QUERY: int | None = None
+DEFAULT_DAILY_REQUEST_TIMEOUT_SECONDS = DEFAULT_DISCOVERY_REQUEST_TIMEOUT_SECONDS
 
 
 @dataclass(frozen=True)
@@ -130,6 +132,7 @@ def _ensure_candidate_batch(
     candidate_date: str | None,
     page_size: int,
     max_candidates_per_query: int | None,
+    request_timeout_seconds: float,
     fresh: bool,
     preset_name: str,
     candidate_path: Path | None,
@@ -149,6 +152,7 @@ def _ensure_candidate_batch(
         candidate_date=candidate_date,
         page_size=page_size,
         max_candidates_per_query=max_candidates_per_query,
+        request_timeout_seconds=request_timeout_seconds,
     )
     return fetched_paths.json_path, False
 
@@ -292,6 +296,7 @@ def run_daily(
     run_date: str = "",
     page_size: int = DEFAULT_DAILY_PAGE_SIZE,
     max_candidates_per_query: int | None = DEFAULT_DAILY_MAX_CANDIDATES_PER_QUERY,
+    request_timeout_seconds: float = DEFAULT_DAILY_REQUEST_TIMEOUT_SECONDS,
     episode_slug: str | None = None,
     title: str | None = None,
     episode_type: str | None = None,
@@ -319,6 +324,7 @@ def run_daily(
         candidate_date=candidate_date,
         page_size=page_size,
         max_candidates_per_query=max_candidates_per_query,
+        request_timeout_seconds=request_timeout_seconds,
         fresh=fresh,
         preset_name=preset_name,
         candidate_path=candidate_path,

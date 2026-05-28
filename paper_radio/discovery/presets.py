@@ -8,6 +8,7 @@ import yaml
 
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.discovery.arxiv import (
+    ARXIV_REQUEST_TIMEOUT_SECONDS,
     ARXIV_SUBMITTED_DATE_PAGE_SIZE,
     build_submitted_date_filtered_search_query,
     fetch_arxiv_records_until_exhausted,
@@ -23,6 +24,7 @@ DEFAULT_DISCOVERY_PRESET_PATH = Path("config/discovery_presets.yaml")
 DEFAULT_DISCOVERY_LOOKBACK_DAYS = 3
 DEFAULT_DISCOVERY_PAGE_SIZE = ARXIV_SUBMITTED_DATE_PAGE_SIZE
 DEFAULT_MAX_CANDIDATES_PER_QUERY: int | None = None
+DEFAULT_DISCOVERY_REQUEST_TIMEOUT_SECONDS = ARXIV_REQUEST_TIMEOUT_SECONDS
 
 
 @dataclass(frozen=True)
@@ -256,6 +258,7 @@ def fetch_candidates_for_preset(
     candidate_date: str | None,
     page_size: int = DEFAULT_DISCOVERY_PAGE_SIZE,
     max_candidates_per_query: int | None = DEFAULT_MAX_CANDIDATES_PER_QUERY,
+    request_timeout_seconds: float = DEFAULT_DISCOVERY_REQUEST_TIMEOUT_SECONDS,
     page_delay_seconds: float = 0.0,
     sleep: Callable[[float], None] | None = None,
     processed_paper_ids: Collection[str] | None = None,
@@ -266,6 +269,8 @@ def fetch_candidates_for_preset(
         raise ValueError("page_size must be positive")
     if max_candidates_per_query is not None and max_candidates_per_query <= 0:
         raise ValueError("max_candidates_per_query must be positive")
+    if request_timeout_seconds <= 0:
+        raise ValueError("request_timeout_seconds must be positive")
     sleep_fn = sleep or time.sleep
     trusted_orgs = load_trusted_orgs(root)
     processed_ids = set(
@@ -278,6 +283,7 @@ def fetch_candidates_for_preset(
         "- arXiv query mode: submitted-date preset windows",
         f"- arXiv page size: {page_size}",
         f"- Max candidates per query: {max_candidates_per_query or 'unbounded'}",
+        f"- arXiv request timeout seconds: {request_timeout_seconds}",
     ]
 
     for submitted_date in submitted_dates:
@@ -292,6 +298,7 @@ def fetch_candidates_for_preset(
                 max_records=max_candidates_per_query,
                 page_delay_seconds=page_delay_seconds,
                 sleep=sleep_fn,
+                request_timeout_seconds=request_timeout_seconds,
             ):
                 if paper.paper_id in processed_ids or not _paper_matches_query(paper, query):
                     continue

@@ -125,6 +125,9 @@ uv run python -m paper_radio.cli daily-run \
 
 Use conservative page sizes when needed, but do not cap the production candidate
 universe. `--max-candidates-per-query` is only for smoke tests and diagnostics.
+If arXiv is slow but not throttling, increase `--request-timeout-seconds`, for
+example `--request-timeout-seconds 90`; the default can also be set with
+`PAPER_RADIO_ARXIV_REQUEST_TIMEOUT_SECONDS`.
 The arXiv Export API is a legacy API with strict
 shared limits; Paper Radio serializes those requests and spaces them by at least
 three seconds. If a candidate fetch returns HTTP 429 or times out, stop the run

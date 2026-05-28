@@ -11,6 +11,7 @@ from paper_radio.discovery.arxiv import ArxivApiError, ArxivThrottleError, inges
 from paper_radio.discovery.presets import (
     DEFAULT_DISCOVERY_PAGE_SIZE,
     DEFAULT_DISCOVERY_PRESET,
+    DEFAULT_DISCOVERY_REQUEST_TIMEOUT_SECONDS,
     DEFAULT_MAX_CANDIDATES_PER_QUERY,
     DiscoveryPreset,
     fetch_candidates_for_preset,
@@ -26,6 +27,7 @@ from paper_radio.episodes.audit import audit_episodes, validate_episode_artifact
 from paper_radio.episodes.daily import (
     DEFAULT_DAILY_MAX_CANDIDATES_PER_QUERY,
     DEFAULT_DAILY_PAGE_SIZE,
+    DEFAULT_DAILY_REQUEST_TIMEOUT_SECONDS,
     default_daily_title,
     run_daily,
 )
@@ -58,6 +60,7 @@ def cmd_candidate_preset(args: argparse.Namespace) -> None:
         candidate_date=args.candidate_date,
         page_size=args.page_size,
         max_candidates_per_query=args.max_candidates_per_query,
+        request_timeout_seconds=args.request_timeout_seconds,
     )
     print(json.dumps({"json_path": str(paths.json_path), "markdown_path": str(paths.markdown_path)}, indent=2))
 
@@ -137,6 +140,7 @@ def cmd_daily_run(args: argparse.Namespace) -> None:
         run_date=args.run_date or date.today().isoformat(),
         page_size=args.page_size,
         max_candidates_per_query=args.max_candidates_per_query,
+        request_timeout_seconds=args.request_timeout_seconds,
         episode_slug=args.episode_slug,
         title=args.title,
         episode_type=args.episode_type,
@@ -259,6 +263,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_MAX_CANDIDATES_PER_QUERY,
         help="Testing-only cap on unique arXiv records to keep from each YAML query; defaults to unbounded",
     )
+    candidate_preset_parser.add_argument(
+        "--request-timeout-seconds",
+        type=float,
+        default=DEFAULT_DISCOVERY_REQUEST_TIMEOUT_SECONDS,
+        help="Socket timeout for each arXiv Export API request",
+    )
     candidate_preset_parser.add_argument("--run-date", help="Candidate batch date, defaults to today")
     candidate_preset_parser.add_argument(
         "--candidate-date",
@@ -360,6 +370,12 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=DEFAULT_DAILY_MAX_CANDIDATES_PER_QUERY,
         help="Testing-only cap on unique arXiv records to keep from each YAML query; defaults to unbounded",
+    )
+    daily_run_parser.add_argument(
+        "--request-timeout-seconds",
+        type=float,
+        default=DEFAULT_DAILY_REQUEST_TIMEOUT_SECONDS,
+        help="Socket timeout for each arXiv Export API request",
     )
     daily_run_parser.add_argument("--episode-slug", default=None, help="Episode directory slug")
     daily_run_parser.add_argument(
