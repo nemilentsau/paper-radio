@@ -2,9 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Populate affiliation/trusted-org signals for every arXiv candidate from the paper artifact (HTML author block, page-1 PDF fallback), add venue-acceptance and Hugging Face daily-papers signals, persist per-candidate evidence records, and add a deterministic `triage-report` command that measures shortlist recall and precision.
+**Goal:** Populate affiliation/trusted-org signals for every arXiv candidate from the paper artifact (HTML author block, page-1 PDF fallback), add venue-acceptance and Hugging Face daily-papers signals, persist per-candidate evidence records, and add a deterministic `triage-report` command that measures signal-recall and selected-review precision proxies.
 
 **Architecture:** A new enrichment stage runs between the candidate pull and the LLM shortlist. It updates the candidate batch JSON in place (additive `PaperRecord` fields) and writes a durable evidence file per run-date/source. A separate report command joins candidates, evidence, shortlists, and reviews across days. Spec: `docs/superpowers/specs/2026-07-09-candidate-enrichment-and-triage-measurement-design.md`.
+
+**Phase boundary:** This plan implements Phase 1 enrichment and shadow measurement only. Multi-lane promotion, rejected-pool audits, metadata-assessment batching, and production science-check routing require a separate Phase 2 design after enrichment reports and science-check token costs have been measured.
 
 **Tech Stack:** Python 3 stdlib (`urllib`, `re`, `html`, `xml.etree`), `pypdf` (already a dependency), `unittest`, `uv`, Ruff, Pyright.
 
@@ -18,6 +20,7 @@
 - Generated artifacts (`data/candidates/`, `data/triage/evidence/`, `data/triage/hf_daily/`, `data/triage/reports/`) are never committed to Git.
 - New `PaperRecord` fields are optional with defaults so old JSON records stay loadable.
 - Evidence files contain no timestamps — a re-run over unchanged inputs must produce byte-identical output (deliberate deviation from the spec's `enriched_at` field, in favor of idempotence).
+- The trusted-org registry carries a stable `registry_version` and optional topic groups for lineage only. Phase 1 does not use topic groups to filter, sort, or allocate candidate slots.
 - Commit messages: sentence-case imperative matching repo history (e.g. "Add venue acceptance parser"), each ending with the trailer line `Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>`.
 - Repo testing skill applies (`.claude/skills/testing/SKILL.md`): test branches/boundaries/failure modes/idempotence; assert on return values and written files, not on mock call counts; name tests after behaviour.
 
@@ -245,7 +248,7 @@ Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>"
 
 ---
 
-### Task 3: Trusted-org email domains and expanded config
+### Task 3: Trusted-org email domains, topic lineage, and expanded config
 
 **Files:**
 - Modify: `paper_radio/discovery/org_signals.py`
@@ -254,7 +257,11 @@ Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>"
 
 **Interfaces:**
 - Consumes: existing `TrustedOrg`, `load_trusted_orgs`, `match_trusted_orgs`.
-- Produces: `TrustedOrg` gains `email_domains: tuple[str, ...] = ()`; new function `match_trusted_org_domains(email_domains: list[str] | tuple[str, ...], orgs: list[TrustedOrg] | tuple[TrustedOrg, ...]) -> tuple[str, ...]`. Task 8 calls both matchers.
+- Produces:
+  - `TrustedOrg` gains `email_domains: tuple[str, ...] = ()` and `topic_groups: tuple[str, ...] = ()`.
+  - `load_trusted_org_registry(root: Path, config_path: Path = Path("config/trusted-orgs.json")) -> tuple[str, tuple[TrustedOrg, ...]]` returns the stable registry version plus organizations; missing config returns `("", ())`.
+  - Existing `load_trusted_orgs(...) -> tuple[TrustedOrg, ...]` remains backward compatible by returning the organization tuple from `load_trusted_org_registry`.
+  - New function `match_trusted_org_domains(email_domains: list[str] | tuple[str, ...], orgs: list[TrustedOrg] | tuple[TrustedOrg, ...]) -> tuple[str, ...]` performs domain matching. Task 8 uses the versioned loader and both matchers.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -275,7 +282,7 @@ Append to `OrgSignalsTest` in `tests/test_org_signals.py`:
 
         self.assertEqual(matches, ("Google",))
 
-    def test_load_trusted_orgs_reads_email_domains(self):
+    def test_load_trusted_org_registry_reads_version_domains_and_topic_groups(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             config_path = root / "config" / "trusted-orgs.json"
@@ -283,27 +290,36 @@ Append to `OrgSignalsTest` in `tests/test_org_signals.py`:
             config_path.write_text(
                 json.dumps(
                     {
+                        "registry_version": "2026-07-09-v1",
+                        "default_topic_groups": ["frontier_ml"],
                         "trusted_orgs": [
                             {"name": "Lab", "aliases": ["Lab"], "email_domains": ["lab.ai"]},
-                            {"name": "NoDomains", "aliases": ["NoDomains"]},
+                            {
+                                "name": "NoDomains",
+                                "aliases": ["NoDomains"],
+                                "topic_groups": ["robotics"],
+                            },
                         ]
                     }
                 ),
                 encoding="utf-8",
             )
 
-            orgs = load_trusted_orgs(root)
+            version, orgs = load_trusted_org_registry(root)
 
+            self.assertEqual(version, "2026-07-09-v1")
             self.assertEqual(orgs[0].email_domains, ("lab.ai",))
+            self.assertEqual(orgs[0].topic_groups, ("frontier_ml",))
             self.assertEqual(orgs[1].email_domains, ())
+            self.assertEqual(orgs[1].topic_groups, ("robotics",))
 ```
 
-Add `match_trusted_org_domains` to the imports at the top of the test file.
+Add `load_trusted_org_registry` and `match_trusted_org_domains` to the imports at the top of the test file.
 
 - [ ] **Step 2: Run tests to verify they fail**
 
 Run: `uv run python -m unittest tests.test_org_signals -v`
-Expected: FAIL with `ImportError: cannot import name 'match_trusted_org_domains'`.
+Expected: FAIL with `ImportError` for `load_trusted_org_registry` or `match_trusted_org_domains`.
 
 - [ ] **Step 3: Implement**
 
@@ -317,19 +333,38 @@ class TrustedOrg:
     name: str
     aliases: tuple[str, ...]
     email_domains: tuple[str, ...] = ()
+    topic_groups: tuple[str, ...] = ()
 ```
 
-Extend `load_trusted_orgs` (org_signals.py:19-25) to read the new key:
+Replace `load_trusted_orgs` (org_signals.py:14-25) with a versioned loader and backward-compatible wrapper:
 
 ```python
-    return tuple(
+def load_trusted_org_registry(
+    root: Path,
+    config_path: Path = Path("config/trusted-orgs.json"),
+) -> tuple[str, tuple[TrustedOrg, ...]]:
+    resolved_config_path = config_path if config_path.is_absolute() else root / config_path
+    if not resolved_config_path.exists():
+        return "", ()
+    data = json.loads(resolved_config_path.read_text(encoding="utf-8"))
+    default_topic_groups = tuple(str(group) for group in data.get("default_topic_groups", []))
+    orgs = tuple(
         TrustedOrg(
             name=str(org["name"]),
             aliases=tuple(str(alias) for alias in org.get("aliases", [org["name"]])),
             email_domains=tuple(str(domain) for domain in org.get("email_domains", [])),
+            topic_groups=tuple(str(group) for group in org.get("topic_groups", default_topic_groups)),
         )
         for org in data.get("trusted_orgs", [])
     )
+    return str(data.get("registry_version", "")), orgs
+
+
+def load_trusted_orgs(
+    root: Path,
+    config_path: Path = Path("config/trusted-orgs.json"),
+) -> tuple[TrustedOrg, ...]:
+    return load_trusted_org_registry(root, config_path)[1]
 ```
 
 Add after `match_trusted_orgs`:
@@ -367,6 +402,8 @@ This list is an editorial prior the user may edit later; land it exactly as belo
 
 ```json
 {
+  "registry_version": "2026-07-09-v1",
+  "default_topic_groups": ["frontier_ml"],
   "trusted_orgs": [
     {"name": "OpenAI", "aliases": ["OpenAI"], "email_domains": ["openai.com"]},
     {"name": "Google (DeepMind / Research)", "aliases": ["Google DeepMind", "DeepMind", "Google Research", "Google"], "email_domains": ["google.com", "deepmind.com"]},
@@ -413,13 +450,13 @@ This list is an editorial prior the user may edit later; land it exactly as belo
 - [ ] **Step 6: Run the full suite, lint, and types**
 
 Run: `uv run python -m unittest discover -s tests -v && uv run ruff check . && uv run pyright`
-Expected: PASS. (`match_trusted_orgs` behaviour is unchanged; the config keeps every old alias.)
+Expected: PASS. (`load_trusted_orgs` and `match_trusted_orgs` behaviour is unchanged; the config keeps every old alias. Every expanded entry inherits `frontier_ml` unless a future entry supplies its own `topic_groups`.)
 
 - [ ] **Step 7: Commit**
 
 ```bash
 git add paper_radio/discovery/org_signals.py config/trusted-orgs.json tests/test_org_signals.py
-git commit -m "Add trusted-org email domain matching and expand org list
+git commit -m "Version trusted-org registry and add domain matching
 
 Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>"
 ```
@@ -1043,7 +1080,7 @@ Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>"
 - Test: `tests/test_enrichment.py`
 
 **Interfaces:**
-- Consumes: everything produced by Tasks 1-7 — exact names: `PaperRecord` enrichment fields (Task 1), `match_trusted_orgs` / `match_trusted_org_domains` / `load_trusted_orgs` (Task 3), `parse_venue_acceptance` / `extract_author_block` / `extract_text_emails` / `extract_pdf_page1_text` / `fetch_arxiv_html` (Tasks 4-5), `fetch_hf_daily` / `HFDailyEntry` (Task 6), `write_evidence_record` / `load_evidence_record` (Task 7), `download_pdf_bytes` from `paper_radio.discovery.source_fetch`.
+- Consumes: everything produced by Tasks 1-7 — exact names: `PaperRecord` enrichment fields (Task 1), `match_trusted_orgs` / `match_trusted_org_domains` / `load_trusted_org_registry` (Task 3), `parse_venue_acceptance` / `extract_author_block` / `extract_text_emails` / `extract_pdf_page1_text` / `fetch_arxiv_html` (Tasks 4-5), `fetch_hf_daily` / `HFDailyEntry` (Task 6), `write_evidence_record` / `load_evidence_record` (Task 7), `download_pdf_bytes` from `paper_radio.discovery.source_fetch`.
 - Produces (Task 10 consumes):
   - `EnrichmentSummary` frozen dataclass with `run_date: str`, `source: str`, `candidate_path: Path`, `evidence_path: Path`, `total: int`, `enriched: int`, `skipped: int`, `by_affiliation_source: dict[str, int]`, `trusted_org_count: int`, `venue_accepted_count: int`, `hf_matched_count: int`, `error_count: int`, and a `to_dict() -> dict[str, object]` method.
   - `enrich_candidate_batch(root: Path, candidate_path: Path, *, fresh: bool = False, include_hf: bool = True, fetch_html: Callable[[str], str | None] = fetch_arxiv_html, fetch_pdf_page1: Callable[[str], str] = _fetch_pdf_page1, fetch_hf: Callable[[Path, str], dict[str, HFDailyEntry]] = fetch_hf_daily) -> EnrichmentSummary`
@@ -1058,6 +1095,7 @@ Co-Authored-By: Claude Fable 5 <noreply@anthropic.com>"
 7. HF entries annotate matching candidates (`hf_daily_date/upvotes/stars`); `include_hf=False` skips HF entirely; an HF fetch exception is swallowed (annotations stay empty).
 8. `venue_acceptance` is computed from `comment` for every candidate, even skipped ones with empty stored venue but non-empty comment (venue parsing is cheap and deterministic — recompute every run).
 9. Missing candidate file → `RuntimeError` naming the path.
+10. Every newly matched evidence row records the current `registry_version` and the union of `organization_topic_groups` for its matched organizations. A skipped candidate preserves those fields from its previous evidence row so a later registry edit is not falsely attributed to an old match.
 
 - [ ] **Step 1: Write the failing tests**
 
@@ -1105,12 +1143,19 @@ def _write_batch(root: Path, run_date: str, candidates: list[dict[str, object]])
     return path
 
 
-def _write_trusted_orgs(root: Path) -> None:
+def _write_trusted_orgs(
+    root: Path,
+    *,
+    version: str = "2026-07-09-test-v1",
+    topic_groups: tuple[str, ...] = ("frontier_ml",),
+) -> None:
     config_path = root / "config" / "trusted-orgs.json"
     config_path.parent.mkdir(parents=True, exist_ok=True)
     config_path.write_text(
         json.dumps(
             {
+                "registry_version": version,
+                "default_topic_groups": list(topic_groups),
                 "trusted_orgs": [
                     {
                         "name": "Google (DeepMind / Research)",
@@ -1181,6 +1226,35 @@ class EnrichCandidateBatchTest(unittest.TestCase):
             evidence = load_evidence_record(root, "2026-07-09", "arxiv")
             assert evidence is not None
             self.assertIn("Google DeepMind", evidence["candidates"][0]["author_block_excerpt"])
+            self.assertEqual(evidence["candidates"][0]["registry_version"], "2026-07-09-test-v1")
+            self.assertEqual(evidence["candidates"][0]["organization_topic_groups"], ["frontier_ml"])
+
+    def test_skipped_candidate_preserves_original_registry_lineage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_trusted_orgs(root)
+            path = _write_batch(root, "2026-07-09", [_candidate("2607.20")])
+            enrich_candidate_batch(
+                root,
+                path,
+                fetch_html=lambda source_id: GOOGLE_HTML,
+                fetch_pdf_page1=_no_pdf,
+                fetch_hf=_no_hf,
+            )
+            _write_trusted_orgs(root, version="2026-07-10-test-v2", topic_groups=("robotics",))
+
+            enrich_candidate_batch(
+                root,
+                path,
+                fetch_html=_no_html,
+                fetch_pdf_page1=_no_pdf,
+                fetch_hf=_no_hf,
+            )
+
+            evidence = load_evidence_record(root, "2026-07-09", "arxiv")
+            assert evidence is not None
+            self.assertEqual(evidence["candidates"][0]["registry_version"], "2026-07-09-test-v1")
+            self.assertEqual(evidence["candidates"][0]["organization_topic_groups"], ["frontier_ml"])
 
     def test_html_404_falls_back_to_pdf_page1(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1353,7 +1427,12 @@ Add to `paper_radio/discovery/enrichment.py` (new imports at top of file: `impor
 
 ```python
 from paper_radio.discovery.hf_daily import HFDailyEntry, fetch_hf_daily
-from paper_radio.discovery.org_signals import load_trusted_orgs, match_trusted_org_domains, match_trusted_orgs
+from paper_radio.discovery.org_signals import (
+    TrustedOrg,
+    load_trusted_org_registry,
+    match_trusted_org_domains,
+    match_trusted_orgs,
+)
 from paper_radio.discovery.source_fetch import download_pdf_bytes
 from paper_radio.records.evidence import load_evidence_record, write_evidence_record
 
@@ -1400,7 +1479,26 @@ def _write_candidates(candidate_path: Path, candidates: list[dict[str, Any]]) ->
     candidate_path.write_text(json.dumps(candidates, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
 
 
-def _evidence_row(candidate: dict[str, Any], excerpt: str, error: str) -> dict[str, Any]:
+def _topic_groups_for_matches(matched_orgs: list[str], orgs: tuple[TrustedOrg, ...]) -> list[str]:
+    matched_names = set(matched_orgs)
+    return sorted(
+        {
+            group
+            for org in orgs
+            if org.name in matched_names
+            for group in org.topic_groups
+        }
+    )
+
+
+def _evidence_row(
+    candidate: dict[str, Any],
+    excerpt: str,
+    error: str,
+    *,
+    registry_version: str,
+    organization_topic_groups: list[str],
+) -> dict[str, Any]:
     comment = str(candidate.get("comment") or "")
     abstract = str(candidate.get("abstract") or "")
     return {
@@ -1410,6 +1508,8 @@ def _evidence_row(candidate: dict[str, Any], excerpt: str, error: str) -> dict[s
         "extracted_affiliations": list(candidate.get("author_affiliations") or []),
         "email_domains": list(candidate.get("email_domains") or []),
         "trusted_orgs": list(candidate.get("trusted_orgs") or []),
+        "registry_version": registry_version,
+        "organization_topic_groups": organization_topic_groups,
         "comment": comment,
         "venue_acceptance": str(candidate.get("venue_acceptance") or ""),
         "code_link": bool(_CODE_LINK_RE.search(comment) or _CODE_LINK_RE.search(abstract)),
@@ -1444,7 +1544,7 @@ def enrich_candidate_batch(
     if not isinstance(loaded, list):
         raise RuntimeError(f"Expected candidate list in {candidate_path}")
     candidates: list[dict[str, Any]] = [dict(candidate) for candidate in loaded]
-    orgs = load_trusted_orgs(root)
+    registry_version, orgs = load_trusted_org_registry(root)
 
     hf_entries: dict[str, tuple[str, HFDailyEntry]] = {}
     if include_hf:
@@ -1485,16 +1585,38 @@ def enrich_candidate_batch(
             previous_row = previous_rows.get(str(candidate.get("paper_id", "")))
             excerpt = str(previous_row.get("author_block_excerpt", "")) if previous_row else ""
             error = str(previous_row.get("enrichment_error", "")) if previous_row else ""
+            previous_registry_version = str(previous_row.get("registry_version", "")) if previous_row else ""
+            previous_topic_groups = (
+                [str(group) for group in previous_row.get("organization_topic_groups", [])]
+                if previous_row
+                else []
+            )
             affiliation_source = str(candidate["affiliation_source"])
             by_affiliation_source[affiliation_source] = by_affiliation_source.get(affiliation_source, 0) + 1
-            rows.append(_evidence_row(candidate, excerpt, error))
+            rows.append(
+                _evidence_row(
+                    candidate,
+                    excerpt,
+                    error,
+                    registry_version=previous_registry_version,
+                    organization_topic_groups=previous_topic_groups,
+                )
+            )
             continue
 
         excerpt = ""
         error = ""
         if throttle is not None:
             candidate["affiliation_source"] = ""
-            rows.append(_evidence_row(candidate, "", ""))
+            rows.append(
+                _evidence_row(
+                    candidate,
+                    "",
+                    "",
+                    registry_version=registry_version,
+                    organization_topic_groups=[],
+                )
+            )
             continue
         if candidate.get("author_affiliations"):
             candidate["affiliation_source"] = "atom"
@@ -1514,7 +1636,15 @@ def enrich_candidate_batch(
             except ArxivThrottleError as caught:
                 throttle = caught
                 candidate["affiliation_source"] = ""
-                rows.append(_evidence_row(candidate, "", ""))
+                rows.append(
+                    _evidence_row(
+                        candidate,
+                        "",
+                        "",
+                        registry_version=registry_version,
+                        organization_topic_groups=[],
+                    )
+                )
                 continue
             except Exception as caught:  # noqa: BLE001 - a single paper must not kill the batch
                 candidate["affiliation_source"] = "none"
@@ -1531,10 +1661,19 @@ def enrich_candidate_batch(
             )
         )
         candidate["trusted_orgs"] = matched
+        organization_topic_groups = _topic_groups_for_matches(matched, orgs)
         enriched += 1
         affiliation_source = str(candidate["affiliation_source"])
         by_affiliation_source[affiliation_source] = by_affiliation_source.get(affiliation_source, 0) + 1
-        rows.append(_evidence_row(candidate, excerpt, error))
+        rows.append(
+            _evidence_row(
+                candidate,
+                excerpt,
+                error,
+                registry_version=registry_version,
+                organization_topic_groups=organization_topic_groups,
+            )
+        )
 
     _write_candidates(candidate_path, candidates)
     record = {
@@ -2293,7 +2432,7 @@ Expected: all pass with zero errors.
 Create a throwaway candidate batch with two real arXiv IDs — one with HTML (a known Google DeepMind paper), one likely PDF-only path exercise is optional — then enrich it against the real repo root under a scratch run-date, inspect, and clean up:
 
 ```bash
-python3 - <<'EOF'
+uv run python - <<'EOF'
 import json
 from pathlib import Path
 batch = [
@@ -2340,6 +2479,7 @@ If the working tree is clean, the implementation is complete.
 
 ## Self-Review Notes
 
-- Spec coverage: affiliation enrichment (Tasks 5+8), atom short-circuit (Task 8 test 1), trusted-orgs email domains + ~38-entry expansion (Task 3), venue acceptance (Tasks 2+4), HF daily with snapshot cache (Task 6), evidence records (Tasks 7+8), shortlist prompt signals with popularity-not-quality framing (Task 9), `daily-run` integration + `--skip-enrichment` + standalone `enrich-candidates --fresh/--skip-hf` (Task 10), `triage-report` with recall/precision/gaps and report-time HF window fetching (Task 11), 429 partial-progress handling (Task 8 test 5), idempotence (Task 8 test 6).
+- Spec coverage: affiliation enrichment (Tasks 5+8), atom short-circuit (Task 8 test 1), trusted-org email domains + ~38-entry expansion + version/topic lineage (Tasks 3+8), venue acceptance (Tasks 2+4), HF daily with snapshot cache (Task 6), deterministic evidence records (Tasks 7+8), shortlist prompt signals with popularity-not-quality framing (Task 9), `daily-run` integration + `--skip-enrichment` + standalone `enrich-candidates --fresh/--skip-hf` (Task 10), `triage-report` with signal-recall/selected-review precision proxies, gaps, and report-time HF window fetching (Task 11), 429 partial-progress handling (Task 8 test 5), idempotence (Task 8 test 6).
 - Deliberate deviations from the spec, all documented inline: no `enriched_at` timestamp in evidence files (byte-idempotence), HTML version hardcoded to `v1` (records are version-stripped; PDF fallback covers misses), candidate `.md` not regenerated on enrichment (the `.json` is the downstream contract).
-- Out of scope, per spec: science-check productionization, title gates, OpenAlex, blog streams, org-based filtering.
+- Phase 2 deferrals: multi-lane promotion, metadata-assessment batching, rejected-pool audits, counterfactual selection reporting, and production science-check routing. Their design depends on Phase 1 shadow reports and measured science-check token cost.
+- Out of scope, per spec: title gates, OpenAlex, blog streams, and org-based hard filtering.

@@ -51,6 +51,9 @@ See:
 
 Planning and diagnostic docs:
 
+- [Paper relevance filtering strategy](docs/paper-relevance-filtering-strategy.md):
+  recommended staged funnel for affiliation enrichment, multi-lane promotion,
+  science checks, and blind rejected-paper audits.
 - [Triage improvement plan](docs/triage-improvement-plan.md): current plan for
   making shortlist evidence more stable and final selection more reviewable.
 - [Shortlist stability summary](docs/triage-shortlist-stability-compact.md):
