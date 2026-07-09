@@ -224,6 +224,11 @@ def _entry_author_affiliations(entry: ElementTree.Element) -> tuple[str, ...]:
     return tuple(dict.fromkeys(affiliations))
 
 
+def _entry_comment(entry: ElementTree.Element) -> str:
+    value = entry.findtext("arxiv:comment", default="", namespaces=ATOM_NS)
+    return " ".join(value.split())
+
+
 def parse_arxiv_atom(xml_text: str, source_type: str) -> list[PaperRecord]:
     root = ElementTree.fromstring(xml_text)
     papers: list[PaperRecord] = []
@@ -247,6 +252,7 @@ def parse_arxiv_atom(xml_text: str, source_type: str) -> list[PaperRecord]:
                 title=_text(entry, "title"),
                 authors=authors,
                 author_affiliations=_entry_author_affiliations(entry),
+                comment=_entry_comment(entry),
                 abstract=_text(entry, "summary"),
                 published_at=_text(entry, "published"),
                 updated_at=_text(entry, "updated"),

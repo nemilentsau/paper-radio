@@ -38,6 +38,8 @@ SAMPLE_ATOM = """<?xml version="1.0" encoding="UTF-8"?>
     <author><name>Sebastian Raschka</name></author>
     <category term="cs.LG" />
     <category term="cs.CL" />
+    <arxiv:comment>Accepted at
+      NeurIPS 2026</arxiv:comment>
     <link href="http://arxiv.org/abs/2604.01694v2" rel="alternate" type="text/html"/>
     <link title="pdf" href="http://arxiv.org/pdf/2604.01694v2" rel="related" type="application/pdf"/>
   </entry>
@@ -111,6 +113,8 @@ class ArxivTest(unittest.TestCase):
         self.assertEqual(papers[0].abs_url, "https://arxiv.org/abs/2604.01694")
         self.assertEqual(papers[0].source_types, ("arxiv_recent",))
         self.assertEqual(papers[0].status, "candidate")
+        self.assertEqual(papers[0].comment, "Accepted at NeurIPS 2026")
+        self.assertEqual(papers[1].comment, "")
 
     def test_fetch_arxiv_records_skips_request_when_max_results_is_zero(self):
         with patch("paper_radio.discovery.arxiv.fetch_text", side_effect=AssertionError("should not fetch")):
