@@ -8,6 +8,7 @@ from paper_radio.agents.runner import run_job
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.core.io import read_json
 from paper_radio.core.paths import resolve_project_path
+from paper_radio.discovery.enrichment import enrich_candidate_batch
 from paper_radio.discovery.presets import (
     DEFAULT_DISCOVERY_PAGE_SIZE,
     DEFAULT_DISCOVERY_PRESET,
@@ -306,6 +307,7 @@ def run_daily(
     candidate_path: Path | None = None,
     candidate_date: str | None = None,
     episode_paper_limit: int | None = None,
+    skip_enrichment: bool = False,
 ) -> DailyRunReport:
     if not run_date:
         raise ValueError("run_date is required")
@@ -340,6 +342,14 @@ def run_daily(
         raise RuntimeError(
             f"Candidate pool too small for daily run {run_date}: "
             f"pulled {len(candidate_paper_ids)} papers, need at least {minimum_candidate_pool_size}"
+        )
+
+    if not skip_enrichment:
+        enrich_candidate_batch(
+            root,
+            resolved_candidate_path,
+            fresh=fresh,
+            include_hf=True,
         )
 
     candidate_shortlist_job_id, candidate_shortlist_path, candidate_shortlist_job_run, shortlisted_paper_ids = (

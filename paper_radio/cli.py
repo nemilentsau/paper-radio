@@ -8,6 +8,7 @@ from paper_radio.agents.jobs import write_agent_job_artifacts
 from paper_radio.agents.runner import run_job
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.discovery.arxiv import ArxivApiError, ArxivThrottleError, ingest_arxiv_ids
+from paper_radio.discovery.enrichment import enrich_candidate_batch
 from paper_radio.discovery.presets import (
     DEFAULT_DISCOVERY_PAGE_SIZE,
     DEFAULT_DISCOVERY_PRESET,
@@ -63,6 +64,17 @@ def cmd_candidate_preset(args: argparse.Namespace) -> None:
         request_timeout_seconds=args.request_timeout_seconds,
     )
     print(json.dumps({"json_path": str(paths.json_path), "markdown_path": str(paths.markdown_path)}, indent=2))
+
+
+def cmd_enrich_candidates(args: argparse.Namespace) -> None:
+    candidate_path = PROJECT_ROOT / "data" / "candidates" / args.run_date / f"{args.source}.json"
+    summary = enrich_candidate_batch(
+        PROJECT_ROOT,
+        candidate_path,
+        fresh=args.fresh,
+        include_hf=not args.skip_hf,
+    )
+    print(json.dumps(summary.to_dict(), indent=2))
 
 
 def cmd_ingest_arxiv(args: argparse.Namespace) -> None:
@@ -150,6 +162,7 @@ def cmd_daily_run(args: argparse.Namespace) -> None:
         candidate_path=Path(args.candidate_path) if args.candidate_path else None,
         candidate_date=args.candidate_date,
         episode_paper_limit=args.episode_paper_limit,
+        skip_enrichment=args.skip_enrichment,
     )
     print(json.dumps(report.to_dict(), indent=2))
 
@@ -276,6 +289,25 @@ def build_parser() -> argparse.ArgumentParser:
     )
     candidate_preset_parser.set_defaults(func=cmd_candidate_preset)
 
+    enrich_candidates_parser = subparsers.add_parser("enrich-candidates")
+    enrich_candidates_parser.add_argument("--run-date", required=True, help="Candidate batch date")
+    enrich_candidates_parser.add_argument(
+        "--source",
+        default="arxiv",
+        help="Candidate batch filename stem, defaults to arxiv",
+    )
+    enrich_candidates_parser.add_argument(
+        "--fresh",
+        action="store_true",
+        help="Recompute enrichment even when a candidate already has affiliation evidence",
+    )
+    enrich_candidates_parser.add_argument(
+        "--skip-hf",
+        action="store_true",
+        help="Skip optional Hugging Face daily-papers matching",
+    )
+    enrich_candidates_parser.set_defaults(func=cmd_enrich_candidates)
+
     ingest_arxiv_parser = subparsers.add_parser("ingest-arxiv")
     ingest_arxiv_parser.add_argument("--id", action="append", required=True, help="arXiv ID. Repeat for multiple IDs.")
     ingest_arxiv_parser.set_defaults(func=cmd_ingest_arxiv)
@@ -397,6 +429,11 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Maximum papers to select for the episode from completed reviews; <=0 selects from all reviewed papers."
         ),
+    )
+    daily_run_parser.add_argument(
+        "--skip-enrichment",
+        action="store_true",
+        help="Skip candidate evidence enrichment before shortlisting",
     )
     daily_run_parser.set_defaults(func=cmd_daily_run)
 

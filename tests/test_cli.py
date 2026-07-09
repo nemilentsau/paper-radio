@@ -1,4 +1,9 @@
+import json
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
+from unittest.mock import patch
 
 from paper_radio.cli import build_parser
 
@@ -162,6 +167,7 @@ class CliTest(unittest.TestCase):
                 "--agent",
                 "codex",
                 "--fresh",
+                "--skip-enrichment",
             ]
         )
 
@@ -178,6 +184,52 @@ class CliTest(unittest.TestCase):
         self.assertEqual(args.episode_type, "frontier_ml_roundup")
         self.assertEqual(args.agent, "codex")
         self.assertTrue(args.fresh)
+        self.assertTrue(args.skip_enrichment)
+
+    def test_parser_accepts_enrich_candidates_command(self):
+        parser = build_parser()
+
+        args = parser.parse_args(
+            [
+                "enrich-candidates",
+                "--run-date",
+                "2026-05-13",
+                "--source",
+                "arxiv_applied_domain",
+                "--fresh",
+                "--skip-hf",
+            ]
+        )
+
+        self.assertEqual(args.command, "enrich-candidates")
+        self.assertEqual(args.run_date, "2026-05-13")
+        self.assertEqual(args.source, "arxiv_applied_domain")
+        self.assertTrue(args.fresh)
+        self.assertTrue(args.skip_hf)
+
+    def test_enrich_candidates_command_prints_summary_for_resolved_batch(self):
+        parser = build_parser()
+        args = parser.parse_args(
+            ["enrich-candidates", "--run-date", "2026-05-13", "--fresh", "--skip-hf"]
+        )
+        root = Path("/tmp/paper-radio")
+        output = StringIO()
+
+        with (
+            patch("paper_radio.cli.PROJECT_ROOT", root),
+            patch("paper_radio.cli.enrich_candidate_batch") as enrich,
+            redirect_stdout(output),
+        ):
+            enrich.return_value.to_dict.return_value = {"total": 3, "enriched": 2}
+            args.func(args)
+
+        enrich.assert_called_once_with(
+            root,
+            root / "data" / "candidates" / "2026-05-13" / "arxiv.json",
+            fresh=True,
+            include_hf=False,
+        )
+        self.assertEqual(json.loads(output.getvalue()), {"total": 3, "enriched": 2})
 
     def test_daily_run_defaults_to_unbounded_candidate_pull(self):
         parser = build_parser()
@@ -188,6 +240,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(args.page_size, 100)
         self.assertIsNone(args.max_candidates_per_query)
         self.assertEqual(args.request_timeout_seconds, 30.0)
+        self.assertFalse(args.skip_enrichment)
 
     def test_parser_accepts_audit_and_audio_review_commands(self):
         parser = build_parser()
