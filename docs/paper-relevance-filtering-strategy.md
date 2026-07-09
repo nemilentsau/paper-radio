@@ -1,6 +1,6 @@
 # Paper Relevance Filtering Strategy
 
-Date: 2026-07-09  
+Date: 2026-07-09
 Status: adopted project direction; Phase 1 implemented, shadow measurement pending
 Scope: candidate discovery through selection for full-paper review
 
