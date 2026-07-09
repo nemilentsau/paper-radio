@@ -35,6 +35,7 @@ from paper_radio.episodes.daily import (
 from paper_radio.episodes.manifest import create_episode_manifest
 from paper_radio.episodes.planning import write_episode_job_manifests
 from paper_radio.episodes.runner import run_episode
+from paper_radio.triage.report import build_triage_report, write_triage_report
 
 
 def cmd_init(args: argparse.Namespace) -> None:
@@ -75,6 +76,22 @@ def cmd_enrich_candidates(args: argparse.Namespace) -> None:
         include_hf=not args.skip_hf,
     )
     print(json.dumps(summary.to_dict(), indent=2))
+
+
+def cmd_triage_report(args: argparse.Namespace) -> None:
+    until = args.until or date.today().isoformat()
+    report = build_triage_report(PROJECT_ROOT, args.since, until, args.source)
+    path = write_triage_report(PROJECT_ROOT, report)
+    print(
+        json.dumps(
+            {
+                "report_path": str(path),
+                "gap_dates": report["gap_dates"],
+                "days": len(report["days"]),
+            },
+            indent=2,
+        )
+    )
 
 
 def cmd_ingest_arxiv(args: argparse.Namespace) -> None:
@@ -307,6 +324,19 @@ def build_parser() -> argparse.ArgumentParser:
         help="Skip optional Hugging Face daily-papers matching",
     )
     enrich_candidates_parser.set_defaults(func=cmd_enrich_candidates)
+
+    triage_report_parser = subparsers.add_parser("triage-report")
+    triage_report_parser.add_argument("--since", required=True, help="First run date (inclusive)")
+    triage_report_parser.add_argument(
+        "--until",
+        help="Last run date (inclusive), defaults to today",
+    )
+    triage_report_parser.add_argument(
+        "--source",
+        default="arxiv",
+        help="Candidate source file stem",
+    )
+    triage_report_parser.set_defaults(func=cmd_triage_report)
 
     ingest_arxiv_parser = subparsers.add_parser("ingest-arxiv")
     ingest_arxiv_parser.add_argument("--id", action="append", required=True, help="arXiv ID. Repeat for multiple IDs.")

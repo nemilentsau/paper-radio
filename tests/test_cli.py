@@ -242,6 +242,57 @@ class CliTest(unittest.TestCase):
         self.assertEqual(args.request_timeout_seconds, 30.0)
         self.assertFalse(args.skip_enrichment)
 
+    def test_parser_accepts_triage_report_command(self):
+        parser = build_parser()
+
+        args = parser.parse_args(
+            [
+                "triage-report",
+                "--since",
+                "2026-07-01",
+                "--until",
+                "2026-07-09",
+                "--source",
+                "arxiv_applied_domain",
+            ]
+        )
+
+        self.assertEqual(args.command, "triage-report")
+        self.assertEqual(args.since, "2026-07-01")
+        self.assertEqual(args.until, "2026-07-09")
+        self.assertEqual(args.source, "arxiv_applied_domain")
+
+    def test_triage_report_command_writes_report_and_prints_summary(self):
+        parser = build_parser()
+        args = parser.parse_args(
+            ["triage-report", "--since", "2026-07-01", "--until", "2026-07-09"]
+        )
+        root = Path("/tmp/paper-radio")
+        report = {
+            "since": "2026-07-01",
+            "until": "2026-07-09",
+            "source": "arxiv",
+            "days": [{"run_date": "2026-07-09"}],
+            "gap_dates": ["2026-07-08"],
+        }
+        report_path = root / "data" / "triage" / "reports" / "report.md"
+        output = StringIO()
+
+        with (
+            patch("paper_radio.cli.PROJECT_ROOT", root),
+            patch("paper_radio.cli.build_triage_report", return_value=report) as build_report,
+            patch("paper_radio.cli.write_triage_report", return_value=report_path) as write_report,
+            redirect_stdout(output),
+        ):
+            args.func(args)
+
+        build_report.assert_called_once_with(root, "2026-07-01", "2026-07-09", "arxiv")
+        write_report.assert_called_once_with(root, report)
+        self.assertEqual(
+            json.loads(output.getvalue()),
+            {"report_path": str(report_path), "gap_dates": ["2026-07-08"], "days": 1},
+        )
+
     def test_parser_accepts_audit_and_audio_review_commands(self):
         parser = build_parser()
 
