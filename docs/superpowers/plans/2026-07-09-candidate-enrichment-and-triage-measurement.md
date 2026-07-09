@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+**Status:** Implemented on `codex/candidate-enrichment-phase1`; Phase 1 shadow-data collection is next.
+
 **Goal:** Populate affiliation/trusted-org signals for every arXiv candidate from the paper artifact (HTML author block, page-1 PDF fallback), add venue-acceptance and Hugging Face daily-papers signals, persist per-candidate evidence records, and add a deterministic `triage-report` command that measures signal-recall and selected-review precision proxies.
 
 **Architecture:** A new enrichment stage runs between the candidate pull and the LLM shortlist. It updates the candidate batch JSON in place (additive `PaperRecord` fields) and writes a durable evidence file per run-date/source. A separate report command joins candidates, evidence, shortlists, and reviews across days. Spec: `docs/superpowers/specs/2026-07-09-candidate-enrichment-and-triage-measurement-design.md`.

@@ -1,7 +1,7 @@
 # Paper Relevance Filtering Strategy
 
 Date: 2026-07-09  
-Status: adopted project direction; Phase 1 approved, later phases require measured designs  
+Status: adopted project direction; Phase 1 implemented, shadow measurement pending
 Scope: candidate discovery through selection for full-paper review
 
 ## Executive Decision
@@ -40,7 +40,8 @@ The production system already has a sound operational foundation:
   frontier and applied runs;
 - full-paper reviews keep research quality and podcast value separate;
 - generated artifacts are schema-shaped and resumable;
-- Ruff, Pyright, and all 149 unit tests passed on 2026-07-09.
+- Phase 1 enrichment, evidence records, and retrospective reporting are now
+  implemented behind the existing production boundaries.
 
 The weak point is the transition from candidate discovery to full review.
 
@@ -58,17 +59,16 @@ core, while the remaining positions changed with the editorial frame chosen by
 the model. The current shortlist is therefore a useful semantic sensor, but it
 is not reliable enough to be the sole gatekeeper for expensive review work.
 
-The repository also contains trusted-organization matching, but its current
-input is effectively empty. It reads the optional `arxiv:affiliation` values
-from the Atom feed. Real-batch probes found affiliation coverage of 1/10 and
-0/10, with no trusted-organization matches. A fresh Google DeepMind paper also
-received no match even though its author block clearly named the organization.
-The current registry contains ten global organizations and supports name aliases
-but not email domains or topic-specific groups.
-
-An approved enrichment design and detailed implementation plan now exist, but
-the enrichment pipeline, evidence records, and retrospective report are not yet
-implemented in production.
+Before Phase 1, trusted-organization matching had effectively empty input: the
+optional Atom affiliation field covered 1/10 and 0/10 papers in two real-batch
+probes, with no trusted-organization matches. Phase 1 now enriches the complete
+candidate batch from arXiv HTML with a page-one PDF fallback, matches both names
+and email domains against a versioned registry, captures venue and Hugging Face
+signals, and writes deterministic evidence records before shortlisting. A live
+Google DeepMind smoke check confirmed the HTML, email-domain, registry-lineage,
+and resumability paths. The next step is to accumulate roughly two weeks of
+production shadow evidence and run the retrospective report; later funnel
+changes remain unimplemented by design.
 
 ## What “Worth Exploring” Means
 
@@ -533,14 +533,14 @@ institution and popularity fields from the science evaluator.
 
 ## Rollout
 
-### Phase 1: Enrichment in shadow mode
+### Phase 1: Collect enrichment shadow evidence
 
-Implement HTML and page-one PDF affiliation extraction, trusted-organization and
+HTML and page-one PDF affiliation extraction, trusted-organization and
 email-domain matching, arXiv comment capture, venue annotations, Hugging Face
 snapshots, deterministic evidence records, registry/topic lineage, and the
-retrospective report. Do not change which papers receive production review
-during these runs. This phase is implemented by the existing candidate
-enrichment and triage measurement plan.
+retrospective report are implemented. Run the existing production selection
+with these annotations visible, without changing its review budget, until the
+shadow window is large enough for the first decision report.
 
 ### Phase 2: Design, then shadow-test the review funnel
 
@@ -580,10 +580,10 @@ documents without replacing their detailed evidence:
 - `scripts/frontier_one_paper_science_check_experiment.py` is the current
   experimental foundation for the proposed intermediate science-check gate.
 
-Before execution, the Phase 1 enrichment implementation plan requires only
-topic-specific organization-group support and registry-version lineage. The
-evidence files are regenerable, but adding this lineage now prevents ambiguity
-about which editorial registry produced each match.
+The Phase 1 implementation includes topic-specific organization-group support
+and registry-version lineage. This prevents ambiguity about which editorial
+registry produced each match while keeping evidence files regenerable and
+byte-idempotent.
 
 The following belong in a separate Phase 2 design after shadow reports and
 science-check cost measurements exist:

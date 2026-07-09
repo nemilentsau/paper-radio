@@ -1,7 +1,7 @@
 # Candidate Enrichment and Triage Measurement
 
 Date: 2026-07-09
-Status: approved design, pending implementation plan
+Status: Phase 1 implemented; shadow data collection pending
 
 ## Problem
 
@@ -121,10 +121,11 @@ valid):
 - `hf_daily_date: str = ""`, `hf_daily_upvotes: int | None = None`,
   `hf_github_stars: int | None = None`
 
-Extracted affiliation strings are unioned into the existing
-`author_affiliations`; `annotate_trusted_orgs` re-runs after enrichment so
-`trusted_orgs` is populated through the existing path. The raw author-block
-excerpt is stored in the evidence record only, keeping paper records lean.
+Atom affiliation strings remain in the existing `author_affiliations` field.
+For HTML and PDF fallbacks, trusted-organization matching runs directly over
+the bounded raw author-block excerpt and extracted email domains; the excerpt
+is stored in the evidence record only, keeping paper records lean while
+preserving the source used for each match.
 
 ### 2. Trusted-orgs config extension
 
@@ -200,15 +201,16 @@ Enrichment writes `data/triage/evidence/<run-date>/<source>.json`
   "run_date": "2026-07-09",
   "source": "arxiv",
   "candidate_path": "data/candidates/2026-07-09/arxiv.json",
-  "enriched_at": "2026-07-09T12:00:00Z",
   "candidates": [
     {
       "paper_id": "arxiv-2607.06856",
       "affiliation_source": "html",
       "author_block_excerpt": "Michael King Google DeepMind ...",
-      "extracted_affiliations": ["Google DeepMind"],
+      "extracted_affiliations": [],
       "email_domains": ["google.com"],
       "trusted_orgs": ["Google (DeepMind / Research)"],
+      "registry_version": "2026-07-09-v1",
+      "organization_topic_groups": ["frontier_ml"],
       "comment": "...",
       "venue_acceptance": "",
       "code_link": true,
@@ -219,9 +221,10 @@ Enrichment writes `data/triage/evidence/<run-date>/<source>.json`
 }
 ```
 
-The evidence file records signals only and is written once per enrichment
-run. Shortlist and review outcomes are joined at read time by the report
-command; the evidence file is not mutated afterward.
+The evidence file records signals only and contains no wall-clock timestamp,
+so unchanged inputs produce byte-identical output. Shortlist and review
+outcomes are joined at read time by the report command; the evidence file is
+not mutated afterward.
 
 ### 6. Retrospective triage report
 
@@ -231,9 +234,9 @@ New deterministic command (no LLM):
 uv run python -m paper_radio.cli triage-report --since 2026-07-09 [--until DATE] [--source arxiv]
 ```
 
-Joins candidates, evidence, shortlists (`data/triage/shortlists/`), episode
-manifests, and review records across the date range and writes a markdown
-report to `data/triage/reports/<since>__<until>.md` (generated artifact,
+Joins candidates, evidence, shortlists (`data/triage/shortlists/`), and review
+records across the date range and writes a markdown
+report to `data/triage/reports/<since>__<until>__<source>.md` (generated artifact,
 not committed) plus a stdout summary. Metrics:
 
 - Coverage: candidates/day, enrichment coverage by `affiliation_source`,
@@ -281,7 +284,7 @@ handling.
 | HTML 404 | Fall back to page-1 PDF extraction |
 | PDF also unavailable/unparseable | `affiliation_source: "none"`, error noted in evidence row, continue |
 | arXiv 429 | Stop cleanly, resumable rerun |
-| HF API failure | Warn, leave HF annotations empty, continue |
+| HF API failure | Leave HF annotations empty and continue |
 | Comment field absent | `comment: ""`, no venue signal |
 | Old candidate JSON without new fields | Defaults apply; records remain loadable |
 
