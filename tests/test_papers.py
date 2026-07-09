@@ -76,6 +76,44 @@ class PaperRecordTest(unittest.TestCase):
         self.assertEqual(paper.trusted_orgs, ())
         self.assertIsNone(paper.research_score_estimate)
         self.assertIsNone(paper.podcast_score_estimate)
+        self.assertEqual(paper.comment, "")
+        self.assertEqual(paper.affiliation_source, "")
+        self.assertEqual(paper.email_domains, ())
+        self.assertEqual(paper.venue_acceptance, "")
+        self.assertEqual(paper.hf_daily_date, "")
+        self.assertIsNone(paper.hf_daily_upvotes)
+        self.assertIsNone(paper.hf_github_stars)
+
+    def test_enrichment_fields_round_trip_through_dict(self):
+        paper = PaperRecord.from_dict(
+            {
+                "paper_id": "arxiv-2607.00002",
+                "source": "arxiv",
+                "source_id": "2607.00002",
+                "title": "Enriched",
+                "authors": ["Ada Lovelace"],
+                "abstract": "Abstract.",
+                "published_at": "2026-07-01T00:00:00Z",
+                "updated_at": "2026-07-01T00:00:00Z",
+                "categories": ["cs.LG"],
+                "pdf_url": "https://arxiv.org/pdf/2607.00002",
+                "abs_url": "https://arxiv.org/abs/2607.00002",
+                "source_types": ["arxiv_recent"],
+                "status": "candidate",
+                "comment": "Accepted at ICML 2026",
+                "affiliation_source": "html",
+                "email_domains": ["google.com"],
+                "venue_acceptance": "ICML 2026",
+                "hf_daily_date": "2026-07-08",
+                "hf_daily_upvotes": 79,
+                "hf_github_stars": 1200,
+            }
+        )
+
+        round_tripped = PaperRecord.from_dict(paper.to_dict())
+
+        self.assertEqual(round_tripped, paper)
+        self.assertEqual(round_tripped.email_domains, ("google.com",))
 
 
 if __name__ == "__main__":

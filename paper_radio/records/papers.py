@@ -32,6 +32,13 @@ class PaperRecord:
     podcast_score_estimate: float | None = None
     local_pdf_path: str | None = None
     full_text_path: str | None = None
+    comment: str = ""
+    affiliation_source: str = ""
+    email_domains: tuple[str, ...] = ()
+    venue_acceptance: str = ""
+    hf_daily_date: str = ""
+    hf_daily_upvotes: int | None = None
+    hf_github_stars: int | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -54,6 +61,13 @@ class PaperRecord:
             "podcast_score_estimate": self.podcast_score_estimate,
             "local_pdf_path": self.local_pdf_path,
             "full_text_path": self.full_text_path,
+            "comment": self.comment,
+            "affiliation_source": self.affiliation_source,
+            "email_domains": list(self.email_domains),
+            "venue_acceptance": self.venue_acceptance,
+            "hf_daily_date": self.hf_daily_date,
+            "hf_daily_upvotes": self.hf_daily_upvotes,
+            "hf_github_stars": self.hf_github_stars,
         }
 
     @classmethod
@@ -82,6 +96,17 @@ class PaperRecord:
             else None,
             local_pdf_path=str(data["local_pdf_path"]) if data.get("local_pdf_path") is not None else None,
             full_text_path=str(data["full_text_path"]) if data.get("full_text_path") is not None else None,
+            comment=str(data.get("comment", "")),
+            affiliation_source=str(data.get("affiliation_source", "")),
+            email_domains=tuple(str(domain) for domain in data.get("email_domains", [])),
+            venue_acceptance=str(data.get("venue_acceptance", "")),
+            hf_daily_date=str(data.get("hf_daily_date", "")),
+            hf_daily_upvotes=int(data["hf_daily_upvotes"])
+            if data.get("hf_daily_upvotes") is not None
+            else None,
+            hf_github_stars=int(data["hf_github_stars"])
+            if data.get("hf_github_stars") is not None
+            else None,
         )
 
 
@@ -137,6 +162,10 @@ def render_paper_markdown(paper: PaperRecord) -> str:
     )
     if trusted_orgs:
         metadata_lines.append(f"- Trusted org matches: {trusted_orgs}")
+    if paper.venue_acceptance:
+        metadata_lines.append(f"- Venue acceptance: {paper.venue_acceptance}")
+    if paper.hf_daily_upvotes is not None:
+        metadata_lines.append(f"- HF daily upvotes: {paper.hf_daily_upvotes} ({paper.hf_daily_date})")
     if paper.research_score_estimate is not None:
         metadata_lines.append(f"- Research score estimate: {paper.research_score_estimate}")
     if paper.podcast_score_estimate is not None:
