@@ -10,7 +10,9 @@ from paper_radio.agents.contracts import job_contract
 
 
 def _relative_job_path(value: object, label: str) -> Path:
-    relative = Path(str(value))
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"{label} must be a non-empty project-relative path: {value!r}")
+    relative = Path(value)
     if relative.is_absolute() or relative == Path(".") or ".." in relative.parts:
         raise ValueError(f"{label} must be a non-empty project-relative path: {value!r}")
     return relative
@@ -76,9 +78,24 @@ def isolated_review_workspace(
     ).strip("-")
     if not paper_id:
         paper_id = "review"
-    workspace_root = Path(tempfile.mkdtemp(prefix=f"paper-radio-review-{paper_id}-"))
+    system_temp_root = Path(tempfile.gettempdir()).resolve()
+    workspace_root = Path(
+        tempfile.mkdtemp(
+            prefix=f"paper-radio-review-{paper_id}-",
+            dir=system_temp_root,
+        )
+    )
 
     try:
+        resolved_workspace_root = workspace_root.resolve()
+        resolved_project_root = project_root.resolve()
+        try:
+            resolved_workspace_root.relative_to(resolved_project_root)
+        except ValueError:
+            pass
+        else:
+            raise ValueError(f"review workspace must be outside project root: {resolved_workspace_root}")
+
         for index, input_path in enumerate(input_paths):
             _copy_declared_file(
                 project_root,

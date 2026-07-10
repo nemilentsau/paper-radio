@@ -55,6 +55,8 @@ class ReviewWorkspaceTest(unittest.TestCase):
 
             with isolated_review_workspace(root, self._review_job()) as workspace:
                 workspace_root = workspace.root
+                self.assertNotEqual(workspace.root, root)
+                self.assertNotIn(root.resolve(), workspace.root.resolve().parents)
                 staged_files = sorted(
                     path.relative_to(workspace.root).as_posix()
                     for path in workspace.root.rglob("*")
@@ -75,6 +77,25 @@ class ReviewWorkspaceTest(unittest.TestCase):
                 self.assertEqual(workspace.output_relative_path, Path(str(self._review_job()["output_path"])))
                 self.assertEqual(workspace.canonical_output_path, root.resolve() / workspace.output_relative_path)
                 self.assertEqual(workspace.staged_output_path, workspace.root / workspace.output_relative_path)
+
+            self.assertFalse(workspace_root.exists())
+
+    def test_workspace_created_inside_project_root_is_rejected_and_removed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_metadata(root)
+            self._write_fulltext(root)
+            self._write_review_schema(root)
+            workspace_root = root / "forced-review-workspace"
+            workspace_root.mkdir()
+
+            with mock.patch(
+                "paper_radio.agents.review_workspace.tempfile.mkdtemp",
+                return_value=str(workspace_root),
+            ):
+                with self.assertRaisesRegex(ValueError, "outside project root|outside repository"):
+                    with isolated_review_workspace(root, self._review_job()):
+                        self.fail("workspace should not be yielded")
 
             self.assertFalse(workspace_root.exists())
 
@@ -105,13 +126,23 @@ class ReviewWorkspaceTest(unittest.TestCase):
 
     def test_missing_declared_input_is_rejected(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            base = Path(tmp)
+            root = base / "project"
+            root.mkdir()
             self._write_metadata(root)
             self._write_review_schema(root)
+            workspace_root = base / "forced-review-workspace"
+            workspace_root.mkdir()
 
-            with self.assertRaisesRegex(ValueError, "missing file"):
-                with isolated_review_workspace(root, self._review_job()):
-                    self.fail("workspace should not be yielded")
+            with mock.patch(
+                "paper_radio.agents.review_workspace.tempfile.mkdtemp",
+                return_value=str(workspace_root),
+            ):
+                with self.assertRaisesRegex(ValueError, "missing file"):
+                    with isolated_review_workspace(root, self._review_job()):
+                        self.fail("workspace should not be yielded")
+
+            self.assertFalse(workspace_root.exists())
 
     def test_declared_directory_is_rejected_as_a_missing_file(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -131,6 +162,28 @@ class ReviewWorkspaceTest(unittest.TestCase):
 
             with self.assertRaisesRegex(ValueError, "non-empty list"):
                 with isolated_review_workspace(root, self._review_job(input_paths=[])):
+                    self.fail("workspace should not be yielded")
+
+    def test_missing_output_path_is_rejected_as_not_project_relative(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_metadata(root)
+            self._write_fulltext(root)
+            self._write_review_schema(root)
+            job = self._review_job()
+            del job["output_path"]
+
+            with self.assertRaisesRegex(ValueError, "non-empty project-relative path"):
+                with isolated_review_workspace(root, job):
+                    self.fail("workspace should not be yielded")
+
+    def test_non_string_declared_input_is_rejected_as_not_project_relative(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_review_schema(root)
+
+            with self.assertRaisesRegex(ValueError, "non-empty project-relative path"):
+                with isolated_review_workspace(root, self._review_job(input_paths=[123])):
                     self.fail("workspace should not be yielded")
 
     def test_cleanup_failure_warns_without_masking_completed_work(self):
