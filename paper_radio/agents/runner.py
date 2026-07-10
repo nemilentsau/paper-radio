@@ -6,6 +6,7 @@ from typing import Any
 
 from paper_radio.agents.contracts import job_contract
 from paper_radio.agents.jobs import find_job
+from paper_radio.agents.review_workspace import isolated_review_workspace
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.core.io import write_json
 from paper_radio.core.paths import resolve_project_path
@@ -265,6 +266,31 @@ def _apply_valid_job_side_effects(job: Mapping[str, object], root: Path) -> None
         apply_memory_update_file(root, job)
 
 
+def _run_isolated_review_job(
+    job: Mapping[str, object],
+    agent: str,
+    command: list[str],
+    root: Path,
+) -> None:
+    with isolated_review_workspace(root, job) as workspace:
+        if agent == "codex":
+            subprocess.run(command, cwd=workspace.root, check=True)
+            _write_codex_sidecar_outputs(job, workspace.root)
+        else:
+            result = subprocess.run(
+                command,
+                cwd=workspace.root,
+                text=True,
+                capture_output=True,
+                check=True,
+            )
+            output = _extract_claude_output(result.stdout)
+            output = _normalize_job_output(job, output)
+            _write_structured_output(job, output, workspace.root)
+        _validate_written_job_output(job, workspace.root)
+        workspace.publish()
+
+
 def run_job(
     manifest_path: Path,
     job_id: str,
@@ -286,6 +312,10 @@ def run_job(
         raise ValueError("agent must be 'codex' or 'claude'")
 
     if dry_run:
+        return command
+
+    if job.get("kind") == "review":
+        _run_isolated_review_job(job, agent, command, root)
         return command
 
     resolve_project_path(root, job["output_path"]).parent.mkdir(parents=True, exist_ok=True)
