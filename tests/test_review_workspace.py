@@ -3,6 +3,7 @@ import os
 import shutil
 import tempfile
 import unittest
+import warnings
 from pathlib import Path
 from unittest import mock
 
@@ -187,24 +188,49 @@ class ReviewWorkspaceTest(unittest.TestCase):
                 with isolated_review_workspace(root, self._review_job(input_paths=[123])):
                     self.fail("workspace should not be yielded")
 
-    def test_cleanup_failure_warns_without_masking_completed_work(self):
+    def test_cleanup_failure_logs_without_masking_published_work_under_warnings_as_errors(self):
         with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp)
+            base = Path(tmp)
+            root = base / "project"
+            root.mkdir()
             self._write_metadata(root)
             self._write_fulltext(root)
             self._write_review_schema(root)
+            canonical_output_path = root / str(self._review_job()["output_path"])
+            canonical_output_path.parent.mkdir(parents=True, exist_ok=True)
+            canonical_output_path.write_bytes(b"old review\n")
+            workspace_root = base / "forced-review-workspace"
+            workspace_root.mkdir()
 
-            with self.assertWarnsRegex(RuntimeWarning, "cleanup denied"):
-                with mock.patch(
-                    "paper_radio.agents.review_workspace.shutil.rmtree",
-                    side_effect=OSError("cleanup denied"),
-                ):
-                    with isolated_review_workspace(root, self._review_job()) as workspace:
-                        workspace.staged_output_path.write_text("completed", encoding="utf-8")
+            try:
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error")
+                    try:
+                        with self.assertLogs("paper_radio.agents.review_workspace", level="WARNING") as captured:
+                            with (
+                                mock.patch(
+                                    "paper_radio.agents.review_workspace.tempfile.mkdtemp",
+                                    return_value=str(workspace_root),
+                                ),
+                                mock.patch(
+                                    "paper_radio.agents.review_workspace.shutil.rmtree",
+                                    side_effect=OSError("cleanup denied"),
+                                ),
+                            ):
+                                with isolated_review_workspace(root, self._review_job()) as workspace:
+                                    workspace.staged_output_path.write_bytes(b"new validated review\n")
+                                    workspace.publish()
+                    except RuntimeWarning as error:
+                        self.fail(f"cleanup warning escaped as an exception: {error}")
 
-            workspace_root = workspace.root
-            self.assertEqual(workspace.staged_output_path.read_text(encoding="utf-8"), "completed")
-            shutil.rmtree(workspace_root)
+                self.assertEqual(canonical_output_path.read_bytes(), b"new validated review\n")
+                self.assertTrue(workspace_root.exists())
+                self.assertIn("cleanup denied", "\n".join(captured.output))
+            finally:
+                if workspace_root.exists():
+                    shutil.rmtree(workspace_root)
+
+            self.assertFalse(workspace_root.exists())
 
     def test_publish_atomically_replaces_existing_canonical_review(self):
         with tempfile.TemporaryDirectory() as tmp:

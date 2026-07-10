@@ -1,13 +1,15 @@
+import logging
 import os
 import shutil
 import tempfile
-import warnings
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
 from paper_radio.agents.contracts import job_contract
+
+LOGGER = logging.getLogger(__name__)
 
 
 def _relative_job_path(value: object, label: str) -> Path:
@@ -136,8 +138,8 @@ def isolated_review_workspace(
         try:
             shutil.rmtree(workspace_root)
         except OSError as error:
-            warnings.warn(
-                f"Failed to remove isolated review workspace {workspace_root}: {error}",
-                RuntimeWarning,
-                stacklevel=2,
+            LOGGER.warning(
+                "Failed to remove isolated review workspace %s: %s",
+                workspace_root,
+                error,
             )
