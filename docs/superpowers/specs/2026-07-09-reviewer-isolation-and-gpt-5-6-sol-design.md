@@ -1,7 +1,7 @@
 # Reviewer Isolation And GPT-5.6 Sol Design
 
 **Date:** 2026-07-09  
-**Status:** Awaiting written-spec review  
+**Status:** Approved for implementation planning
 **Branch:** `codex/reviewer-isolation`
 
 ## Problem
@@ -60,6 +60,8 @@ The runner copies, rather than symlinks, exactly these files:
 
 - Every path in the review job's `input_paths`.
 - `agent_jobs/schemas/review-record.schema.json`.
+
+Review-job construction must declare both the paper metadata Markdown and extracted full text. When an episode manifest supplies an explicit paper path, the job keeps that path; otherwise it uses the canonical `data/papers/<paper-id>.md` path. This matters for `daily-run`, which creates the first review manifest before the final episode manifest exists. Isolation must not remove metadata that reviewers previously found only by exploring the repository.
 
 The copied files retain their repository-relative paths inside the temporary directory. A prompt that currently names `data/papers/arxiv-2607.07368.md` or `data/papers/fulltext/arxiv-2607.07368.txt` therefore remains correct without a second prompt format.
 
