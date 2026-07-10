@@ -179,6 +179,7 @@ class AgentRunnerTest(unittest.TestCase):
         self.assertIn("-o", command)
         self.assertIn("data/reviews/2604.01694.json", command)
         self.assertIn("--ignore-user-config", command)
+        self.assertIn("--skip-git-repo-check", command)
         self.assertEqual(command[-1], prompt)
 
     def test_build_codex_command_pins_high_reasoning_for_review_jobs(self):
@@ -206,6 +207,7 @@ class AgentRunnerTest(unittest.TestCase):
         self.assertIn("--model", command)
         self.assertIn("gpt-5.6-sol", command)
         self.assertIn('model_reasoning_effort="xhigh"', command)
+        self.assertNotIn("--skip-git-repo-check", command)
 
     @patch("paper_radio.agents.runner.subprocess.run")
     def test_run_codex_job_creates_output_parent_before_running_agent(self, run):
@@ -290,6 +292,7 @@ class AgentRunnerTest(unittest.TestCase):
             def fake_run(command, **kwargs):
                 if command == ["codex", "--version"]:
                     return subprocess.CompletedProcess(args=command, returncode=0, stdout="codex 0.130.0", stderr="")
+                self.assertIn("--skip-git-repo-check", command)
                 staged_root = Path(kwargs["cwd"])
                 staged_roots.append(staged_root)
                 self.assertNotEqual(staged_root, root)
@@ -343,6 +346,44 @@ class AgentRunnerTest(unittest.TestCase):
             self.assertEqual(output["paper_id"], job["paper_id"])
             self.assertEqual(len(staged_roots), 1)
             self.assertFalse(staged_roots[0].exists())
+
+    @patch("paper_radio.agents.runner.subprocess.run")
+    def test_run_review_job_rejects_noncanonical_output_path_before_agent_execution(self, run):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paper_id = "arxiv-2604.01694"
+            manifest_path, job = write_review_job(root, paper_id)
+            canonical_output = root / "data" / "reviews" / f"{paper_id}.json"
+            canonical_output.parent.mkdir(parents=True, exist_ok=True)
+            existing_review = json.dumps(substantive_review(paper_id)) + "\n"
+            canonical_output.write_text(existing_review, encoding="utf-8")
+            job["output_path"] = f"data/reviews/alternate-{paper_id}.json"
+            manifest_path.write_text(json.dumps(job) + "\n", encoding="utf-8")
+
+            def fake_run(command, **kwargs):
+                if command == ["codex", "--version"]:
+                    return subprocess.CompletedProcess(args=command, returncode=0, stdout="codex 0.130.0", stderr="")
+                staged_root = Path(kwargs["cwd"])
+                for relative_path in (
+                    f"data/reviews/{paper_id}.json",
+                    str(job["output_path"]),
+                ):
+                    output_path = staged_root / relative_path
+                    output_path.parent.mkdir(parents=True, exist_ok=True)
+                    output_path.write_text(json.dumps(substantive_review(paper_id)), encoding="utf-8")
+                return subprocess.CompletedProcess(args=command, returncode=0)
+
+            run.side_effect = fake_run
+
+            with self.assertRaisesRegex(
+                ValueError,
+                f"review output_path must exactly equal 'data/reviews/{paper_id}.json'",
+            ):
+                run_job(manifest_path, str(job["job_id"]), "codex", root=root)
+
+            run.assert_not_called()
+            self.assertEqual(canonical_output.read_text(encoding="utf-8"), existing_review)
+            self.assertFalse((root / str(job["output_path"])).exists())
 
     def test_build_claude_command_uses_print_mode_and_json_schema(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -51,6 +51,8 @@ def build_codex_command(job: Mapping[str, object], prompt: str) -> list[str]:
         "codex",
         "exec",
     ]
+    if job.get("kind") == "review":
+        command.append("--skip-git-repo-check")
     if contract.codex_ignore_user_config:
         command.append("--ignore-user-config")
     if contract.codex_model:
@@ -291,6 +293,17 @@ def _run_isolated_review_job(
         workspace.publish()
 
 
+def _validate_review_output_path(job: Mapping[str, object]) -> None:
+    if job.get("kind") != "review":
+        return
+    paper_id = str(job.get("paper_id", ""))
+    expected_output_path = f"data/reviews/{paper_id}.json"
+    if job.get("output_path") != expected_output_path:
+        raise ValueError(
+            f"review output_path must exactly equal {expected_output_path!r}, got {job.get('output_path')!r}"
+        )
+
+
 def run_job(
     manifest_path: Path,
     job_id: str,
@@ -300,6 +313,7 @@ def run_job(
 ) -> list[str]:
     job = find_job(manifest_path, job_id)
     validate_review_job_sources(root, job)
+    _validate_review_output_path(job)
     if not dry_run:
         _write_schema_for_job(job, root)
         check_agent_available(agent)
