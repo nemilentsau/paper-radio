@@ -396,6 +396,88 @@ class AgentRunnerTest(unittest.TestCase):
             self.assertFalse(staged_roots[0].exists())
 
     @patch("paper_radio.agents.runner.subprocess.run")
+    def test_schema_invalid_codex_review_output_preserves_canonical_review(self, run):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path, job = write_review_job(root)
+            canonical_output = root / str(job["output_path"])
+            canonical_output.parent.mkdir(parents=True, exist_ok=True)
+            canonical_output.write_text(
+                json.dumps(substantive_review(str(job["paper_id"])), indent=2) + "\n",
+                encoding="utf-8",
+            )
+            original_bytes = canonical_output.read_bytes()
+            staged_roots: list[Path] = []
+
+            def fake_run(command, **kwargs):
+                if command == ["codex", "--version"]:
+                    return subprocess.CompletedProcess(
+                        args=command,
+                        returncode=0,
+                        stdout="codex 0.130.0",
+                        stderr="",
+                    )
+                staged_root = Path(kwargs["cwd"])
+                staged_roots.append(staged_root)
+                staged_review = substantive_review(str(job["paper_id"]))
+                del staged_review["citations"]
+                (staged_root / str(job["output_path"])).write_text(
+                    json.dumps(staged_review),
+                    encoding="utf-8",
+                )
+                return subprocess.CompletedProcess(args=command, returncode=0)
+
+            run.side_effect = fake_run
+
+            with self.assertRaisesRegex(OutputValidationError, "missing fields: citations"):
+                run_job(manifest_path, str(job["job_id"]), "codex", root=root)
+
+            self.assertEqual(canonical_output.read_bytes(), original_bytes)
+            self.assertEqual(len(staged_roots), 1)
+            self.assertFalse(staged_roots[0].exists())
+
+    @patch("paper_radio.agents.runner.subprocess.run")
+    def test_placeholder_codex_review_output_preserves_canonical_review(self, run):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path, job = write_review_job(root)
+            canonical_output = root / str(job["output_path"])
+            canonical_output.parent.mkdir(parents=True, exist_ok=True)
+            canonical_output.write_text(
+                json.dumps(substantive_review(str(job["paper_id"])), indent=2) + "\n",
+                encoding="utf-8",
+            )
+            original_bytes = canonical_output.read_bytes()
+            staged_roots: list[Path] = []
+
+            def fake_run(command, **kwargs):
+                if command == ["codex", "--version"]:
+                    return subprocess.CompletedProcess(
+                        args=command,
+                        returncode=0,
+                        stdout="codex 0.130.0",
+                        stderr="",
+                    )
+                staged_root = Path(kwargs["cwd"])
+                staged_roots.append(staged_root)
+                staged_review = substantive_review(str(job["paper_id"]))
+                staged_review["one_line_claim"] = "This placeholder was emitted"
+                (staged_root / str(job["output_path"])).write_text(
+                    json.dumps(staged_review),
+                    encoding="utf-8",
+                )
+                return subprocess.CompletedProcess(args=command, returncode=0)
+
+            run.side_effect = fake_run
+
+            with self.assertRaisesRegex(OutputValidationError, "placeholder field `one_line_claim`"):
+                run_job(manifest_path, str(job["job_id"]), "codex", root=root)
+
+            self.assertEqual(canonical_output.read_bytes(), original_bytes)
+            self.assertEqual(len(staged_roots), 1)
+            self.assertFalse(staged_roots[0].exists())
+
+    @patch("paper_radio.agents.runner.subprocess.run")
     def test_wrong_paper_codex_review_output_preserves_canonical_review(self, run):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
