@@ -1,7 +1,7 @@
 # Reviewer Isolation And GPT-5.6 Sol Design
 
-**Date:** 2026-07-09  
-**Status:** Implemented and verified  
+**Date:** 2026-07-09
+**Status:** Implemented and verified
 **Branch:** `codex/reviewer-isolation`
 
 ## Problem

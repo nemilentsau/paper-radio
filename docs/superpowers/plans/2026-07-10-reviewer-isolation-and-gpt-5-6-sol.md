@@ -967,7 +967,7 @@ Expected: the dry run shows `gpt-5.6-sol`, `--ignore-user-config`, `workspace-wr
 Change the design header to:
 
 ```markdown
-**Status:** Implemented and verified  
+**Status:** Implemented and verified
 ```
 
 Do this only after Steps 2-5 succeed.
