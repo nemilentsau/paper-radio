@@ -1,3 +1,4 @@
+import os
 import shutil
 import tempfile
 import warnings
@@ -52,6 +53,21 @@ class ReviewWorkspace:
     @property
     def staged_output_path(self) -> Path:
         return self.root / self.output_relative_path
+
+    def publish(self) -> None:
+        self.canonical_output_path.parent.mkdir(parents=True, exist_ok=True)
+        descriptor, temporary_name = tempfile.mkstemp(
+            dir=self.canonical_output_path.parent,
+            prefix=f".{self.canonical_output_path.name}.",
+            suffix=".tmp",
+        )
+        os.close(descriptor)
+        temporary_path = Path(temporary_name)
+        try:
+            shutil.copyfile(self.staged_output_path, temporary_path)
+            temporary_path.replace(self.canonical_output_path)
+        finally:
+            temporary_path.unlink(missing_ok=True)
 
 
 @contextmanager
