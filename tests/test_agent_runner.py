@@ -12,7 +12,12 @@ from paper_radio.agents.runner import (
     check_agent_available,
     run_job,
 )
-from paper_radio.validation.outputs import GeneratedArtifactDriftError, UnsupportedJobKindError, validate_job_output
+from paper_radio.validation.outputs import (
+    GeneratedArtifactDriftError,
+    OutputValidationError,
+    UnsupportedJobKindError,
+    validate_job_output,
+)
 
 SUBSTANTIVE_DOSSIER = """## Episode Metadata
 
@@ -314,6 +319,118 @@ class AgentRunnerTest(unittest.TestCase):
             validate_job_output(root, job)
             output = json.loads((root / str(job["output_path"])).read_text(encoding="utf-8"))
             self.assertEqual(output["paper_id"], job["paper_id"])
+            self.assertEqual(len(staged_roots), 1)
+            self.assertFalse(staged_roots[0].exists())
+
+    @patch("paper_radio.agents.runner.subprocess.run")
+    def test_codex_subprocess_failure_preserves_canonical_review(self, run):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path, job = write_review_job(root)
+            canonical_output = root / str(job["output_path"])
+            canonical_output.parent.mkdir(parents=True, exist_ok=True)
+            canonical_output.write_text(
+                json.dumps(substantive_review(str(job["paper_id"])), indent=2) + "\n",
+                encoding="utf-8",
+            )
+            original_bytes = canonical_output.read_bytes()
+            staged_roots: list[Path] = []
+
+            def fake_run(command, **kwargs):
+                if command == ["codex", "--version"]:
+                    return subprocess.CompletedProcess(
+                        args=command,
+                        returncode=0,
+                        stdout="codex 0.130.0",
+                        stderr="",
+                    )
+                staged_roots.append(Path(kwargs["cwd"]))
+                raise subprocess.CalledProcessError(returncode=1, cmd=command)
+
+            run.side_effect = fake_run
+
+            with self.assertRaises(subprocess.CalledProcessError):
+                run_job(manifest_path, str(job["job_id"]), "codex", root=root)
+
+            self.assertEqual(canonical_output.read_bytes(), original_bytes)
+            self.assertEqual(len(staged_roots), 1)
+            self.assertFalse(staged_roots[0].exists())
+
+    @patch("paper_radio.agents.runner.subprocess.run")
+    def test_malformed_codex_review_output_preserves_canonical_review(self, run):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path, job = write_review_job(root)
+            canonical_output = root / str(job["output_path"])
+            canonical_output.parent.mkdir(parents=True, exist_ok=True)
+            canonical_output.write_text(
+                json.dumps(substantive_review(str(job["paper_id"])), indent=2) + "\n",
+                encoding="utf-8",
+            )
+            original_bytes = canonical_output.read_bytes()
+            staged_roots: list[Path] = []
+
+            def fake_run(command, **kwargs):
+                if command == ["codex", "--version"]:
+                    return subprocess.CompletedProcess(
+                        args=command,
+                        returncode=0,
+                        stdout="codex 0.130.0",
+                        stderr="",
+                    )
+                staged_root = Path(kwargs["cwd"])
+                staged_roots.append(staged_root)
+                (staged_root / str(job["output_path"])).write_text(
+                    "{not valid json",
+                    encoding="utf-8",
+                )
+                return subprocess.CompletedProcess(args=command, returncode=0)
+
+            run.side_effect = fake_run
+
+            with self.assertRaises(OutputValidationError):
+                run_job(manifest_path, str(job["job_id"]), "codex", root=root)
+
+            self.assertEqual(canonical_output.read_bytes(), original_bytes)
+            self.assertEqual(len(staged_roots), 1)
+            self.assertFalse(staged_roots[0].exists())
+
+    @patch("paper_radio.agents.runner.subprocess.run")
+    def test_wrong_paper_codex_review_output_preserves_canonical_review(self, run):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path, job = write_review_job(root)
+            canonical_output = root / str(job["output_path"])
+            canonical_output.parent.mkdir(parents=True, exist_ok=True)
+            canonical_output.write_text(
+                json.dumps(substantive_review(str(job["paper_id"])), indent=2) + "\n",
+                encoding="utf-8",
+            )
+            original_bytes = canonical_output.read_bytes()
+            staged_roots: list[Path] = []
+
+            def fake_run(command, **kwargs):
+                if command == ["codex", "--version"]:
+                    return subprocess.CompletedProcess(
+                        args=command,
+                        returncode=0,
+                        stdout="codex 0.130.0",
+                        stderr="",
+                    )
+                staged_root = Path(kwargs["cwd"])
+                staged_roots.append(staged_root)
+                (staged_root / str(job["output_path"])).write_text(
+                    json.dumps(substantive_review("arxiv-wrong-paper")),
+                    encoding="utf-8",
+                )
+                return subprocess.CompletedProcess(args=command, returncode=0)
+
+            run.side_effect = fake_run
+
+            with self.assertRaises(OutputValidationError):
+                run_job(manifest_path, str(job["job_id"]), "codex", root=root)
+
+            self.assertEqual(canonical_output.read_bytes(), original_bytes)
             self.assertEqual(len(staged_roots), 1)
             self.assertFalse(staged_roots[0].exists())
 
