@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 import tempfile
 import unittest
@@ -251,9 +252,15 @@ class ReviewWorkspaceTest(unittest.TestCase):
 
             with isolated_review_workspace(root, self._review_job()) as workspace:
                 workspace.staged_output_path.write_bytes(b"new validated review\n")
+                real_close = os.close
+
+                def close_then_fail(descriptor: int) -> None:
+                    real_close(descriptor)
+                    raise OSError("close denied")
+
                 with mock.patch(
                     "paper_radio.agents.review_workspace.os.close",
-                    side_effect=OSError("close denied"),
+                    side_effect=close_then_fail,
                 ):
                     with self.assertRaisesRegex(OSError, "close denied"):
                         workspace.publish()
