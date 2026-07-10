@@ -60,7 +60,9 @@ Weak candidates often look like:
 
 ## Initial Domain Buckets
 
-The default portfolio uses these four buckets.
+The original applied-domain sketch used these four broad buckets. The current
+implementation expands this into the ten configured presets listed later in this
+document.
 
 ### Bio, Medicine, Clinical
 
@@ -126,6 +128,7 @@ Keep discovery simple.
 8. Run the existing production pipeline unchanged:
    - fetch sources
    - review records
+   - memory-card selection
    - dossier
    - NotebookLM bundle
    - memory note

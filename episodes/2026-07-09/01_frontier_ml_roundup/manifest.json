@@ -1,0 +1,36 @@
+{
+  "episode_id": "episode-2026-07-09-01-frontier-ml-roundup",
+  "title": "Frontier ML roundup for 2026-07-09",
+  "episode_type": "frontier_ml_roundup",
+  "paper_ids": [
+    "arxiv-2607.07368",
+    "arxiv-2607.07184",
+    "arxiv-2607.07405",
+    "arxiv-2607.07196",
+    "arxiv-2607.07386",
+    "arxiv-2607.07026",
+    "arxiv-2607.07707",
+    "arxiv-2607.07646"
+  ],
+  "paper_titles": {
+    "arxiv-2607.07368": "Multi-Agent AI Control: Distributed Attacks Hamper Per-Instance Monitors",
+    "arxiv-2607.07184": "Predicting LLM Safety Before Release by Simulating Deployment",
+    "arxiv-2607.07405": "Reason Less, Verify More: Deterministic Gates Recover a Silent Policy-Violation Failure Mode in Tool-Using LLM Agents",
+    "arxiv-2607.07196": "Validate the Dream Before You Trust Its Verdict: Admissibility for World-Model Simulators",
+    "arxiv-2607.07386": "Sparse Delta Memory: Scaling the State of Linear RNNs through Sparsity",
+    "arxiv-2607.07026": "Constrained Decoding for Diffusion Language Models via Efficient Inference over Finite Automata",
+    "arxiv-2607.07707": "Co-LMLM: Continuous-Query Limited Memory Language Models",
+    "arxiv-2607.07646": "RL Post-Training Builds Compositional Reasoning Strategies"
+  },
+  "paper_paths": {
+    "arxiv-2607.07368": "data/papers/arxiv-2607.07368.md",
+    "arxiv-2607.07184": "data/papers/arxiv-2607.07184.md",
+    "arxiv-2607.07405": "data/papers/arxiv-2607.07405.md",
+    "arxiv-2607.07196": "data/papers/arxiv-2607.07196.md",
+    "arxiv-2607.07386": "data/papers/arxiv-2607.07386.md",
+    "arxiv-2607.07026": "data/papers/arxiv-2607.07026.md",
+    "arxiv-2607.07707": "data/papers/arxiv-2607.07707.md",
+    "arxiv-2607.07646": "data/papers/arxiv-2607.07646.md"
+  },
+  "script_job_id": "episode-2026-07-09-01-frontier-ml-roundup-dossier"
+}

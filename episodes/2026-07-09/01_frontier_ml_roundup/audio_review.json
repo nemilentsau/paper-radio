@@ -1,0 +1,25 @@
+{
+  "episode_id": "episode-2026-07-09-01-frontier-ml-roundup",
+  "episode_path": "episodes/2026-07-09/01_frontier_ml_roundup",
+  "reviewed_at": "2026-07-09",
+  "notebooklm_format": "Deep Dive",
+  "notebooklm_length": "Long",
+  "status": "accepted",
+  "overall_score": null,
+  "factuality_score": null,
+  "listening_score": null,
+  "what_worked": [
+    "Pacing was good.",
+    "Episode structure was good.",
+    "The episode was a positive return after a long break in the series."
+  ],
+  "what_did_not_work": [],
+  "factuality_notes": [
+    "Factuality was not assessed because the reviewer had not read the underlying papers."
+  ],
+  "source_dossier_followups": [],
+  "next_episode_lessons": [
+    "Do not judge cross-episode repetition from this episode alone; reassess after several new episodes establish a current comparison set."
+  ],
+  "created_at": "2026-07-09"
+}

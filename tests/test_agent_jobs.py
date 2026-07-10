@@ -305,6 +305,10 @@ class AgentJobsTest(unittest.TestCase):
                             "candidate_queries": ["frontier_ml"],
                             "candidate_query_labels": ["Frontier ML"],
                             "source_query_category_groups": [["cs.LG", "cs.CL", "cs.AI"]],
+                            "trusted_orgs": ["Google (DeepMind / Research)"],
+                            "affiliation_source": "html",
+                            "venue_acceptance": "ICML 2026",
+                            "hf_daily_upvotes": 42,
                             "pdf_url": "https://arxiv.org/pdf/2605.23904",
                         }
                     ]
@@ -341,6 +345,9 @@ class AgentJobsTest(unittest.TestCase):
         self.assertIn("SkillOpt", prompt)
         self.assertIn("Frontier ML", prompt)
         self.assertIn("source_query_category_groups", prompt)
+        self.assertIn('"affiliation_source": "html"', prompt)
+        self.assertIn('"venue_acceptance": "ICML 2026"', prompt)
+        self.assertIn('"hf_daily_upvotes": 42', prompt)
         self.assertIn("Prior agent skills angle", prompt)
         self.assertIn("agent_jobs/schemas/candidate-shortlist.schema.json", prompt)
         self.assertIn("data/triage/shortlists/2026-05-25/arxiv.json", prompt)

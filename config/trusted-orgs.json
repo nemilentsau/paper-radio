@@ -1,44 +1,44 @@
 {
+  "registry_version": "2026-07-09-v1",
+  "default_topic_groups": ["frontier_ml"],
   "trusted_orgs": [
-    {
-      "name": "OpenAI",
-      "aliases": ["OpenAI"]
-    },
-    {
-      "name": "Google DeepMind",
-      "aliases": ["Google DeepMind", "DeepMind"]
-    },
-    {
-      "name": "Anthropic",
-      "aliases": ["Anthropic"]
-    },
-    {
-      "name": "Meta AI",
-      "aliases": ["Meta AI", "FAIR", "Meta Fundamental AI Research"]
-    },
-    {
-      "name": "Microsoft Research",
-      "aliases": ["Microsoft Research", "MSR"]
-    },
-    {
-      "name": "Allen Institute for AI",
-      "aliases": ["Allen Institute for AI", "AI2"]
-    },
-    {
-      "name": "Stanford University",
-      "aliases": ["Stanford University", "Stanford"]
-    },
-    {
-      "name": "Massachusetts Institute of Technology",
-      "aliases": ["Massachusetts Institute of Technology", "MIT"]
-    },
-    {
-      "name": "University of California, Berkeley",
-      "aliases": ["University of California, Berkeley", "UC Berkeley", "Berkeley"]
-    },
-    {
-      "name": "Carnegie Mellon University",
-      "aliases": ["Carnegie Mellon University", "CMU"]
-    }
+    {"name": "OpenAI", "aliases": ["OpenAI"], "email_domains": ["openai.com"]},
+    {"name": "Google (DeepMind / Research)", "aliases": ["Google DeepMind", "DeepMind", "Google Research", "Google"], "email_domains": ["google.com", "deepmind.com"]},
+    {"name": "Anthropic", "aliases": ["Anthropic"], "email_domains": ["anthropic.com"]},
+    {"name": "Meta AI", "aliases": ["Meta AI", "FAIR", "Meta Fundamental AI Research"], "email_domains": ["meta.com", "fb.com"]},
+    {"name": "Microsoft Research", "aliases": ["Microsoft Research", "MSR"], "email_domains": ["microsoft.com"]},
+    {"name": "NVIDIA", "aliases": ["NVIDIA", "NVIDIA Research"], "email_domains": ["nvidia.com"]},
+    {"name": "Apple", "aliases": ["Apple", "Apple Machine Learning Research"], "email_domains": ["apple.com"]},
+    {"name": "Amazon", "aliases": ["Amazon", "AWS AI", "Amazon Science"], "email_domains": ["amazon.com"]},
+    {"name": "Mistral AI", "aliases": ["Mistral AI", "Mistral"], "email_domains": ["mistral.ai"]},
+    {"name": "Cohere", "aliases": ["Cohere", "Cohere For AI"], "email_domains": ["cohere.com"]},
+    {"name": "DeepSeek", "aliases": ["DeepSeek", "DeepSeek-AI"], "email_domains": ["deepseek.com"]},
+    {"name": "Alibaba (Qwen)", "aliases": ["Alibaba", "Qwen Team", "Alibaba Group", "Tongyi Lab"], "email_domains": ["alibaba-inc.com"]},
+    {"name": "ByteDance Seed", "aliases": ["ByteDance", "ByteDance Seed"], "email_domains": ["bytedance.com"]},
+    {"name": "xAI", "aliases": ["xAI"], "email_domains": ["x.ai"]},
+    {"name": "Hugging Face", "aliases": ["Hugging Face"], "email_domains": ["huggingface.co"]},
+    {"name": "Allen Institute for AI", "aliases": ["Allen Institute for AI", "AI2"], "email_domains": ["allenai.org"]},
+    {"name": "Stanford University", "aliases": ["Stanford University", "Stanford"], "email_domains": ["stanford.edu"]},
+    {"name": "Massachusetts Institute of Technology", "aliases": ["Massachusetts Institute of Technology", "MIT"], "email_domains": ["mit.edu"]},
+    {"name": "University of California, Berkeley", "aliases": ["University of California, Berkeley", "UC Berkeley", "Berkeley"], "email_domains": ["berkeley.edu"]},
+    {"name": "Carnegie Mellon University", "aliases": ["Carnegie Mellon University", "CMU"], "email_domains": ["cmu.edu"]},
+    {"name": "University of Oxford", "aliases": ["University of Oxford", "Oxford"], "email_domains": ["ox.ac.uk"]},
+    {"name": "University of Cambridge", "aliases": ["University of Cambridge", "Cambridge"], "email_domains": ["cam.ac.uk"]},
+    {"name": "ETH Zurich", "aliases": ["ETH Zurich", "ETH Zürich"], "email_domains": ["ethz.ch"]},
+    {"name": "EPFL", "aliases": ["EPFL", "École Polytechnique Fédérale de Lausanne"], "email_domains": ["epfl.ch"]},
+    {"name": "Mila / Université de Montréal", "aliases": ["Mila", "Université de Montréal", "University of Montreal"], "email_domains": ["mila.quebec", "umontreal.ca"]},
+    {"name": "Tsinghua University", "aliases": ["Tsinghua University", "Tsinghua"], "email_domains": ["tsinghua.edu.cn"]},
+    {"name": "Peking University", "aliases": ["Peking University"], "email_domains": ["pku.edu.cn"]},
+    {"name": "Princeton University", "aliases": ["Princeton University", "Princeton"], "email_domains": ["princeton.edu"]},
+    {"name": "New York University", "aliases": ["New York University", "NYU"], "email_domains": ["nyu.edu"]},
+    {"name": "University of Washington", "aliases": ["University of Washington"], "email_domains": ["washington.edu"]},
+    {"name": "University of Illinois Urbana-Champaign", "aliases": ["University of Illinois Urbana-Champaign", "UIUC"], "email_domains": ["illinois.edu"]},
+    {"name": "University of Toronto / Vector Institute", "aliases": ["University of Toronto", "Vector Institute"], "email_domains": ["utoronto.ca", "vectorinstitute.ai"]},
+    {"name": "Cornell University", "aliases": ["Cornell University", "Cornell"], "email_domains": ["cornell.edu"]},
+    {"name": "Harvard University", "aliases": ["Harvard University", "Harvard"], "email_domains": ["harvard.edu"]},
+    {"name": "Caltech", "aliases": ["Caltech", "California Institute of Technology"], "email_domains": ["caltech.edu"]},
+    {"name": "KAIST", "aliases": ["KAIST"], "email_domains": ["kaist.ac.kr"]},
+    {"name": "National University of Singapore", "aliases": ["National University of Singapore", "NUS"], "email_domains": ["nus.edu.sg"]},
+    {"name": "Max Planck Society", "aliases": ["Max Planck", "Max Planck Institute", "MPI"], "email_domains": ["mpg.de"]}
   ]
 }

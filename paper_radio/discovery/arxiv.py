@@ -23,10 +23,25 @@ from paper_radio.records.papers import (
 
 ARXIV_API_URL = "https://export.arxiv.org/api/query"
 ARXIV_USER_AGENT = "paper-radio/0.1 (mailto:local@example.invalid)"
-ARXIV_REQUEST_TIMEOUT_SECONDS = 30.0
 ARXIV_MIN_REQUEST_INTERVAL_SECONDS = 3.0
 ARXIV_THROTTLE_STATUS = 429
 ARXIV_SUBMITTED_DATE_PAGE_SIZE = 100
+
+
+def _positive_float_from_env(name: str, default: float) -> float:
+    raw_value = os.environ.get(name)
+    if raw_value is None:
+        return default
+    try:
+        value = float(raw_value)
+    except ValueError as error:
+        raise ValueError(f"{name} must be a positive number") from error
+    if value <= 0:
+        raise ValueError(f"{name} must be positive")
+    return value
+
+
+ARXIV_REQUEST_TIMEOUT_SECONDS = _positive_float_from_env("PAPER_RADIO_ARXIV_REQUEST_TIMEOUT_SECONDS", 30.0)
 DEFAULT_ARXIV_RATE_STATE_PATH = Path(
     os.environ.get(
         "PAPER_RADIO_ARXIV_RATE_STATE",
@@ -156,12 +171,15 @@ def fetch_text(
     now: Callable[[], float] = time.time,
     sleep: Callable[[float], None] = time.sleep,
     minimum_interval_seconds: float = ARXIV_MIN_REQUEST_INTERVAL_SECONDS,
+    request_timeout_seconds: float = ARXIV_REQUEST_TIMEOUT_SECONDS,
 ) -> str:
+    if request_timeout_seconds <= 0:
+        raise ValueError("request_timeout_seconds must be positive")
     request = Request(url, headers={"User-Agent": ARXIV_USER_AGENT})
     with _arxiv_rate_lock(rate_state_path):
         _wait_until_arxiv_request_allowed(rate_state_path, now, sleep, minimum_interval_seconds)
         try:
-            with open_url(request, timeout=ARXIV_REQUEST_TIMEOUT_SECONDS) as response:
+            with open_url(request, timeout=request_timeout_seconds) as response:
                 return response.read().decode("utf-8")
         except HTTPError as error:
             body = _http_error_body(error)
@@ -206,6 +224,11 @@ def _entry_author_affiliations(entry: ElementTree.Element) -> tuple[str, ...]:
     return tuple(dict.fromkeys(affiliations))
 
 
+def _entry_comment(entry: ElementTree.Element) -> str:
+    value = entry.findtext("arxiv:comment", default="", namespaces=ATOM_NS)
+    return " ".join(value.split())
+
+
 def parse_arxiv_atom(xml_text: str, source_type: str) -> list[PaperRecord]:
     root = ElementTree.fromstring(xml_text)
     papers: list[PaperRecord] = []
@@ -229,6 +252,7 @@ def parse_arxiv_atom(xml_text: str, source_type: str) -> list[PaperRecord]:
                 title=_text(entry, "title"),
                 authors=authors,
                 author_affiliations=_entry_author_affiliations(entry),
+                comment=_entry_comment(entry),
                 abstract=_text(entry, "summary"),
                 published_at=_text(entry, "published"),
                 updated_at=_text(entry, "updated"),
@@ -249,6 +273,7 @@ def fetch_arxiv_records(
     page_size: int | None = None,
     page_delay_seconds: float = 0.0,
     sleep: Callable[[float], None] = time.sleep,
+    request_timeout_seconds: float = ARXIV_REQUEST_TIMEOUT_SECONDS,
 ) -> list[PaperRecord]:
     if max_results <= 0:
         return []
@@ -262,7 +287,8 @@ def fetch_arxiv_records(
                 search_query=search_query,
                 max_results=current_page_size,
                 start=start,
-            )
+            ),
+            request_timeout_seconds=request_timeout_seconds,
         )
         for paper in parse_arxiv_atom(xml_text, source_type=source_type):
             papers_by_id.setdefault(paper.paper_id, paper)
@@ -278,6 +304,7 @@ def fetch_arxiv_records_until_exhausted(
     max_records: int | None = None,
     page_delay_seconds: float = 0.0,
     sleep: Callable[[float], None] = time.sleep,
+    request_timeout_seconds: float = ARXIV_REQUEST_TIMEOUT_SECONDS,
 ) -> list[PaperRecord]:
     if page_size <= 0:
         raise ValueError("page_size must be positive")
@@ -296,7 +323,8 @@ def fetch_arxiv_records_until_exhausted(
                 search_query=search_query,
                 max_results=current_page_size,
                 start=start,
-            )
+            ),
+            request_timeout_seconds=request_timeout_seconds,
         )
         page_papers = parse_arxiv_atom(xml_text, source_type=source_type)
         if not page_papers:

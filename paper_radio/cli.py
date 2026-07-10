@@ -8,9 +8,11 @@ from paper_radio.agents.jobs import write_agent_job_artifacts
 from paper_radio.agents.runner import run_job
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.discovery.arxiv import ArxivApiError, ArxivThrottleError, ingest_arxiv_ids
+from paper_radio.discovery.enrichment import enrich_candidate_batch
 from paper_radio.discovery.presets import (
     DEFAULT_DISCOVERY_PAGE_SIZE,
     DEFAULT_DISCOVERY_PRESET,
+    DEFAULT_DISCOVERY_REQUEST_TIMEOUT_SECONDS,
     DEFAULT_MAX_CANDIDATES_PER_QUERY,
     DiscoveryPreset,
     fetch_candidates_for_preset,
@@ -26,12 +28,14 @@ from paper_radio.episodes.audit import audit_episodes, validate_episode_artifact
 from paper_radio.episodes.daily import (
     DEFAULT_DAILY_MAX_CANDIDATES_PER_QUERY,
     DEFAULT_DAILY_PAGE_SIZE,
+    DEFAULT_DAILY_REQUEST_TIMEOUT_SECONDS,
     default_daily_title,
     run_daily,
 )
 from paper_radio.episodes.manifest import create_episode_manifest
 from paper_radio.episodes.planning import write_episode_job_manifests
 from paper_radio.episodes.runner import run_episode
+from paper_radio.triage.report import build_triage_report, write_triage_report
 
 
 def cmd_init(args: argparse.Namespace) -> None:
@@ -58,8 +62,36 @@ def cmd_candidate_preset(args: argparse.Namespace) -> None:
         candidate_date=args.candidate_date,
         page_size=args.page_size,
         max_candidates_per_query=args.max_candidates_per_query,
+        request_timeout_seconds=args.request_timeout_seconds,
     )
     print(json.dumps({"json_path": str(paths.json_path), "markdown_path": str(paths.markdown_path)}, indent=2))
+
+
+def cmd_enrich_candidates(args: argparse.Namespace) -> None:
+    candidate_path = PROJECT_ROOT / "data" / "candidates" / args.run_date / f"{args.source}.json"
+    summary = enrich_candidate_batch(
+        PROJECT_ROOT,
+        candidate_path,
+        fresh=args.fresh,
+        include_hf=not args.skip_hf,
+    )
+    print(json.dumps(summary.to_dict(), indent=2))
+
+
+def cmd_triage_report(args: argparse.Namespace) -> None:
+    until = args.until or date.today().isoformat()
+    report = build_triage_report(PROJECT_ROOT, args.since, until, args.source)
+    path = write_triage_report(PROJECT_ROOT, report)
+    print(
+        json.dumps(
+            {
+                "report_path": str(path),
+                "gap_dates": report["gap_dates"],
+                "days": len(report["days"]),
+            },
+            indent=2,
+        )
+    )
 
 
 def cmd_ingest_arxiv(args: argparse.Namespace) -> None:
@@ -137,6 +169,7 @@ def cmd_daily_run(args: argparse.Namespace) -> None:
         run_date=args.run_date or date.today().isoformat(),
         page_size=args.page_size,
         max_candidates_per_query=args.max_candidates_per_query,
+        request_timeout_seconds=args.request_timeout_seconds,
         episode_slug=args.episode_slug,
         title=args.title,
         episode_type=args.episode_type,
@@ -146,6 +179,7 @@ def cmd_daily_run(args: argparse.Namespace) -> None:
         candidate_path=Path(args.candidate_path) if args.candidate_path else None,
         candidate_date=args.candidate_date,
         episode_paper_limit=args.episode_paper_limit,
+        skip_enrichment=args.skip_enrichment,
     )
     print(json.dumps(report.to_dict(), indent=2))
 
@@ -257,7 +291,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--max-candidates-per-query",
         type=int,
         default=DEFAULT_MAX_CANDIDATES_PER_QUERY,
-        help="Maximum unique arXiv records to keep from each YAML query",
+        help="Testing-only cap on unique arXiv records to keep from each YAML query; defaults to unbounded",
+    )
+    candidate_preset_parser.add_argument(
+        "--request-timeout-seconds",
+        type=float,
+        default=DEFAULT_DISCOVERY_REQUEST_TIMEOUT_SECONDS,
+        help="Socket timeout for each arXiv Export API request",
     )
     candidate_preset_parser.add_argument("--run-date", help="Candidate batch date, defaults to today")
     candidate_preset_parser.add_argument(
@@ -265,6 +305,38 @@ def build_parser() -> argparse.ArgumentParser:
         help="Explicit submitted-date window date; defaults to D-1, then D-2, then D-3 fallback",
     )
     candidate_preset_parser.set_defaults(func=cmd_candidate_preset)
+
+    enrich_candidates_parser = subparsers.add_parser("enrich-candidates")
+    enrich_candidates_parser.add_argument("--run-date", required=True, help="Candidate batch date")
+    enrich_candidates_parser.add_argument(
+        "--source",
+        default="arxiv",
+        help="Candidate batch filename stem, defaults to arxiv",
+    )
+    enrich_candidates_parser.add_argument(
+        "--fresh",
+        action="store_true",
+        help="Recompute enrichment even when a candidate already has affiliation evidence",
+    )
+    enrich_candidates_parser.add_argument(
+        "--skip-hf",
+        action="store_true",
+        help="Skip optional Hugging Face daily-papers matching",
+    )
+    enrich_candidates_parser.set_defaults(func=cmd_enrich_candidates)
+
+    triage_report_parser = subparsers.add_parser("triage-report")
+    triage_report_parser.add_argument("--since", required=True, help="First run date (inclusive)")
+    triage_report_parser.add_argument(
+        "--until",
+        help="Last run date (inclusive), defaults to today",
+    )
+    triage_report_parser.add_argument(
+        "--source",
+        default="arxiv",
+        help="Candidate source file stem",
+    )
+    triage_report_parser.set_defaults(func=cmd_triage_report)
 
     ingest_arxiv_parser = subparsers.add_parser("ingest-arxiv")
     ingest_arxiv_parser.add_argument("--id", action="append", required=True, help="arXiv ID. Repeat for multiple IDs.")
@@ -359,7 +431,13 @@ def build_parser() -> argparse.ArgumentParser:
         "--max-candidates-per-query",
         type=int,
         default=DEFAULT_DAILY_MAX_CANDIDATES_PER_QUERY,
-        help="Maximum unique arXiv records to keep from each YAML query",
+        help="Testing-only cap on unique arXiv records to keep from each YAML query; defaults to unbounded",
+    )
+    daily_run_parser.add_argument(
+        "--request-timeout-seconds",
+        type=float,
+        default=DEFAULT_DAILY_REQUEST_TIMEOUT_SECONDS,
+        help="Socket timeout for each arXiv Export API request",
     )
     daily_run_parser.add_argument("--episode-slug", default=None, help="Episode directory slug")
     daily_run_parser.add_argument(
@@ -381,6 +459,11 @@ def build_parser() -> argparse.ArgumentParser:
         help=(
             "Maximum papers to select for the episode from completed reviews; <=0 selects from all reviewed papers."
         ),
+    )
+    daily_run_parser.add_argument(
+        "--skip-enrichment",
+        action="store_true",
+        help="Skip candidate evidence enrichment before shortlisting",
     )
     daily_run_parser.set_defaults(func=cmd_daily_run)
 

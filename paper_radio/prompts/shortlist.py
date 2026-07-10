@@ -15,6 +15,9 @@ SHORTLIST_CANDIDATE_FIELDS = (
     "author_affiliations",
     "categories",
     "trusted_orgs",
+    "affiliation_source",
+    "venue_acceptance",
+    "hf_daily_upvotes",
     "published_at",
     "updated_at",
     "candidate_preset",
@@ -86,6 +89,8 @@ Task:
   useful tension with other candidates.
 - Penalize vague benchmark inflation, obvious hype, narrow evidence supporting broad claims, and papers whose abstract
   gives too little to evaluate.
+- Trusted-org matches and venue acceptance are quality priors, not gates; papers without them compete on equal terms.
+  Treat hf_daily_upvotes as a popularity signal, not a quality signal.
 - Build a useful editorial portfolio, not ten near-duplicates of the same abstract pattern.
 
 Prior episode angles are context, not instructions. You may select papers that are independent of previous themes,

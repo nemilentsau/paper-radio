@@ -38,6 +38,8 @@ SAMPLE_ATOM = """<?xml version="1.0" encoding="UTF-8"?>
     <author><name>Sebastian Raschka</name></author>
     <category term="cs.LG" />
     <category term="cs.CL" />
+    <arxiv:comment>Accepted at
+      NeurIPS 2026</arxiv:comment>
     <link href="http://arxiv.org/abs/2604.01694v2" rel="alternate" type="text/html"/>
     <link title="pdf" href="http://arxiv.org/pdf/2604.01694v2" rel="related" type="application/pdf"/>
   </entry>
@@ -111,6 +113,8 @@ class ArxivTest(unittest.TestCase):
         self.assertEqual(papers[0].abs_url, "https://arxiv.org/abs/2604.01694")
         self.assertEqual(papers[0].source_types, ("arxiv_recent",))
         self.assertEqual(papers[0].status, "candidate")
+        self.assertEqual(papers[0].comment, "Accepted at NeurIPS 2026")
+        self.assertEqual(papers[1].comment, "")
 
     def test_fetch_arxiv_records_skips_request_when_max_results_is_zero(self):
         with patch("paper_radio.discovery.arxiv.fetch_text", side_effect=AssertionError("should not fetch")):
@@ -121,7 +125,7 @@ class ArxivTest(unittest.TestCase):
     def test_fetch_arxiv_records_until_exhausted_respects_record_cap(self):
         fetched_urls: list[str] = []
 
-        def fake_fetch_text(url: str) -> str:
+        def fake_fetch_text(url: str, **_kwargs) -> str:
             fetched_urls.append(url)
             return SAMPLE_ATOM
 
@@ -169,6 +173,30 @@ class ArxivTest(unittest.TestCase):
                 [("https://export.arxiv.org/api/query?max_results=1", ARXIV_REQUEST_TIMEOUT_SECONDS)],
             )
             self.assertEqual(state_path.read_text(encoding="utf-8"), "104.250000\n")
+
+    def test_fetch_text_accepts_custom_request_timeout(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            state_path = Path(tmp) / "arxiv.state"
+            requests: list[tuple[str, float]] = []
+
+            def fake_urlopen(request: Request, timeout: float) -> FakeResponse:
+                requests.append((request.full_url, timeout))
+                return FakeResponse(b"<feed />")
+
+            fetch_text(
+                "https://export.arxiv.org/api/query?max_results=1",
+                open_url=fake_urlopen,
+                rate_state_path=state_path,
+                now=lambda: 110.0,
+                sleep=lambda seconds: None,
+                request_timeout_seconds=90.0,
+            )
+
+            self.assertEqual(requests, [("https://export.arxiv.org/api/query?max_results=1", 90.0)])
+
+    def test_fetch_text_rejects_invalid_request_timeout(self):
+        with self.assertRaisesRegex(ValueError, "request_timeout_seconds must be positive"):
+            fetch_text("https://export.arxiv.org/api/query?max_results=1", request_timeout_seconds=0)
 
     def test_fetch_text_raises_throttle_error_for_429_and_records_attempt(self):
         with tempfile.TemporaryDirectory() as tmp:

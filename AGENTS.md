@@ -53,9 +53,20 @@ uv run python -m unittest discover -s tests -v
 - The ordered runner must preserve this sequence:
   1. run every required `review-<paper-id>` job
   2. validate that review records are substantive and not placeholders
-  3. run the single source-dossier job for the episode
-  4. prepare the `notebooklm_bundle/research_dossier.md`, `notebooklm_bundle/HANDOFF.md`, and `episode_angle.json` handoff artifacts
+  3. run the memory-card-selection job for the episode
+  4. run the single source-dossier job for the episode
+  5. prepare the `notebooklm_bundle/research_dossier.md`, `notebooklm_bundle/HANDOFF.md`, and `episode_angle.json` handoff artifacts
+  6. run post-dossier research-ideas and memory-promotion jobs unless `--dossier-only` was requested
 - `run-job` is low-level debugging/comparison only. Do not use it as the production path for a whole episode.
+
+## Candidate Discovery Rules
+
+- Production discovery must pull the full intended arXiv submitted-date window before any shortlist, review, or episode selection work starts.
+- Do not use `--max-candidates-per-query`, `max_candidates_per_query`, `min_candidates`, or any other size setting as a production candidate-universe cap. Size caps are only for explicit smoke tests, diagnostics, or unit tests.
+- `--page-size` is only an arXiv pagination/request-size setting. It must not change the semantic candidate universe.
+- `min_candidates` is only a fallback threshold after a submitted-date window has been fully exhausted; it is not permission to stop after the first few papers.
+- Unless the user explicitly says this is a capped test run, treat frontier/applied `daily-run` and `candidate-preset` work as production discovery. If a normal arXiv day produces a tiny batch such as ~10 papers, stop and inspect the fetch path, flags, and generated candidate JSON before proceeding.
+- Review limits, shortlist limits, and episode paper limits are downstream selection controls. They must never shrink the initial candidate batch.
 
 ## Paper Radio Domain Rules
 

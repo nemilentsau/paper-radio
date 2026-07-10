@@ -8,8 +8,11 @@ from paper_radio.agents.runner import run_job
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.core.io import read_json
 from paper_radio.core.paths import resolve_project_path
+from paper_radio.discovery.enrichment import enrich_candidate_batch
 from paper_radio.discovery.presets import (
+    DEFAULT_DISCOVERY_PAGE_SIZE,
     DEFAULT_DISCOVERY_PRESET,
+    DEFAULT_DISCOVERY_REQUEST_TIMEOUT_SECONDS,
     candidate_path_for_preset,
     fetch_candidates_for_preset,
     load_discovery_preset,
@@ -32,8 +35,9 @@ from paper_radio.validation.outputs import (
     validate_review_file,
 )
 
-DEFAULT_DAILY_PAGE_SIZE = 10
-DEFAULT_DAILY_MAX_CANDIDATES_PER_QUERY = 10
+DEFAULT_DAILY_PAGE_SIZE = DEFAULT_DISCOVERY_PAGE_SIZE
+DEFAULT_DAILY_MAX_CANDIDATES_PER_QUERY: int | None = None
+DEFAULT_DAILY_REQUEST_TIMEOUT_SECONDS = DEFAULT_DISCOVERY_REQUEST_TIMEOUT_SECONDS
 
 
 @dataclass(frozen=True)
@@ -129,6 +133,7 @@ def _ensure_candidate_batch(
     candidate_date: str | None,
     page_size: int,
     max_candidates_per_query: int | None,
+    request_timeout_seconds: float,
     fresh: bool,
     preset_name: str,
     candidate_path: Path | None,
@@ -148,6 +153,7 @@ def _ensure_candidate_batch(
         candidate_date=candidate_date,
         page_size=page_size,
         max_candidates_per_query=max_candidates_per_query,
+        request_timeout_seconds=request_timeout_seconds,
     )
     return fetched_paths.json_path, False
 
@@ -291,6 +297,7 @@ def run_daily(
     run_date: str = "",
     page_size: int = DEFAULT_DAILY_PAGE_SIZE,
     max_candidates_per_query: int | None = DEFAULT_DAILY_MAX_CANDIDATES_PER_QUERY,
+    request_timeout_seconds: float = DEFAULT_DAILY_REQUEST_TIMEOUT_SECONDS,
     episode_slug: str | None = None,
     title: str | None = None,
     episode_type: str | None = None,
@@ -300,6 +307,7 @@ def run_daily(
     candidate_path: Path | None = None,
     candidate_date: str | None = None,
     episode_paper_limit: int | None = None,
+    skip_enrichment: bool = False,
 ) -> DailyRunReport:
     if not run_date:
         raise ValueError("run_date is required")
@@ -318,6 +326,7 @@ def run_daily(
         candidate_date=candidate_date,
         page_size=page_size,
         max_candidates_per_query=max_candidates_per_query,
+        request_timeout_seconds=request_timeout_seconds,
         fresh=fresh,
         preset_name=preset_name,
         candidate_path=candidate_path,
@@ -333,6 +342,14 @@ def run_daily(
         raise RuntimeError(
             f"Candidate pool too small for daily run {run_date}: "
             f"pulled {len(candidate_paper_ids)} papers, need at least {minimum_candidate_pool_size}"
+        )
+
+    if not skip_enrichment:
+        enrich_candidate_batch(
+            root,
+            resolved_candidate_path,
+            fresh=fresh,
+            include_hf=True,
         )
 
     candidate_shortlist_job_id, candidate_shortlist_path, candidate_shortlist_job_run, shortlisted_paper_ids = (

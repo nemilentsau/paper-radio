@@ -13,8 +13,9 @@ The current system can:
 3. Shortlist candidates, review the shortlisted papers, and select the episode from reviews.
 4. Fetch PDFs and extracted full text.
 5. Generate compact paper review records with separate research and podcast scores.
-6. Build one episode-level factual source dossier and compact editorial angle record.
-7. Prepare a NotebookLM handoff bundle.
+6. Select which durable memory cards should guide the episode.
+7. Build one episode-level factual source dossier and compact editorial angle record.
+8. Prepare a NotebookLM handoff bundle.
 
 The current memory layer is intentionally lightweight: each completed source
 dossier writes a per-episode `memory_note.md`, then a validated promotion job can
@@ -31,7 +32,7 @@ Working today:
 - quality gates for review and dossier outputs
 - episode artifact auditing via `validate-episode` and `audit-episodes`
 - basic promoted memory: episode notes, durable cards, vocab validation, and
-  prompt-time retrieval
+  explicit memory-card selection before dossier generation
 - arXiv discovery presets for frontier ML and applied-domain ML
 - lightweight post-audio review templates for listener feedback
 
@@ -47,6 +48,25 @@ See:
 - [Implementation plan](docs/implementation-plan.md)
 - [Applied domain LLM plan](docs/applied-domain-plan.md)
 - [Python package refactor plan](docs/refactor-plan.md)
+
+Planning and diagnostic docs:
+
+- [Paper relevance filtering strategy](docs/paper-relevance-filtering-strategy.md):
+  recommended staged funnel for affiliation enrichment, multi-lane promotion,
+  science checks, and blind rejected-paper audits.
+- [Triage improvement plan](docs/triage-improvement-plan.md): current plan for
+  making shortlist evidence more stable and final selection more reviewable.
+- [Shortlist stability summary](docs/triage-shortlist-stability-compact.md):
+  compact readout of the 2026-05-25 shortlist-stability probe.
+- [Shortlist stability full notes](docs/triage-shortlist-stability.md):
+  detailed run notes and position-bias analysis from the same probe.
+- [Human-in-the-loop review](docs/human-in-the-loop.md): editorial console and
+  durable human-decision direction.
+- [Cleanup plan](docs/cleanup-plan.md): open cleanup item for global review-job
+  manifest state.
+- [Paper processing improvement plan](paper-processing-improvement-plan.md):
+  implemented historical plan for the date-window candidate-pull and
+  shallow-triage/deep-review split.
 
 ## Setup
 
@@ -76,16 +96,15 @@ submitted-date window starts with the previous day. For example,
 `--run-date 2026-05-25 --preset frontier` first pulls arXiv metadata submitted
 on `2026-05-24` and writes `data/candidates/2026-05-25/arxiv.json`. If fewer
 than 10 candidates are found, it falls back to `2026-05-23`, then `2026-05-22`,
-and stores the combined metadata-only batch under the run date. Use
-`--candidate-date` for an exact one-day backfill or rerun.
+and stores the combined metadata-only batch under the run date. Each submitted
+date is fetched until exhausted; size caps are for explicit smoke tests or
+diagnostics only. Use `--candidate-date` for an exact one-day backfill or rerun.
 
 ```bash
 uv run python -m paper_radio.cli daily-run \
   --run-date 2026-05-19 \
   --candidate-date 2026-05-18 \
   --preset frontier \
-  --page-size 10 \
-  --max-candidates-per-query 10 \
   --episode-slug 01_frontier_ml_roundup \
   --title "Frontier ML roundup" \
   --episode-type frontier_ml_roundup \
@@ -101,15 +120,18 @@ For applied-domain episodes, switch only the preset:
 uv run python -m paper_radio.cli daily-run \
   --run-date 2026-05-21 \
   --preset applied \
-  --page-size 25 \
-  --max-candidates-per-query 25 \
   --episode-slug 02_applied_domain_ml_roundup \
   --title "Applied-domain ML roundup" \
   --episode-type applied_domain_ml_roundup \
   --agent codex
 ```
 
-Use conservative fetch sizes. The arXiv Export API is a legacy API with strict
+Use conservative page sizes when needed, but do not cap the production candidate
+universe. `--max-candidates-per-query` is only for smoke tests and diagnostics.
+If arXiv is slow but not throttling, increase `--request-timeout-seconds`, for
+example `--request-timeout-seconds 90`; the default can also be set with
+`PAPER_RADIO_ARXIV_REQUEST_TIMEOUT_SECONDS`.
+The arXiv Export API is a legacy API with strict
 shared limits; Paper Radio serializes those requests and spaces them by at least
 three seconds. If a candidate fetch returns HTTP 429 or times out, stop the run
 and retry later or reuse a cached candidate batch.
@@ -131,8 +153,6 @@ To fetch candidates without running an episode:
 ```bash
 uv run python -m paper_radio.cli candidate-preset \
   --preset applied \
-  --page-size 100 \
-  --max-candidates-per-query 100 \
   --run-date 2026-05-21
 ```
 
@@ -160,8 +180,20 @@ The runner deliberately executes exactly one episode:
 
 1. Run every required `review-<paper-id>` job.
 2. Validate that review records are substantive and not placeholders.
-3. Run the source-dossier job.
-4. Prepare `notebooklm_bundle/research_dossier.md` and `HANDOFF.md`.
+3. Run the memory-card-selection job for the episode.
+4. Run the source-dossier job.
+5. Prepare `notebooklm_bundle/research_dossier.md`, `HANDOFF.md`, and
+   `episode_angle.json`.
+6. Run post-dossier research-ideas and memory-promotion jobs unless
+   `--dossier-only` was requested.
+
+If an episode directory was created before memory-card-selection jobs existed,
+regenerate its job manifests before resuming production:
+
+```bash
+uv run python -m paper_radio.cli plan-episode \
+  --episode-path episodes/<date>/<episode-slug>
+```
 
 Use `run-job` only for low-level debugging or comparison. Do not use it as the
 normal production path for a whole episode.
@@ -192,9 +224,7 @@ Discover recent arXiv candidates:
 uv run python -m paper_radio.cli candidate-preset \
   --preset frontier \
   --run-date 2026-05-25 \
-  --candidate-date 2026-05-24 \
-  --page-size 100 \
-  --max-candidates-per-query 100
+  --candidate-date 2026-05-24
 ```
 
 Discover applied-domain ML/foundation-model candidates:
@@ -202,8 +232,6 @@ Discover applied-domain ML/foundation-model candidates:
 ```bash
 uv run python -m paper_radio.cli candidate-preset \
   --preset applied \
-  --page-size 100 \
-  --max-candidates-per-query 100 \
   --run-date 2026-05-20
 ```
 

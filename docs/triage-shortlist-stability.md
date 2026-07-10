@@ -11,7 +11,7 @@ The test used the candidate batch originally pulled for the `2026-05-25` run:
 - Candidate count: `207`
 - Shortlist size: `10`
 
-The source files were copied from the main `paper-radio` worktree into this `triage-testing` worktree. They live under ignored generated-data paths, so they are available for local testing but should not be committed.
+The source files lived under ignored generated-data paths during the local probe. The raw probe artifacts were intentionally not committed; this document and the compact summary preserve the reusable results.
 
 ## Model Setting
 

@@ -1,0 +1,50 @@
+{
+  "citations": [
+    "data/reviews/arxiv-2607.07368.json",
+    "data/reviews/arxiv-2607.07184.json",
+    "data/reviews/arxiv-2607.07405.json",
+    "data/reviews/arxiv-2607.07196.json",
+    "data/reviews/arxiv-2607.07386.json",
+    "data/reviews/arxiv-2607.07026.json",
+    "data/reviews/arxiv-2607.07707.json",
+    "data/reviews/arxiv-2607.07646.json",
+    "data/memory/cards/red-flag/hidden-work-accounting.md",
+    "data/memory/cards/red-flag/proxy-workflow-validation.md",
+    "data/memory/cards/topic/active-evidence-acquisition.md"
+  ],
+  "episode_id": "episode-2026-07-09-01-frontier-ml-roundup",
+  "episode_type": "frontier_ml_roundup",
+  "missing_inputs": [],
+  "missing_lens_candidates": [
+    {
+      "proposed_label": "sequence-level control surface",
+      "reason": "Several papers hinge on failures that appear benign locally but matter over a workflow or sequence: distributed malicious commits, pre-write tool gates, simulator verdict accreditation, and deployment simulation over product traffic. The current card index lacks a durable lens for checking whether the evaluation unit matches the operational failure sequence."
+    },
+    {
+      "proposed_label": "semantic validity beyond formal validity",
+      "reason": "Finite-automaton decoding, deterministic tool gates, CO-LMLM retrieval, and synthetic RL traces all separate formally valid outputs from semantically correct or operationally safe behavior. The current card index has proxy-workflow validation, but no narrower reusable lens for syntax/schema/process validity as an incomplete substitute for domain correctness."
+    }
+  ],
+  "rejected_cards": [],
+  "selected_cards": [
+    {
+      "card_id": "hidden-work-accounting",
+      "card_path": "data/memory/cards/red-flag/hidden-work-accounting.md",
+      "confidence": "high",
+      "reason": "Clearly applies to Sparse Delta Memory's excluded learned memory state and practical kernel cost, CO-LMLM's annotation/index/retrieval overhead, deployment simulation's dependence on private production logs and simulated environment reconstruction, and constrained dLLM decoding's automaton construction and validation machinery."
+    },
+    {
+      "card_id": "proxy-workflow-validation",
+      "card_path": "data/memory/cards/red-flag/proxy-workflow-validation.md",
+      "confidence": "high",
+      "reason": "This is the dominant reusable lens across the episode: the reviews repeatedly ask whether benchmark proxies are validated against the real workflow arbiters, including secure-development controls, release safety decisions, backend policy enforcement, AD simulator accreditation, SQL/tool-use safety, retrieval factuality, and auditable reasoning traces."
+    },
+    {
+      "card_id": "active-evidence-acquisition",
+      "card_path": "data/memory/cards/topic/active-evidence-acquisition.md",
+      "confidence": "medium",
+      "reason": "Applies most directly to CO-LMLM's unresolved autonomous retrieval timing and the airline-gate paper's read-before-write enforcement. It is less central than the two red-flag cards, but it gives useful framing for whether systems know when to fetch the missing fact or state before acting."
+    }
+  ],
+  "title": "Frontier ML roundup for 2026-07-09"
+}

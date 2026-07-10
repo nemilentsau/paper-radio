@@ -1,14 +1,17 @@
 # Paper Processing Improvement Plan
 
+Status: implemented. This document is retained as the historical plan for the
+date-window candidate-pull and shallow-triage/deep-review split.
+
 ## Goal
 
 Change the daily frontier ML pipeline from "pull the latest N arXiv results" to "pull all metadata for the target day, triage locally, then fetch full text only for selected papers."
 
 The output unit remains an episode. The daily candidate pool should be broad enough to cover the full previous arXiv day, while the review workload should stay bounded by a flexible selected-paper limit that defaults to 10.
 
-## Current Problem
+## Original Problem
 
-The frontier daily run currently uses `--max-results` as the arXiv candidate pull size. By default this pulls 10 latest papers across the configured categories:
+The frontier daily run used to treat `--max-results` as the arXiv candidate pull size. By default this pulled 10 latest papers across the configured categories:
 
 - `cs.LG`
 - `cs.CL`
@@ -73,6 +76,7 @@ Those should be separate controls.
 7. Run reviews and episode production.
    - Review every promoted paper.
    - Validate substantive review records.
+   - Select applicable durable memory cards.
    - Generate the source dossier.
    - Prepare the NotebookLM bundle and episode angle artifacts.
 
@@ -121,8 +125,9 @@ For the normal daily run, `--candidate-date` can default to yesterday relative t
   3. fetch selected full text
   4. review selected papers
   5. validate substantive reviews
-  6. generate the source dossier
-  7. prepare NotebookLM handoff artifacts
+  6. select applicable durable memory cards
+  7. generate the source dossier
+  8. prepare NotebookLM handoff artifacts
 
 ## Fixed Decisions
 

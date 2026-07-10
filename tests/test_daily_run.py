@@ -241,6 +241,7 @@ class DailyRunTest(unittest.TestCase):
                     title=title,
                     episode_type=episode_type,
                     agent="codex",
+                    skip_enrichment=True,
                 )
 
             self.assertEqual(report.candidate_path, candidate_path)
@@ -270,11 +271,13 @@ class DailyRunTest(unittest.TestCase):
                 candidate_date: str | None,
                 page_size: int,
                 max_candidates_per_query: int | None,
+                request_timeout_seconds: float,
             ):
                 self.assertEqual(preset.name, "applied")
                 self.assertEqual(candidate_date, "2026-05-24")
                 self.assertEqual(page_size, 20)
                 self.assertEqual(max_candidates_per_query, 12)
+                self.assertEqual(request_timeout_seconds, 90.0)
                 candidate_path = self.write_candidates(root, run_date, paper_ids, source=source)
                 return CandidatePaths(json_path=candidate_path, markdown_path=candidate_path.with_suffix(".md"))
 
@@ -319,12 +322,14 @@ class DailyRunTest(unittest.TestCase):
                     run_date=run_date,
                     page_size=20,
                     max_candidates_per_query=12,
+                    request_timeout_seconds=90.0,
                     candidate_date="2026-05-24",
                     episode_slug=episode_slug,
                     title=title,
                     episode_type=episode_type,
                     agent="codex",
                     preset_name="applied",
+                    skip_enrichment=True,
                 )
 
             self.assertEqual(report.preset, "applied")
@@ -356,10 +361,12 @@ class DailyRunTest(unittest.TestCase):
                 candidate_date: str | None,
                 page_size: int,
                 max_candidates_per_query: int | None,
+                request_timeout_seconds: float,
             ):
                 self.assertEqual(preset.name, "frontier")
                 self.assertEqual(page_size, 10)
-                self.assertEqual(max_candidates_per_query, 10)
+                self.assertIsNone(max_candidates_per_query)
+                self.assertEqual(request_timeout_seconds, 30.0)
                 candidate_path = self.write_candidates(root, run_date, paper_ids)
                 return CandidatePaths(json_path=candidate_path, markdown_path=candidate_path.with_suffix(".md"))
 
@@ -408,6 +415,7 @@ class DailyRunTest(unittest.TestCase):
                     title=title,
                     episode_type=episode_type,
                     agent="codex",
+                    skip_enrichment=True,
                 )
 
             self.assertEqual(report.shortlisted_paper_ids, paper_ids)
@@ -465,6 +473,7 @@ class DailyRunTest(unittest.TestCase):
                     episode_type=episode_type,
                     agent="codex",
                     episode_paper_limit=2,
+                    skip_enrichment=True,
             )
 
             self.assertEqual(report.selected_paper_ids, selected_ids)
@@ -498,11 +507,13 @@ class DailyRunTest(unittest.TestCase):
                 candidate_date: str | None,
                 page_size: int,
                 max_candidates_per_query: int | None,
+                request_timeout_seconds: float,
             ):
                 self.assertEqual(preset.name, "frontier")
                 self.assertIsNone(candidate_date)
                 self.assertEqual(page_size, 1)
-                self.assertEqual(max_candidates_per_query, 10)
+                self.assertIsNone(max_candidates_per_query)
+                self.assertEqual(request_timeout_seconds, 30.0)
                 candidate_path = self.write_candidates(root, run_date, paper_ids)
                 return CandidatePaths(json_path=candidate_path, markdown_path=candidate_path.with_suffix(".md"))
 
@@ -556,6 +567,7 @@ class DailyRunTest(unittest.TestCase):
                     episode_type="frontier_ml_roundup",
                     agent="codex",
                     fresh=True,
+                    skip_enrichment=True,
                 )
 
             self.assertNotEqual((root / "data" / "reviews" / "arxiv-2605.00001.json").read_text(), "stale")
@@ -582,10 +594,12 @@ class DailyRunTest(unittest.TestCase):
                 candidate_date: str | None,
                 page_size: int,
                 max_candidates_per_query: int | None,
+                request_timeout_seconds: float,
             ):
                 self.assertEqual(preset.name, "applied")
                 self.assertEqual(page_size, 20)
-                self.assertEqual(max_candidates_per_query, 10)
+                self.assertIsNone(max_candidates_per_query)
+                self.assertEqual(request_timeout_seconds, 30.0)
                 paper_ids = [f"arxiv-2605.000{index:02d}" for index in range(2, 12)]
                 candidate_path = self.write_candidates(
                     root,
@@ -645,6 +659,7 @@ class DailyRunTest(unittest.TestCase):
                     agent="codex",
                     preset_name="applied",
                     fresh=True,
+                    skip_enrichment=True,
                 )
 
             self.assertEqual(
@@ -656,6 +671,57 @@ class DailyRunTest(unittest.TestCase):
                 json.loads((candidate_dir / "arxiv_applied_domain.json").read_text(encoding="utf-8"))[0]["paper_id"],
                 "arxiv-2605.00002",
             )
+
+    def test_run_daily_enriches_candidate_batch_before_shortlisting(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run_date = "2026-05-25"
+            paper_ids = [f"arxiv-2605.200{index:02d}" for index in range(10)]
+            candidate_path = self.write_candidates(root, run_date, paper_ids)
+            events: list[str] = []
+
+            def fake_enrich(
+                actual_root: Path,
+                actual_candidate_path: Path,
+                *,
+                fresh: bool,
+                include_hf: bool,
+            ) -> None:
+                self.assertEqual(actual_root, root)
+                self.assertEqual(actual_candidate_path, candidate_path)
+                self.assertFalse(fresh)
+                self.assertTrue(include_hf)
+                candidates = json.loads(actual_candidate_path.read_text(encoding="utf-8"))
+                candidates[0]["affiliation_source"] = "html"
+                actual_candidate_path.write_text(json.dumps(candidates), encoding="utf-8")
+                events.append("enrich")
+
+            def fake_shortlist(
+                root: Path,
+                candidate_path: Path,
+                episode_type: str,
+                agent: str,
+                fresh: bool,
+            ) -> None:
+                candidates = json.loads(candidate_path.read_text(encoding="utf-8"))
+                self.assertEqual(candidates[0]["affiliation_source"], "html")
+                events.append("shortlist")
+                raise RuntimeError("stop after shortlist ordering check")
+
+            with (
+                patch("paper_radio.episodes.daily.enrich_candidate_batch", side_effect=fake_enrich),
+                patch("paper_radio.episodes.daily._ensure_candidate_shortlist", side_effect=fake_shortlist),
+                self.assertRaisesRegex(RuntimeError, "stop after shortlist ordering check"),
+            ):
+                run_daily(
+                    root=root,
+                    run_date=run_date,
+                    candidate_path=candidate_path,
+                    episode_type="frontier_ml_roundup",
+                    agent="codex",
+                )
+
+            self.assertEqual(events, ["enrich", "shortlist"])
 
     def test_run_daily_stops_before_shortlist_when_candidate_pool_is_too_small(self):
         with tempfile.TemporaryDirectory() as tmp:

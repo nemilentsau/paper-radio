@@ -6,7 +6,7 @@ Turn Paper Radio from a daily arXiv-to-NotebookLM pipeline into a memory-aware r
 
 For the package layout cleanup specifically, see [Paper Radio Refactor Plan](refactor-plan.md).
 
-The plan is intentionally staged. The first compounding layer now exists: daily runs can write episode memory notes, retrieve durable cards, update those cards after the dossier is produced, and run an applied-domain arXiv lane. The next step is not to build every source connector or a complex database. The next step is to inspect more applied-domain runs and tune the selection criteria before widening sources again.
+The plan is intentionally staged. The first compounding layer now exists: daily runs can write episode memory notes, select durable cards through an explicit pre-dossier job, update those cards after the dossier is produced, and run an applied-domain arXiv lane. The next step is not to build every source connector or a complex database. The next step is to inspect more applied-domain runs and tune the selection criteria before widening sources again.
 
 ## Current Status
 
@@ -22,12 +22,12 @@ Implemented and exercised:
 8. NotebookLM bundle generation with `research_dossier.md` and `HANDOFF.md`.
 9. Per-episode `memory_note.md` artifacts.
 10. Promoted durable memory cards under `data/memory/cards/`.
-11. Prompt-time memory retrieval from durable cards plus recent dossiers.
+11. Prompt-time memory context from explicit durable-card selection plus recent dossiers.
 12. Validation for reviews, source dossiers, NotebookLM handoffs, and memory updates.
-12. Episode-level audit commands for completed artifacts.
-13. Explicit repeat-paper policy when an episode intentionally reuses a paper.
-14. Post-audio review templates so published episodes can feed quality lessons back into future runs.
-15. Contract registry for headless jobs: schema source objects live in code, generated schemas are emitted from the registry, and generated job rows no longer carry `schema_path`.
+13. Episode-level audit commands for completed artifacts.
+14. Explicit repeat-paper policy when an episode intentionally reuses a paper.
+15. Post-audio review templates so published episodes can feed quality lessons back into future runs.
+16. Contract registry for headless jobs: schema source objects live in code, generated schemas are emitted from the registry, and generated job rows no longer carry `schema_path`.
 
 The 2026-05-19 and 2026-05-20 runs proved the memory loop:
 
@@ -77,7 +77,7 @@ Memory lives in three layers, with explicit artifacts for each:
 
 2. **Recent working memory** — a *view* over the archive, not a new artifact. The dossier job reads bounded sections from recent `research_dossier.md` files, such as `Concise Thesis`, `Verdict For The Listener`, and source notes from the last 14 days. No summarizer job, no separate file to maintain.
 
-3. **Promoted durable memory** — typed cards under `data/memory/cards/<type>/<slug>.md`. Rewritten in place. Small enough to retrieve directly without RAG.
+3. **Promoted durable memory** — typed cards under `data/memory/cards/<type>/<slug>.md`. Rewritten in place. Small enough to present in a compact selection index without RAG.
 
 Most daily observations should stay in the archive. Only a few should be promoted.
 
@@ -115,11 +115,11 @@ updated_at: 2026-05-19
 
 The body is allowed to drift as the LLM rewrites it. `evidence` and `Changelog` are append-only in intent so provenance survives rewrites; validation should check that existing evidence and changelog entries were preserved.
 
-The frontmatter is also the upgrade path to embeddings: when tag retrieval stops being good enough, batch-embed card bodies and store vectors alongside. The schema does not change; only the index does.
+The frontmatter is also the upgrade path to embeddings: when the compact card index stops being good enough, batch-embed card bodies and store vectors alongside. The schema does not change; only the index does.
 
 ### Tag vocabulary
 
-A hand-curated `data/memory/vocab.json` lists canonical tags and aliases. The promote-memory job is required to map every new tag to an existing canonical tag or explicitly propose a new one. This keeps retrieval working without embeddings.
+A hand-curated `data/memory/vocab.json` lists canonical tags and aliases. The promote-memory job is required to map every new tag to an existing canonical tag or explicitly propose a new one. This keeps the compact card index useful without embeddings.
 
 ### Promotion is its own job
 
@@ -139,9 +139,9 @@ Episodes run serially through `scripts/run_episode`. Cards are mutated in place 
 
 ## Phase 3: Make Future Dossiers Memory-Aware
 
-Before generating a new episode dossier, retrieve a small set of relevant durable cards and recent working-memory items.
+Before generating a new episode dossier, run a memory-card-selection job over the episode reviews and a compact durable-card index. The source-dossier job then receives only the selected durable cards plus recent working-memory items.
 
-Retrieve cards by `tag ∈ card.tags ∪ card.aliases`, ranked by `updated_at` desc. Working memory is the last 14 days of dossier headers, read directly off disk.
+The selection job can select zero cards, and should prefer zero over a weak analogy. Working memory is still the last 14 days of dossier headers, read directly off disk.
 
 For a normal episode, include at most:
 
@@ -153,9 +153,9 @@ For a normal episode, include at most:
 
 Hard token budget for the memory block: ~2k tokens. Drop oldest-amended cards first if over.
 
-### When nothing matches
+### When nothing applies
 
-If no cards match, the dossier prompt must say so explicitly ("no prior cards matched this topic") rather than injecting the loosest available card. This is how we avoid self-confirming bias on new topics.
+If no cards clearly apply, the selection output should select zero cards and the dossier prompt should say that no durable memory cards were selected. This is how we avoid self-confirming bias on new topics.
 
 Important rule:
 
@@ -169,7 +169,11 @@ Success criterion:
 - the prompt stays small even after a month of daily runs.
 - an empty memory block is valid and tested.
 
-Status: implemented for tag/alias card retrieval and recent working memory. The next few runs should tell us whether the retrieval is too narrow, too eager, or about right.
+Status: implemented for explicit card selection and recent working memory. The next few runs should tell us whether selected cards are too narrow, too eager, or about right.
+
+Current watch item: the selection job indexes the first 50 sorted card files. That is fine with the current three-card library, and we should test the memory workflow before adding a more robust retrieval layer. Revisit this before the card set approaches 50 cards or if an applicable card is skipped because it falls outside the indexed prefix.
+
+Operational note: existing episode directories created before memory-card-selection jobs need `plan-episode` rerun before production resumes, so their generated manifests include the memory-card-selection job and the source-dossier dependency on `memory_card_selection.json`.
 
 ## Phase 4: Add Applied-Domain LLM Use Cases
 
@@ -229,8 +233,6 @@ The explicit candidate command is:
 ```bash
 uv run python -m paper_radio.cli candidate-preset \
   --preset applied \
-  --page-size 100 \
-  --max-candidates-per-query 100 \
   --run-date 2026-05-21
 ```
 
@@ -247,7 +249,7 @@ Operational note: the first broad applied-domain fetch observed on 2026-05-21
 timed out and an immediate retry triggered arXiv HTTP 429. Treat this as
 persistent enough to be policy: do not hammer the API after a timeout or 429,
 keep Export API requests serialized and at least three seconds apart, use
-conservative `--page-size` and `--max-candidates-per-query` values, and make cached candidate batches or known arXiv
+conservative `--page-size` values without capping production discovery, and make cached candidate batches or known arXiv
 IDs the normal retry path.
 
 Current presets:
@@ -387,7 +389,7 @@ Before a memory update is accepted, check:
 - new evidence points to an existing episode or review artifact
 - card body stays roughly within the target length
 - card body distinguishes current evidence from prior framing
-- no card is injected into a dossier when there is no tag/alias match
+- no card is injected into a dossier when the selection job selects zero cards
 - the final memory block stays under the token budget
 
 These checks can begin as ordinary Python validation, not a database or RAG system.
@@ -399,8 +401,8 @@ Build in this order:
 1. Done: per-episode `memory_note.md` writer.
 2. Done: card schema + `data/memory/` directory + `vocab.json`.
 3. Done: `promote-memory` headless job wired into the episode runner after dossier generation.
-4. Done: memory retrieval helper with tag/alias lookup and recent working memory.
-5. Done: retrieved cards + working memory injected into the source-dossier prompt, with memory as framing rather than evidence.
+4. Done: memory-card-selection job with compact card index plus recent working memory.
+5. Done: selected cards + working memory injected into the source-dossier prompt, with memory as framing rather than evidence.
 6. Done: applied-domain ML arXiv preset and `daily-run --preset applied`.
 7. Next: run and inspect more applied-domain episodes, then tune presets and review prompts from observed selection misses.
 8. Then: HF ingest, lab blogs, broader domain indexes, portfolio selection, weekly digest.

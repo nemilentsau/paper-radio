@@ -1,4 +1,9 @@
+import json
 import unittest
+from contextlib import redirect_stdout
+from io import StringIO
+from pathlib import Path
+from unittest.mock import patch
 
 from paper_radio.cli import build_parser
 
@@ -45,6 +50,8 @@ class CliTest(unittest.TestCase):
                 "50",
                 "--max-candidates-per-query",
                 "12",
+                "--request-timeout-seconds",
+                "90",
                 "--run-date",
                 "2026-05-12",
                 "--candidate-date",
@@ -56,8 +63,19 @@ class CliTest(unittest.TestCase):
         self.assertEqual(args.preset, "applied")
         self.assertEqual(args.page_size, 50)
         self.assertEqual(args.max_candidates_per_query, 12)
+        self.assertEqual(args.request_timeout_seconds, 90.0)
         self.assertEqual(args.run_date, "2026-05-12")
         self.assertEqual(args.candidate_date, "2026-05-11")
+
+    def test_candidate_preset_defaults_to_unbounded_candidate_pull(self):
+        parser = build_parser()
+
+        args = parser.parse_args(["candidate-preset"])
+
+        self.assertEqual(args.command, "candidate-preset")
+        self.assertEqual(args.page_size, 100)
+        self.assertIsNone(args.max_candidates_per_query)
+        self.assertEqual(args.request_timeout_seconds, 30.0)
 
     def test_parser_accepts_ingest_arxiv_command(self):
         parser = build_parser()
@@ -138,6 +156,8 @@ class CliTest(unittest.TestCase):
                 "10",
                 "--max-candidates-per-query",
                 "6",
+                "--request-timeout-seconds",
+                "90",
                 "--episode-slug",
                 "01_frontier_ml_roundup",
                 "--title",
@@ -147,6 +167,7 @@ class CliTest(unittest.TestCase):
                 "--agent",
                 "codex",
                 "--fresh",
+                "--skip-enrichment",
             ]
         )
 
@@ -157,11 +178,120 @@ class CliTest(unittest.TestCase):
         self.assertEqual(args.candidate_path, "data/candidates/2026-05-13/arxiv_applied_domain.json")
         self.assertEqual(args.page_size, 10)
         self.assertEqual(args.max_candidates_per_query, 6)
+        self.assertEqual(args.request_timeout_seconds, 90.0)
         self.assertEqual(args.episode_slug, "01_frontier_ml_roundup")
         self.assertEqual(args.title, "Daily frontier ML")
         self.assertEqual(args.episode_type, "frontier_ml_roundup")
         self.assertEqual(args.agent, "codex")
         self.assertTrue(args.fresh)
+        self.assertTrue(args.skip_enrichment)
+
+    def test_parser_accepts_enrich_candidates_command(self):
+        parser = build_parser()
+
+        args = parser.parse_args(
+            [
+                "enrich-candidates",
+                "--run-date",
+                "2026-05-13",
+                "--source",
+                "arxiv_applied_domain",
+                "--fresh",
+                "--skip-hf",
+            ]
+        )
+
+        self.assertEqual(args.command, "enrich-candidates")
+        self.assertEqual(args.run_date, "2026-05-13")
+        self.assertEqual(args.source, "arxiv_applied_domain")
+        self.assertTrue(args.fresh)
+        self.assertTrue(args.skip_hf)
+
+    def test_enrich_candidates_command_prints_summary_for_resolved_batch(self):
+        parser = build_parser()
+        args = parser.parse_args(
+            ["enrich-candidates", "--run-date", "2026-05-13", "--fresh", "--skip-hf"]
+        )
+        root = Path("/tmp/paper-radio")
+        output = StringIO()
+
+        with (
+            patch("paper_radio.cli.PROJECT_ROOT", root),
+            patch("paper_radio.cli.enrich_candidate_batch") as enrich,
+            redirect_stdout(output),
+        ):
+            enrich.return_value.to_dict.return_value = {"total": 3, "enriched": 2}
+            args.func(args)
+
+        enrich.assert_called_once_with(
+            root,
+            root / "data" / "candidates" / "2026-05-13" / "arxiv.json",
+            fresh=True,
+            include_hf=False,
+        )
+        self.assertEqual(json.loads(output.getvalue()), {"total": 3, "enriched": 2})
+
+    def test_daily_run_defaults_to_unbounded_candidate_pull(self):
+        parser = build_parser()
+
+        args = parser.parse_args(["daily-run", "--agent", "codex"])
+
+        self.assertEqual(args.command, "daily-run")
+        self.assertEqual(args.page_size, 100)
+        self.assertIsNone(args.max_candidates_per_query)
+        self.assertEqual(args.request_timeout_seconds, 30.0)
+        self.assertFalse(args.skip_enrichment)
+
+    def test_parser_accepts_triage_report_command(self):
+        parser = build_parser()
+
+        args = parser.parse_args(
+            [
+                "triage-report",
+                "--since",
+                "2026-07-01",
+                "--until",
+                "2026-07-09",
+                "--source",
+                "arxiv_applied_domain",
+            ]
+        )
+
+        self.assertEqual(args.command, "triage-report")
+        self.assertEqual(args.since, "2026-07-01")
+        self.assertEqual(args.until, "2026-07-09")
+        self.assertEqual(args.source, "arxiv_applied_domain")
+
+    def test_triage_report_command_writes_report_and_prints_summary(self):
+        parser = build_parser()
+        args = parser.parse_args(
+            ["triage-report", "--since", "2026-07-01", "--until", "2026-07-09"]
+        )
+        root = Path("/tmp/paper-radio")
+        report = {
+            "since": "2026-07-01",
+            "until": "2026-07-09",
+            "source": "arxiv",
+            "days": [{"run_date": "2026-07-09"}],
+            "gap_dates": ["2026-07-08"],
+        }
+        report_path = root / "data" / "triage" / "reports" / "report.md"
+        output = StringIO()
+
+        with (
+            patch("paper_radio.cli.PROJECT_ROOT", root),
+            patch("paper_radio.cli.build_triage_report", return_value=report) as build_report,
+            patch("paper_radio.cli.write_triage_report", return_value=report_path) as write_report,
+            redirect_stdout(output),
+        ):
+            args.func(args)
+
+        build_report.assert_called_once_with(root, "2026-07-01", "2026-07-09", "arxiv")
+        write_report.assert_called_once_with(root, report)
+        self.assertEqual(
+            json.loads(output.getvalue()),
+            {"report_path": str(report_path), "gap_dates": ["2026-07-08"], "days": 1},
+        )
 
     def test_parser_accepts_audit_and_audio_review_commands(self):
         parser = build_parser()
