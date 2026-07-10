@@ -1,0 +1,110 @@
+import shutil
+import tempfile
+import warnings
+from collections.abc import Iterator, Mapping
+from contextlib import contextmanager
+from dataclasses import dataclass
+from pathlib import Path
+
+from paper_radio.agents.contracts import job_contract
+
+
+def _relative_job_path(value: object, label: str) -> Path:
+    relative = Path(str(value))
+    if relative.is_absolute() or relative == Path(".") or ".." in relative.parts:
+        raise ValueError(f"{label} must be a non-empty project-relative path: {value!r}")
+    return relative
+
+
+def _resolved_project_path(project_root: Path, relative: Path, label: str) -> Path:
+    resolved_root = project_root.resolve()
+    resolved_path = (resolved_root / relative).resolve()
+    try:
+        resolved_path.relative_to(resolved_root)
+    except ValueError as error:
+        raise ValueError(f"{label} resolves outside project root: {relative.as_posix()}") from error
+    return resolved_path
+
+
+def _copy_declared_file(
+    project_root: Path,
+    workspace_root: Path,
+    value: object,
+    label: str,
+) -> None:
+    relative = _relative_job_path(value, label)
+    source = _resolved_project_path(project_root, relative, label)
+    if not source.is_file():
+        raise ValueError(f"{label} is a missing file: {relative.as_posix()}")
+    target = workspace_root / relative
+    target.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(source, target)
+
+
+@dataclass(frozen=True)
+class ReviewWorkspace:
+    root: Path
+    output_relative_path: Path
+    canonical_output_path: Path
+
+    @property
+    def staged_output_path(self) -> Path:
+        return self.root / self.output_relative_path
+
+
+@contextmanager
+def isolated_review_workspace(
+    project_root: Path,
+    job: Mapping[str, object],
+) -> Iterator[ReviewWorkspace]:
+    if job.get("kind") != "review":
+        raise ValueError("isolated review workspace requires a review job")
+
+    input_paths = job.get("input_paths")
+    if not isinstance(input_paths, (list, tuple)) or not input_paths:
+        raise ValueError("review input_paths must be a non-empty list")
+
+    output_relative_path = _relative_job_path(job.get("output_path"), "review output_path")
+    canonical_output_path = _resolved_project_path(
+        project_root,
+        output_relative_path,
+        "review output_path",
+    )
+    paper_id = "".join(
+        character if character.isalnum() or character in "-_" else "-"
+        for character in str(job.get("paper_id", "review"))
+    ).strip("-")
+    if not paper_id:
+        paper_id = "review"
+    workspace_root = Path(tempfile.mkdtemp(prefix=f"paper-radio-review-{paper_id}-"))
+
+    try:
+        for index, input_path in enumerate(input_paths):
+            _copy_declared_file(
+                project_root,
+                workspace_root,
+                input_path,
+                f"review input_paths[{index}]",
+            )
+        _copy_declared_file(
+            project_root,
+            workspace_root,
+            job_contract("review").schema_path,
+            "review schema_path",
+        )
+        staged_output_path = workspace_root / output_relative_path
+        staged_output_path.parent.mkdir(parents=True, exist_ok=True)
+        yield ReviewWorkspace(
+            root=workspace_root,
+            output_relative_path=output_relative_path,
+            canonical_output_path=canonical_output_path,
+        )
+    finally:
+        try:
+            shutil.rmtree(workspace_root)
+        except OSError as error:
+            warnings.warn(
+                f"Failed to remove isolated review workspace {workspace_root}: {error}",
+                RuntimeWarning,
+                stacklevel=2,
+            )
