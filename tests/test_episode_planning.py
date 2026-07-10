@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from paper_radio.episodes.planning import write_episode_job_manifests
+from paper_radio.episodes.planning import write_episode_job_manifests, write_review_job_manifest
 from paper_radio.records.papers import PaperRecord, write_paper_record
 
 
@@ -38,6 +38,23 @@ def write_paper(root: Path, paper_id: str) -> None:
 
 
 class EpisodePlanningTest(unittest.TestCase):
+    def test_write_review_job_manifest_defaults_to_metadata_and_full_text_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paper_id = "arxiv-2604.01694"
+            write_paper(root, paper_id)
+
+            write_review_job_manifest(root, [paper_id])
+
+            review_jobs = read_jsonl(root / "agent_jobs" / "manifests" / "reviews.jsonl")
+            self.assertEqual(
+                review_jobs[0]["input_paths"],
+                [
+                    "data/papers/arxiv-2604.01694.md",
+                    "data/papers/fulltext/arxiv-2604.01694.txt",
+                ],
+            )
+
     def test_write_episode_job_manifests_creates_review_and_source_dossier_jobs(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
