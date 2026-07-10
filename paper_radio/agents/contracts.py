@@ -15,7 +15,7 @@ from paper_radio.core.config import JOB_MANIFESTS_DIRNAME, JOB_SCHEMAS_DIRNAME
 from paper_radio.core.io import write_json
 
 AGENT_CHOICES = ("codex", "claude")
-CODEX_MODEL = "gpt-5.5"
+CODEX_MODEL = "gpt-5.6-sol"
 
 
 @dataclass(frozen=True)
@@ -71,6 +71,7 @@ JOB_CONTRACTS: tuple[JobContract, ...] = (
         prompt_contract="paper_review_v1",
         codex_model=CODEX_MODEL,
         codex_reasoning_effort="high",
+        codex_ignore_user_config=True,
     ),
     JobContract(
         kind="source_dossier",

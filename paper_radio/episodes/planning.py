@@ -14,7 +14,7 @@ from paper_radio.core.io import read_json, upsert_jsonl_by_key
 from paper_radio.core.paths import project_relative
 from paper_radio.discovery.source_fetch import validate_full_text_source
 from paper_radio.memory.cards import ensure_memory_scaffold, memory_cards_dir
-from paper_radio.records.papers import load_paper_record
+from paper_radio.records.papers import load_paper_record, paper_markdown_relpath
 
 
 @dataclass(frozen=True)
@@ -51,13 +51,12 @@ def _paper_paths(manifest: dict[str, Any]) -> dict[str, str]:
 def _review_job(root: Path, paper_id: str, paper_paths: dict[str, str]) -> dict[str, Any]:
     paper = load_paper_record(root, paper_id)
     full_text_path = validate_full_text_source(root, paper)
-    input_paths = [paper_paths[paper_id]] if paper_id in paper_paths else []
-    input_paths.append(full_text_path)
+    metadata_path = paper_paths.get(paper_id, paper_markdown_relpath(paper_id))
     return {
         "job_id": review_job_id(paper_id),
         "kind": "review",
         "paper_id": paper_id,
-        "input_paths": input_paths,
+        "input_paths": [metadata_path, full_text_path],
         "output_path": f"data/reviews/{paper_id}.json",
     }
 

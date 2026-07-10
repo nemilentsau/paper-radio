@@ -100,6 +100,7 @@ class AgentRunnerTest(unittest.TestCase):
         self.assertIn("agent_jobs/schemas/review-record.schema.json", command)
         self.assertIn("-o", command)
         self.assertIn("data/reviews/2604.01694.json", command)
+        self.assertIn("--ignore-user-config", command)
         self.assertEqual(command[-1], prompt)
 
     def test_build_codex_command_pins_high_reasoning_for_review_jobs(self):
@@ -112,7 +113,7 @@ class AgentRunnerTest(unittest.TestCase):
         command = build_codex_command(job, prompt)
 
         self.assertIn("--model", command)
-        self.assertIn("gpt-5.5", command)
+        self.assertIn("gpt-5.6-sol", command)
         self.assertIn('model_reasoning_effort="high"', command)
 
     def test_build_codex_command_pins_xhigh_reasoning_for_research_ideas(self):
@@ -125,7 +126,7 @@ class AgentRunnerTest(unittest.TestCase):
         command = build_codex_command(job, prompt)
 
         self.assertIn("--model", command)
-        self.assertIn("gpt-5.5", command)
+        self.assertIn("gpt-5.6-sol", command)
         self.assertIn('model_reasoning_effort="xhigh"', command)
 
     @patch("paper_radio.agents.runner.subprocess.run")
