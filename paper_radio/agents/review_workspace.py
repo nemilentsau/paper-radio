@@ -61,9 +61,9 @@ class ReviewWorkspace:
             prefix=f".{self.canonical_output_path.name}.",
             suffix=".tmp",
         )
-        os.close(descriptor)
         temporary_path = Path(temporary_name)
         try:
+            os.close(descriptor)
             shutil.copyfile(self.staged_output_path, temporary_path)
             temporary_path.replace(self.canonical_output_path)
         finally:

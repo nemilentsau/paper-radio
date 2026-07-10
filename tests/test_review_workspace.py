@@ -239,6 +239,28 @@ class ReviewWorkspaceTest(unittest.TestCase):
             self.assertEqual(canonical_output_path.read_bytes(), b"old review\n")
             self.assertEqual(list(canonical_output_path.parent.glob(".*.tmp")), [])
 
+    def test_publish_close_failure_preserves_existing_canonical_review(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_metadata(root)
+            self._write_fulltext(root)
+            self._write_review_schema(root)
+            canonical_output_path = root / str(self._review_job()["output_path"])
+            canonical_output_path.parent.mkdir(parents=True, exist_ok=True)
+            canonical_output_path.write_bytes(b"old review\n")
+
+            with isolated_review_workspace(root, self._review_job()) as workspace:
+                workspace.staged_output_path.write_bytes(b"new validated review\n")
+                with mock.patch(
+                    "paper_radio.agents.review_workspace.os.close",
+                    side_effect=OSError("close denied"),
+                ):
+                    with self.assertRaisesRegex(OSError, "close denied"):
+                        workspace.publish()
+
+            self.assertEqual(canonical_output_path.read_bytes(), b"old review\n")
+            self.assertEqual(list(canonical_output_path.parent.glob(".*.tmp")), [])
+
     def test_publish_replace_failure_preserves_existing_canonical_review(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
