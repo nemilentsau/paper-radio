@@ -27,6 +27,8 @@ Working today:
 
 - arXiv candidate discovery
 - headless Codex or Claude Code jobs for shortlist, review, episode selection, and source dossiers
+- per-paper review isolation through temporary workspaces containing only declared paper inputs and the review schema
+- `gpt-5.6-sol` as the pinned model for all headless Codex jobs, with job-specific reasoning levels preserved
 - ordered single-episode production runner
 - NotebookLM handoff bundle with recommended sources and prompt
 - quality gates for review and dossier outputs
