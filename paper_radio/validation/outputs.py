@@ -4,6 +4,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import Any, TypeGuard
 
+from paper_radio.core.identifiers import validate_artifact_paper_id
 from paper_radio.core.io import read_json
 from paper_radio.core.paths import display_path, resolve_project_path
 from paper_radio.episodes.angles import (
@@ -289,6 +290,14 @@ def _is_nonempty_unpadded_string_list(value: object) -> TypeGuard[list[str]]:
     )
 
 
+def _is_safe_artifact_paper_id(value: object) -> TypeGuard[str]:
+    try:
+        validate_artifact_paper_id(value)
+    except ValueError:
+        return False
+    return True
+
+
 def _string_errors(record: Mapping[str, Any], fields: Sequence[str], label: str) -> list[str]:
     errors: list[str] = []
     for field in fields:
@@ -354,6 +363,8 @@ def validate_applied_candidate_assessment_record(
     domain_lane = job.get("domain_lane")
     raw_job_paper_ids = job.get("paper_ids")
     job_paper_ids = list(raw_job_paper_ids) if isinstance(raw_job_paper_ids, list) else []
+    if not 1 <= len(job_paper_ids) <= 40:
+        errors.append(f"{label} job paper_ids count must be between 1 and 40")
     if record.get("candidate_path") != candidate_path:
         errors.append(
             f"{label} has candidate_path {record.get('candidate_path')!r}, expected {candidate_path!r}"
@@ -365,8 +376,10 @@ def validate_applied_candidate_assessment_record(
 
     candidate_queries_by_id: dict[str, list[str]] = {}
     candidate_source_path = resolve_project_path(root, candidate_path)
-    if not candidate_source_path.exists():
-        errors.append(f"candidate source {display_path(candidate_source_path, root)} is missing")
+    if not candidate_source_path.is_file():
+        errors.append(
+            f"candidate source {display_path(candidate_source_path, root)} is missing or not a file"
+        )
         candidates: object = []
     else:
         try:
@@ -374,6 +387,11 @@ def validate_applied_candidate_assessment_record(
         except json.JSONDecodeError as error:
             errors.append(
                 f"candidate source {display_path(candidate_source_path, root)} is not valid JSON: {error}"
+            )
+            candidates = []
+        except (OSError, UnicodeError) as error:
+            errors.append(
+                f"candidate source {display_path(candidate_source_path, root)} cannot be read: {error}"
             )
             candidates = []
     if not isinstance(candidates, list):
@@ -384,9 +402,10 @@ def validate_applied_candidate_assessment_record(
         if not isinstance(candidate, Mapping):
             errors.append(f"{source_label} must be an object")
             continue
-        paper_id = candidate.get("paper_id")
-        if not isinstance(paper_id, str) or not paper_id:
-            errors.append(f"{source_label} has invalid paper_id")
+        try:
+            paper_id = validate_artifact_paper_id(candidate.get("paper_id"))
+        except ValueError:
+            errors.append(f"{source_label} has invalid canonical paper_id")
             continue
         if paper_id in candidate_queries_by_id:
             errors.append(f"candidate source has duplicate candidate paper_id {paper_id!r}")
@@ -410,6 +429,8 @@ def validate_applied_candidate_assessment_record(
     if not isinstance(assessments, list):
         errors.append(f"{label} field `assessments` must be a list")
         assessments = []
+    elif not 1 <= len(assessments) <= 40:
+        errors.append(f"{label} assessments count must be between 1 and 40")
     seen_paper_ids: set[str] = set()
     assessment_paper_ids: list[object] = []
     for index, assessment in enumerate(assessments):
@@ -431,7 +452,9 @@ def validate_applied_candidate_assessment_record(
 
         paper_id = assessment.get("paper_id")
         assessment_paper_ids.append(paper_id)
-        if not isinstance(paper_id, str):
+        try:
+            paper_id = validate_artifact_paper_id(paper_id)
+        except ValueError:
             errors.append(f"{label} {item_label} has invalid paper_id {paper_id!r}")
         else:
             if paper_id not in job_paper_ids:
@@ -531,9 +554,10 @@ def validate_applied_candidate_assessment_record(
 
 def validate_applied_candidate_assessment_file(root: Path, job: Mapping[str, object]) -> None:
     output_path = resolve_project_path(root, job["output_path"])
-    if not output_path.exists():
+    if not output_path.is_file():
         raise OutputValidationError(
-            f"Applied assessment output is not production-ready:\n- {display_path(output_path, root)} is missing"
+            "Applied assessment output is not production-ready:\n"
+            f"- {display_path(output_path, root)} is missing or not a file"
         )
     try:
         record = read_json(output_path)
@@ -541,6 +565,11 @@ def validate_applied_candidate_assessment_file(root: Path, job: Mapping[str, obj
         raise OutputValidationError(
             "Applied assessment output is not production-ready:\n"
             f"- {display_path(output_path, root)} is not valid JSON: {error}"
+        ) from error
+    except (OSError, UnicodeError) as error:
+        raise OutputValidationError(
+            "Applied assessment output is not production-ready:\n"
+            f"- {display_path(output_path, root)} cannot be read: {error}"
         ) from error
     if not isinstance(record, Mapping):
         raise OutputValidationError("Applied assessment output is not production-ready:\n- output must be an object")
@@ -726,13 +755,11 @@ def validate_applied_candidate_shortlist_record(
             if not isinstance(source_assessment, Mapping):
                 errors.append(f"{source_label} must be an object")
                 continue
-            source_paper_id = source_assessment.get("paper_id")
-            if (
-                not isinstance(source_paper_id, str)
-                or not source_paper_id.strip()
-                or source_paper_id != source_paper_id.strip()
-            ):
-                errors.append(f"{source_label} has invalid canonical paper_id {source_paper_id!r}")
+            source_paper_id_value = source_assessment.get("paper_id")
+            try:
+                source_paper_id = validate_artifact_paper_id(source_paper_id_value)
+            except ValueError:
+                errors.append(f"{source_label} has invalid canonical paper_id {source_paper_id_value!r}")
                 continue
             if source_paper_id in seen_source_paper_ids:
                 errors.append(f"assessment source {assessment_path} repeats paper_id {source_paper_id!r}")
@@ -802,13 +829,11 @@ def validate_applied_candidate_shortlist_record(
         if not isinstance(candidate, Mapping):
             errors.append(f"{source_label} must be an object")
             continue
-        paper_id = candidate.get("paper_id")
-        if (
-            not isinstance(paper_id, str)
-            or not paper_id.strip()
-            or paper_id != paper_id.strip()
-        ):
-            errors.append(f"{source_label} has invalid canonical paper_id {paper_id!r}")
+        paper_id_value = candidate.get("paper_id")
+        try:
+            paper_id = validate_artifact_paper_id(paper_id_value)
+        except ValueError:
+            errors.append(f"{source_label} has invalid canonical paper_id {paper_id_value!r}")
             continue
         if paper_id in candidates_by_id:
             errors.append(f"candidate pool has duplicate paper_id {paper_id!r}")
@@ -936,9 +961,11 @@ def validate_applied_candidate_shortlist_record(
         if item_extra:
             errors.append(f"{label} {item_label} has unexpected fields: {', '.join(sorted(item_extra))}")
 
-        paper_id = selected.get("paper_id")
-        if not isinstance(paper_id, str) or not paper_id.strip() or paper_id != paper_id.strip():
-            errors.append(f"{label} {item_label} has invalid canonical paper_id {paper_id!r}")
+        paper_id_value = selected.get("paper_id")
+        try:
+            paper_id = validate_artifact_paper_id(paper_id_value)
+        except ValueError:
+            errors.append(f"{label} {item_label} has invalid canonical paper_id {paper_id_value!r}")
             continue
         if paper_id in seen_paper_ids:
             errors.append(f"{label} repeats paper_id {paper_id!r}")
@@ -1078,10 +1105,7 @@ def validate_applied_candidate_shortlist_record(
                     f"{label} diversity_exception stronger_selected_paper_ids must be a nonempty list"
                 )
             elif not all(
-                isinstance(paper_id, str)
-                and bool(paper_id.strip())
-                and paper_id == paper_id.strip()
-                for paper_id in stronger_ids
+                _is_safe_artifact_paper_id(paper_id) for paper_id in stronger_ids
             ):
                 errors.append(
                     f"{label} diversity_exception stronger_selected_paper_ids must contain canonical strings"

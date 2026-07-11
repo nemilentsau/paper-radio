@@ -352,9 +352,7 @@ def substantive_applied_shortlist(
         "candidate_path": "data/triage/applied-pools/2026-07-11/arxiv_applied_domain.json",
         "assessment_paths": list(APPLIED_SHORTLIST_ASSESSMENT_PATHS),
         "max_selected": max_selected,
-        "prior_angle_use": (
-            "Prior episode angles were checked to avoid repeating the same workflow comparison."
-        ),
+        "prior_angle_use": ("Prior episode angles were checked to avoid repeating the same workflow comparison."),
         "selected_papers": selected_papers,
         "diversity_exception": {
             "used": False,
@@ -398,9 +396,7 @@ def write_applied_shortlist_case(
     output_path.parent.mkdir(parents=True, exist_ok=True)
     pool = default_applied_shortlist_candidates() if candidates is None else candidates
     candidate_path.write_text(json.dumps(pool), encoding="utf-8")
-    assessment_rows: dict[str, list[dict[str, object]]] = {
-        path: [] for path in APPLIED_SHORTLIST_ASSESSMENT_PATHS
-    }
+    assessment_rows: dict[str, list[dict[str, object]]] = {path: [] for path in APPLIED_SHORTLIST_ASSESSMENT_PATHS}
     if isinstance(pool, list):
         for candidate in pool:
             if not isinstance(candidate, dict):
@@ -429,9 +425,7 @@ def write_applied_shortlist_case(
         )
     if write_output:
         output_record = (
-            record
-            if record is not None
-            else substantive_applied_shortlist(default_applied_shortlist_candidates())
+            record if record is not None else substantive_applied_shortlist(default_applied_shortlist_candidates())
         )
         output_path.write_text(json.dumps(output_record), encoding="utf-8")
     job: dict[str, object] = {
@@ -1024,14 +1018,7 @@ class AgentRunnerTest(unittest.TestCase):
             run_job(manifest_path, "episode-2026-05-12-01-dossier", "claude", root=root)
 
             script_path = root / "episodes" / "2026-05-12" / "01_peft" / "script.json"
-            dossier_path = (
-                root
-                / "episodes"
-                / "2026-05-12"
-                / "01_peft"
-                / "notebooklm_bundle"
-                / "research_dossier.md"
-            )
+            dossier_path = root / "episodes" / "2026-05-12" / "01_peft" / "notebooklm_bundle" / "research_dossier.md"
             handoff_path = root / "episodes" / "2026-05-12" / "01_peft" / "notebooklm_bundle" / "HANDOFF.md"
             angle_path = root / "episodes" / "2026-05-12" / "01_peft" / "episode_angle.json"
             angle_index_path = root / "data" / "series" / "episode_angles.jsonl"
@@ -1127,9 +1114,7 @@ class AgentRunnerTest(unittest.TestCase):
                         "why_it_is_interesting": (
                             "It turns review critique into a compact diagnostic for comparing adaptation claims."
                         ),
-                        "serious_version": (
-                            "Build a reusable claim-framing diagnostic across adaptation papers."
-                        ),
+                        "serious_version": ("Build a reusable claim-framing diagnostic across adaptation papers."),
                         "tractable_first_step": (
                             "Tag five prior claims by whether budget language carries the argument."
                         ),
@@ -1268,6 +1253,17 @@ class AgentRunnerTest(unittest.TestCase):
             with self.assertRaisesRegex(OutputValidationError, "duplicate candidate paper_id 'paper-a'"):
                 validate_job_output(root, job)
 
+    def test_applied_assessment_rejects_unsafe_source_paper_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            job, candidate_path, _ = write_applied_assessment_case(root)
+            candidates = json.loads(candidate_path.read_text(encoding="utf-8"))
+            candidates[0]["paper_id"] = "../../../escaped-paper"
+            candidate_path.write_text(json.dumps(candidates), encoding="utf-8")
+
+            with self.assertRaisesRegex(OutputValidationError, "invalid canonical paper_id"):
+                validate_job_output(root, job)
+
     def test_applied_assessment_rejects_domain_lane_drift(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1378,7 +1374,7 @@ class AgentRunnerTest(unittest.TestCase):
                 root = Path(tmp)
                 record = substantive_applied_assessment()
                 record["assessments"][0][field] = value  # type: ignore[index]
-                job, _, _ = write_applied_assessment_case(root, record=record)
+                job, _, output_path = write_applied_assessment_case(root, record=record)
 
                 with self.assertRaisesRegex(OutputValidationError, rf"{expected} field `{field}`"):
                     validate_job_output(root, job)
@@ -1433,7 +1429,7 @@ class AgentRunnerTest(unittest.TestCase):
                 root = Path(tmp)
                 record = substantive_applied_assessment()
                 record["assessments"][0][field] = value  # type: ignore[index]
-                job, _, _ = write_applied_assessment_case(root, record=record)
+                job, _, output_path = write_applied_assessment_case(root, record=record)
 
                 with self.assertRaisesRegex(OutputValidationError, rf"invalid 0-10 score `{field}`"):
                     validate_job_output(root, job)
@@ -1567,6 +1563,54 @@ class AgentRunnerTest(unittest.TestCase):
 
             with self.assertRaisesRegex(OutputValidationError, "not valid JSON"):
                 validate_job_output(root, job)
+
+    def test_applied_assessment_translates_directory_and_invalid_utf8_outputs(self):
+        for invalid_kind in ("directory", "invalid-utf8"):
+            with self.subTest(invalid_kind=invalid_kind), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                job, _, output_path = write_applied_assessment_case(root)
+                output_path.unlink()
+                if invalid_kind == "directory":
+                    output_path.mkdir()
+                else:
+                    output_path.write_bytes(b"\xff\xfe")
+
+                with self.assertRaisesRegex(OutputValidationError, "missing or not a file|cannot be read"):
+                    validate_job_output(root, job)
+
+    def test_applied_assessment_candidate_source_io_failures_are_validation_errors(self):
+        for invalid_kind in ("directory", "invalid-utf8"):
+            with self.subTest(invalid_kind=invalid_kind), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                job, candidate_path, _ = write_applied_assessment_case(root)
+                candidate_path.unlink()
+                if invalid_kind == "directory":
+                    candidate_path.mkdir()
+                else:
+                    candidate_path.write_bytes(b"\xff\xfe")
+
+                with self.assertRaisesRegex(OutputValidationError, "candidate source.*cannot be read|not a file"):
+                    validate_job_output(root, job)
+
+    def test_applied_assessment_enforces_runtime_batch_count(self):
+        for count in (0, 41):
+            with self.subTest(count=count), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                record = substantive_applied_assessment()
+                job, _, output_path = write_applied_assessment_case(root, record=record)
+                job["paper_ids"] = [f"paper-{index}" for index in range(count)]
+                record["paper_ids"] = list(job["paper_ids"])
+                original_assessments = record["assessments"]
+                if not isinstance(original_assessments, list) or not original_assessments:
+                    raise AssertionError("test assessment fixture must be a nonempty list")
+                if count == 0:
+                    record["assessments"] = []
+                else:
+                    record["assessments"] = [deepcopy(original_assessments[0]) for _ in range(count)]
+                output_path.write_text(json.dumps(record), encoding="utf-8")
+
+                with self.assertRaisesRegex(OutputValidationError, "between 1 and 40"):
+                    validate_job_output(root, job)
 
     def test_applied_assessment_rejects_non_object_output(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -2335,6 +2379,24 @@ class AgentRunnerTest(unittest.TestCase):
 
                 with self.assertRaisesRegex(OutputValidationError, "assessment source"):
                     validate_job_output(root, job)
+
+    def test_applied_shortlist_rejects_unsafe_pool_and_selected_paper_ids(self):
+        candidates = default_applied_shortlist_candidates()
+        unsafe_candidates = deepcopy(candidates)
+        unsafe_candidates[0]["paper_id"] = "../../../escaped-paper"
+        self.assert_applied_shortlist_rejected(
+            substantive_applied_shortlist(unsafe_candidates),
+            "invalid canonical paper_id",
+            candidates=unsafe_candidates,
+        )
+
+        record = substantive_applied_shortlist(candidates)
+        record["selected_papers"][0]["paper_id"] = "../../../escaped-paper"  # type: ignore[index]
+        self.assert_applied_shortlist_rejected(
+            record,
+            "invalid canonical paper_id",
+            candidates=candidates,
+        )
 
     def test_applied_shortlist_rejects_bad_assessment_source_rows(self):
         cases: tuple[object, ...] = (

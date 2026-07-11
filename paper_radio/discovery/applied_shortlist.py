@@ -4,7 +4,8 @@ from pathlib import Path
 from typing import Any
 
 from paper_radio.agents.contracts import manifest_path_for_kind
-from paper_radio.core.io import read_json, upsert_jsonl_by_key
+from paper_radio.core.identifiers import validate_artifact_paper_id
+from paper_radio.core.io import load_jsonl, read_json, write_jsonl
 from paper_radio.core.paths import project_relative, resolve_project_path
 from paper_radio.discovery.shortlist import DEFAULT_SHORTLIST_LIMIT, read_candidate_shortlist_paper_ids
 
@@ -36,7 +37,11 @@ def write_applied_shortlist_job_manifest(
     max_selected: int = DEFAULT_SHORTLIST_LIMIT,
     episode_type: str = "applied_domain_ml_roundup",
 ) -> AppliedShortlistPlan:
-    if max_selected < 1 or max_selected > DEFAULT_SHORTLIST_LIMIT:
+    if (
+        isinstance(max_selected, bool)
+        or not isinstance(max_selected, int)
+        or not 1 <= max_selected <= DEFAULT_SHORTLIST_LIMIT
+    ):
         raise ValueError(f"max_selected must be between 1 and {DEFAULT_SHORTLIST_LIMIT}")
 
     resolved_pool_path, relative_pool_path = _canonical_project_path(root, pool_path, "pool_path")
@@ -48,9 +53,10 @@ def write_applied_shortlist_job_manifest(
     for candidate in candidates:
         if not isinstance(candidate, Mapping):
             raise ValueError(f"Expected candidate object in {resolved_pool_path}")
-        paper_id = candidate.get("paper_id")
-        if not isinstance(paper_id, str) or not paper_id.strip():
-            raise ValueError(f"Candidate paper_id must be a nonempty string in {resolved_pool_path}")
+        try:
+            paper_id = validate_artifact_paper_id(candidate.get("paper_id"))
+        except ValueError as error:
+            raise ValueError(f"Candidate paper_id is unsafe in {resolved_pool_path}: {error}") from error
         if paper_id in seen_paper_ids:
             raise ValueError(f"Duplicate candidate paper_id {paper_id!r} in {resolved_pool_path}")
         seen_paper_ids.add(paper_id)
@@ -88,5 +94,18 @@ def write_applied_shortlist_job_manifest(
         "episode_type": episode_type,
         "candidate_count": len(candidates),
     }
-    upsert_jsonl_by_key(manifest_path_for_kind(root, "applied_candidate_shortlist"), [job])
+    manifest_path = manifest_path_for_kind(root, "applied_candidate_shortlist")
+    existing_rows = load_jsonl(manifest_path)
+    unrelated_rows = [
+        row
+        for row in existing_rows
+        if not (
+            row.get("kind") == "applied_candidate_shortlist"
+            and (
+                row.get("job_id") == job["job_id"]
+                or row.get("candidate_path") == job["candidate_path"]
+            )
+        )
+    ]
+    write_jsonl(manifest_path, [*unrelated_rows, job])
     return AppliedShortlistPlan(job_id=job_id, output_path=output_path)

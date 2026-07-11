@@ -107,8 +107,7 @@ class AppliedAssessmentPlanningTest(unittest.TestCase):
                 "candidate_path": "data/candidates/2026-07-11/arxiv_applied_domain.json",
                 "input_paths": ["data/candidates/2026-07-11/arxiv_applied_domain.json"],
                 "output_path": (
-                    "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/"
-                    "bio_medicine-0001.json"
+                    "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/bio_medicine-0001.json"
                 ),
                 "domain_lane": "bio_medicine",
                 "paper_ids": [f"paper-{index:03d}" for index in range(40)],
@@ -319,6 +318,31 @@ class AppliedAssessmentPlanningTest(unittest.TestCase):
 
         self.assertEqual([plan.paper_ids for plan in plans], [("paper-a",), ("paper-b",)])
 
+    def test_batch_size_rejects_bool_before_manifest_write(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            candidate_path = self._write_candidates(root, [self._candidate("paper-a", ["robotics"])])
+
+            with self.assertRaisesRegex(ValueError, "batch_size"):
+                write_applied_assessment_job_manifests(root, candidate_path, run_date="2026-07-11", batch_size=True)
+
+            self.assertFalse(manifest_path_for_kind(root, "applied_candidate_assessment").exists())
+
+    def test_assessment_planning_rejects_unsafe_date_and_paper_id_before_manifest_write(self):
+        cases = (
+            ("../2026-07-11", "paper-a", "run_date"),
+            ("2026-07-11", "../../../escaped-paper", "paper_id"),
+        )
+        for run_date, paper_id, expected in cases:
+            with self.subTest(run_date=run_date, paper_id=paper_id), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                candidate_path = self._write_candidates(root, [self._candidate(paper_id, ["robotics"])])
+
+                with self.assertRaisesRegex(ValueError, expected):
+                    write_applied_assessment_job_manifests(root, candidate_path, run_date=run_date)
+
+                self.assertFalse(manifest_path_for_kind(root, "applied_candidate_assessment").exists())
+
 
 class AppliedAssessmentPromptTest(unittest.TestCase):
     def _write_candidate_batch(self, root: Path) -> str:
@@ -361,10 +385,7 @@ class AppliedAssessmentPromptTest(unittest.TestCase):
             "kind": "applied_candidate_assessment",
             "candidate_path": candidate_path,
             "input_paths": [candidate_path],
-            "output_path": (
-                "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/"
-                "bio_medicine-0001.json"
-            ),
+            "output_path": ("data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/bio_medicine-0001.json"),
             "domain_lane": "bio_medicine",
             "paper_ids": paper_ids,
             "candidate_count": len(paper_ids),
@@ -460,6 +481,30 @@ class AppliedCandidatePoolTest(unittest.TestCase):
     @staticmethod
     def _pool_path(root: Path) -> Path:
         return root / "data/triage/applied-pools/2026-07-11/arxiv_applied_domain.json"
+
+    def test_pool_rejects_unsafe_date_and_paper_ids_before_write(self):
+        cases = (
+            ("../2026-07-11", "paper-safe", "run_date"),
+            ("2026-07-11", "../../../escaped-paper", "paper_id"),
+        )
+        for run_date, paper_id, expected in cases:
+            with self.subTest(run_date=run_date, paper_id=paper_id), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                candidate_path = self._write_json(
+                    root,
+                    "data/candidates/2026-07-11/arxiv_applied_domain.json",
+                    [self._candidate(paper_id, "Abstract")],
+                )
+                assessment_path = self._write_json(
+                    root,
+                    "data/triage/applied-assessments/2026-07-11/source/one.json",
+                    {"assessments": [self._assessment(paper_id, "advance")]},
+                )
+
+                with self.assertRaisesRegex(ValueError, expected):
+                    build_applied_candidate_pool(root, candidate_path, [assessment_path], run_date=run_date)
+
+                self.assertFalse((root / "data/triage/applied-pools").exists())
 
     def test_pool_retains_advance_and_hold_in_candidate_order_with_assessment_lineage(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1295,6 +1340,42 @@ class AppliedShortlistPlanningTest(unittest.TestCase):
                             assessment_paths,
                             max_selected=limit,
                         )
+
+    def test_max_selected_rejects_bool_before_manifest_write(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pool_path, assessment_paths = self._valid_inputs(root)
+
+            with self.assertRaisesRegex(ValueError, "max_selected"):
+                write_applied_shortlist_job_manifest(root, pool_path, assessment_paths, max_selected=True)
+
+            self.assertFalse(manifest_path_for_kind(root, "applied_candidate_shortlist").exists())
+
+    def test_replanning_collapses_duplicate_owned_manifest_rows(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pool_path, assessment_paths = self._valid_inputs(root)
+            manifest_path = manifest_path_for_kind(root, "applied_candidate_shortlist")
+            duplicate = {
+                "job_id": "applied-candidate-shortlist-2026-07-11-arxiv_applied_domain",
+                "kind": "applied_candidate_shortlist",
+                "candidate_path": "data/triage/applied-pools/2026-07-11/arxiv_applied_domain.json",
+                "output_path": "stale.json",
+            }
+            unrelated = {"job_id": "keep-me", "kind": "other"}
+            write_jsonl(manifest_path, [unrelated, duplicate, duplicate])
+
+            write_applied_shortlist_job_manifest(root, pool_path, assessment_paths)
+            first = manifest_path.read_bytes()
+            write_applied_shortlist_job_manifest(root, pool_path, assessment_paths)
+
+            rows = load_jsonl(manifest_path)
+            self.assertEqual(manifest_path.read_bytes(), first)
+            self.assertEqual(rows[0], unrelated)
+            self.assertEqual(
+                sum(row.get("job_id") == duplicate["job_id"] for row in rows),
+                1,
+            )
 
     def test_empty_non_list_and_non_mapping_pools_are_rejected(self):
         invalid_pools = ([], {"paper_id": "paper-a"}, ["paper-a"])

@@ -6,6 +6,11 @@ from paper_radio.agents.contracts import manifest_path_for_kind
 from paper_radio.agents.jobs import find_job
 from paper_radio.agents.runner import run_job
 from paper_radio.core.config import PROJECT_ROOT
+from paper_radio.core.identifiers import (
+    validate_artifact_paper_id,
+    validate_run_date,
+    validate_safe_path_segment,
+)
 from paper_radio.core.io import read_json
 from paper_radio.core.paths import resolve_project_path
 from paper_radio.discovery.applied_assessment import (
@@ -124,7 +129,9 @@ def default_daily_title(run_date: str) -> str:
 
 
 def _remove_path(path: Path) -> None:
-    if path.is_dir():
+    if path.is_symlink():
+        path.unlink()
+    elif path.is_dir():
         shutil.rmtree(path)
     elif path.exists():
         path.unlink()
@@ -136,7 +143,7 @@ def _remove_candidate_batch(path: Path) -> None:
 
 
 def _candidate_paper_ids(candidate_path: Path) -> list[str]:
-    return [str(candidate["paper_id"]) for candidate in read_json(candidate_path)]
+    return [validate_artifact_paper_id(candidate["paper_id"]) for candidate in read_json(candidate_path)]
 
 
 def _existing_candidate_paper_ids(candidate_path: Path) -> list[str]:
@@ -174,12 +181,7 @@ def _remove_candidate_artifacts(root: Path, paper_ids: list[str]) -> None:
         ) from error
 
     for paper_id in paper_ids:
-        if (
-            not paper_id
-            or paper_id in {".", ".."}
-            or Path(paper_id).name != paper_id
-        ):
-            continue
+        paper_id = validate_artifact_paper_id(paper_id)
         for owned_base, filename in (
             (root / "data" / "papers", f"{paper_id}.json"),
             (root / "data" / "papers", f"{paper_id}.md"),
@@ -202,13 +204,10 @@ def _remove_candidate_artifacts(root: Path, paper_ids: list[str]) -> None:
 
 
 def _validate_applied_artifact_namespace(output_name: str) -> str:
-    if (
-        not output_name
-        or output_name in {".", ".."}
-        or Path(output_name).name != output_name
-    ):
-        raise ValueError(f"Unsafe applied artifact namespace: {output_name!r}")
-    return output_name
+    try:
+        return validate_safe_path_segment(output_name, "applied artifact namespace")
+    except ValueError as error:
+        raise ValueError(f"Unsafe applied artifact namespace: {output_name!r}") from error
 
 
 def _remove_applied_triage_artifacts(
@@ -216,33 +215,43 @@ def _remove_applied_triage_artifacts(
     run_date: str,
     output_name: str,
 ) -> None:
+    run_date = validate_run_date(run_date)
     output_name = _validate_applied_artifact_namespace(output_name)
-    for path in (
-        root
-        / "data"
-        / "triage"
-        / "applied-assessments"
-        / run_date
-        / output_name,
-        root
-        / "data"
-        / "triage"
-        / "applied-pools"
-        / run_date
-        / f"{output_name}.json",
-        root
-        / "data"
-        / "triage"
-        / "shortlists"
-        / run_date
-        / f"{output_name}.json",
-        root
-        / "data"
-        / "triage"
-        / "evidence"
-        / run_date
-        / f"{output_name}.json",
-    ):
+    resolved_root = root.resolve()
+    owned_specs = (
+        ("applied-assessments", output_name),
+        ("applied-pools", f"{output_name}.json"),
+        ("shortlists", f"{output_name}.json"),
+        ("evidence", f"{output_name}.json"),
+    )
+    targets: list[Path] = []
+    try:
+        for base_name, leaf_name in owned_specs:
+            base = resolved_root / "data" / "triage" / base_name
+            expected_base = resolved_root / "data" / "triage" / base_name
+            if base.is_symlink() or base.exists() and not base.is_dir():
+                raise RuntimeError(f"owned base is redirected or not a directory: {base}")
+            if base.resolve(strict=False) != expected_base:
+                raise RuntimeError(f"owned base resolves unexpectedly: {base}")
+            run_directory = base / run_date
+            expected_run_directory = expected_base / run_date
+            if run_directory.is_symlink() or run_directory.exists() and not run_directory.is_dir():
+                raise RuntimeError(f"run-date directory is redirected or not a directory: {run_directory}")
+            if run_directory.resolve(strict=False) != expected_run_directory:
+                raise RuntimeError(f"run-date directory resolves unexpectedly: {run_directory}")
+            targets.append(run_directory / leaf_name)
+    except (OSError, RuntimeError) as error:
+        raise RuntimeError("applied cleanup namespace is unsafe") from error
+
+    for path in targets:
+        if path.is_symlink():
+            path.unlink()
+            continue
+        try:
+            if path.resolve(strict=False) != path.parent / path.name:
+                raise RuntimeError(f"cleanup leaf resolves unexpectedly: {path}")
+        except (OSError, RuntimeError) as error:
+            raise RuntimeError("applied cleanup target is unsafe") from error
         _remove_path(path)
 
 
@@ -423,7 +432,8 @@ def _stage_shortlisted_candidates_for_review(
     for candidate in candidates:
         if not isinstance(candidate, dict):
             raise ValueError(f"Expected candidate object in {candidate_path}")
-        candidates_by_id[str(candidate["paper_id"])] = candidate
+        candidate_paper_id = validate_artifact_paper_id(candidate.get("paper_id"))
+        candidates_by_id[candidate_paper_id] = candidate
 
     used_paper_ids = (
         set(find_episode_paper_usage(root, exclude_episode_path=exclude_episode_path))
@@ -432,7 +442,8 @@ def _stage_shortlisted_candidates_for_review(
     )
     review_paper_ids: list[str] = []
     missing_paper_ids: list[str] = []
-    for paper_id in paper_ids:
+    for raw_paper_id in paper_ids:
+        paper_id = validate_artifact_paper_id(raw_paper_id)
         if paper_id in used_paper_ids:
             continue
         candidate = candidates_by_id.get(paper_id)
@@ -496,8 +507,7 @@ def run_daily(
     episode_paper_limit: int | None = None,
     skip_enrichment: bool = False,
 ) -> DailyRunReport:
-    if not run_date:
-        raise ValueError("run_date is required")
+    run_date = validate_run_date(run_date)
     preset = load_discovery_preset(root, preset_name)
     applied_artifact_namespace: str | None = None
     if preset.name == "applied":
@@ -509,10 +519,15 @@ def run_daily(
         applied_artifact_namespace = _validate_applied_artifact_namespace(
             namespace_source
         )
-    selected_episode_slug = episode_slug or preset.default_episode_slug
+    selected_episode_slug = validate_safe_path_segment(
+        episode_slug if episode_slug is not None else preset.default_episode_slug,
+        "episode_slug",
+    )
     selected_episode_type = episode_type or preset.default_episode_type
     selected_title = title or preset.title_for_run_date(run_date)
     episode_path = Path("episodes") / run_date / selected_episode_slug
+    if candidate_path is not None:
+        _candidate_paper_ids(resolve_project_path(root, candidate_path))
 
     if fresh:
         _remove_path(root / episode_path)

@@ -8,6 +8,7 @@ from types import MappingProxyType
 from typing import Any
 
 from paper_radio.agents.contracts import manifest_path_for_kind
+from paper_radio.core.identifiers import validate_artifact_paper_id, validate_run_date
 from paper_radio.core.io import load_jsonl, read_json, write_json, write_jsonl
 from paper_radio.core.paths import project_relative, resolve_project_path
 
@@ -126,7 +127,12 @@ def write_applied_assessment_job_manifests(
     run_date: str,
     batch_size: int = APPLIED_ASSESSMENT_BATCH_SIZE,
 ) -> list[AppliedAssessmentPlan]:
-    if batch_size < 1 or batch_size > APPLIED_ASSESSMENT_BATCH_SIZE:
+    run_date = validate_run_date(run_date)
+    if (
+        isinstance(batch_size, bool)
+        or not isinstance(batch_size, int)
+        or not 1 <= batch_size <= APPLIED_ASSESSMENT_BATCH_SIZE
+    ):
         raise ValueError(f"batch_size must be between 1 and {APPLIED_ASSESSMENT_BATCH_SIZE}")
 
     resolved_candidate_path = resolve_project_path(root, candidate_path)
@@ -139,14 +145,10 @@ def write_applied_assessment_job_manifests(
     for candidate in loaded:
         if not isinstance(candidate, Mapping):
             raise ValueError(f"Expected candidate object in {resolved_candidate_path}")
-        paper_id_value = candidate.get("paper_id")
-        if not isinstance(paper_id_value, str) or not paper_id_value:
-            raise ValueError(f"Candidate paper_id must be a nonempty string in {resolved_candidate_path}")
-        if paper_id_value != paper_id_value.strip():
-            raise ValueError(
-                f"Candidate paper_id must not contain leading or trailing whitespace in {resolved_candidate_path}"
-            )
-        paper_id = paper_id_value
+        try:
+            paper_id = validate_artifact_paper_id(candidate.get("paper_id"))
+        except ValueError as error:
+            raise ValueError(f"Candidate paper_id is unsafe in {resolved_candidate_path}: {error}") from error
         if paper_id in seen_paper_ids:
             raise ValueError(f"Duplicate candidate paper_id {paper_id!r} in {resolved_candidate_path}")
         seen_paper_ids.add(paper_id)
@@ -223,6 +225,7 @@ def build_applied_candidate_pool(
     *,
     run_date: str,
 ) -> AppliedPoolSummary:
+    run_date = validate_run_date(run_date)
     resolved_candidate_path = resolve_project_path(root, candidate_path)
     loaded_candidates = read_json(resolved_candidate_path)
     if not isinstance(loaded_candidates, list):
@@ -233,9 +236,10 @@ def build_applied_candidate_pool(
     for candidate in loaded_candidates:
         if not isinstance(candidate, Mapping):
             raise ValueError(f"Expected candidate object in {resolved_candidate_path}")
-        paper_id = candidate.get("paper_id")
-        if not isinstance(paper_id, str) or not paper_id.strip():
-            raise ValueError(f"Candidate paper_id must be a nonempty string in {resolved_candidate_path}")
+        try:
+            paper_id = validate_artifact_paper_id(candidate.get("paper_id"))
+        except ValueError as error:
+            raise ValueError(f"Candidate paper_id is unsafe in {resolved_candidate_path}: {error}") from error
         if paper_id in candidate_ids:
             raise ValueError(f"Duplicate candidate paper_id {paper_id!r} in {resolved_candidate_path}")
         candidates.append(candidate)
@@ -266,9 +270,10 @@ def build_applied_candidate_pool(
         for assessment in assessments:
             if not isinstance(assessment, Mapping):
                 raise ValueError(f"Expected assessment object in {assessment_path}")
-            paper_id = assessment.get("paper_id")
-            if not isinstance(paper_id, str) or not paper_id.strip():
-                raise ValueError(f"Assessment paper_id must be a nonempty string in {assessment_path}")
+            try:
+                paper_id = validate_artifact_paper_id(assessment.get("paper_id"))
+            except ValueError as error:
+                raise ValueError(f"Assessment paper_id is unsafe in {assessment_path}: {error}") from error
             if paper_id in assessments_by_id:
                 raise ValueError(f"Duplicate assessment paper_id {paper_id!r} across assessment files")
             outcome = assessment.get("outcome")

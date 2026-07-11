@@ -13,6 +13,7 @@ from paper_radio.discovery.applied_assessment import (
 )
 from paper_radio.episodes.daily import (
     _ensure_applied_pool,
+    _remove_applied_triage_artifacts,
     _remove_candidate_artifacts,
     _stage_shortlisted_candidates_for_review,
     run_daily,
@@ -110,27 +111,17 @@ class DailyRunTest(unittest.TestCase):
                     "paper_id": paper_id,
                     "domain_lanes": lanes,
                     "ai_role": "central" if selected_outcome == "advance" else "unclear",
-                    "domain_workflow": (
-                        "A domain expert uses the model inside a concrete evidence workflow."
-                    ),
-                    "affected_decision_or_step": (
-                        "The model changes which evidence receives expert attention."
-                    ),
-                    "visible_domain_baseline": (
-                        "The abstract names an expert or prior-system comparison."
-                    ),
+                    "domain_workflow": ("A domain expert uses the model inside a concrete evidence workflow."),
+                    "affected_decision_or_step": ("The model changes which evidence receives expert attention."),
+                    "visible_domain_baseline": ("The abstract names an expert or prior-system comparison."),
                     "validation_settings": ["retrospective"],
-                    "practical_stakes": (
-                        "A wrong result could distort a consequential domain decision."
-                    ),
+                    "practical_stakes": ("A wrong result could distort a consequential domain decision."),
                     "risk_flags": ["retrospective validation"],
                     "research_score_estimate": 7.0,
                     "podcast_score_estimate": 7.0,
                     "outcome": selected_outcome,
                     "confidence": "medium",
-                    "rationale": (
-                        "The abstract supports the assigned applied relevance outcome."
-                    ),
+                    "rationale": ("The abstract supports the assigned applied relevance outcome."),
                 }
             )
         relative_candidate_path = candidate_path.relative_to(root).as_posix()
@@ -159,14 +150,7 @@ class DailyRunTest(unittest.TestCase):
         candidates = json.loads(pool.pool_path.read_text(encoding="utf-8"))
         by_id = {candidate["paper_id"]: candidate for candidate in candidates}
         candidate_path = pool.pool_path.relative_to(root).as_posix()
-        output_path = (
-            root
-            / "data"
-            / "triage"
-            / "shortlists"
-            / pool.pool_path.parent.name
-            / pool.pool_path.name
-        )
+        output_path = root / "data" / "triage" / "shortlists" / pool.pool_path.parent.name / pool.pool_path.name
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(
             json.dumps(
@@ -174,9 +158,7 @@ class DailyRunTest(unittest.TestCase):
                     "candidate_path": candidate_path,
                     "assessment_paths": list(pool.assessment_paths),
                     "max_selected": 10,
-                    "prior_angle_use": (
-                        "Prior episode angles were checked to avoid repeating the same comparison."
-                    ),
+                    "prior_angle_use": ("Prior episode angles were checked to avoid repeating the same comparison."),
                     "selected_papers": [
                         {
                             "paper_id": paper_id,
@@ -191,12 +173,8 @@ class DailyRunTest(unittest.TestCase):
                             ),
                             "research_score_estimate": 7.0,
                             "podcast_score_estimate": 7.0,
-                            "selection_rationale": (
-                                "The paper offers concrete applied evidence for editorial review."
-                            ),
-                            "expected_episode_value": (
-                                "It supports a grounded comparison of operational evidence."
-                            ),
+                            "selection_rationale": ("The paper offers concrete applied evidence for editorial review."),
+                            "expected_episode_value": ("It supports a grounded comparison of operational evidence."),
                             "episode_role": "anchor" if index == 0 else "comparison",
                         }
                         for index, paper_id in enumerate(selected_ids)
@@ -444,13 +422,7 @@ class DailyRunTest(unittest.TestCase):
             candidate_rows = json.loads(full_candidate_path.read_text())
             paper_ids = [row["paper_id"] for row in candidate_rows]
             outcomes = {
-                paper_id: (
-                    "advance"
-                    if index % 10 < 4
-                    else "hold"
-                    if index % 10 == 4
-                    else "drop"
-                )
+                paper_id: ("advance" if index % 10 < 4 else "hold" if index % 10 == 4 else "drop")
                 for index, paper_id in enumerate(paper_ids)
             }
             shortlisted_ids = [paper_ids[0], paper_ids[1], paper_ids[10]]
@@ -766,7 +738,7 @@ class DailyRunTest(unittest.TestCase):
                     agent="codex",
                     episode_paper_limit=2,
                     skip_enrichment=True,
-            )
+                )
 
             self.assertEqual(report.selected_paper_ids, selected_ids)
             if report.episode_selection_path is None:
@@ -929,12 +901,7 @@ class DailyRunTest(unittest.TestCase):
             ):
                 self.assertTrue(fresh)
                 candidates = json.loads(candidate_path.read_text(encoding="utf-8"))
-                pool_path = (
-                    root
-                    / "data/triage/applied-pools"
-                    / run_date
-                    / "arxiv_applied_domain.json"
-                )
+                pool_path = root / "data/triage/applied-pools" / run_date / "arxiv_applied_domain.json"
                 pool_path.parent.mkdir(parents=True, exist_ok=True)
                 pool_path.write_text(json.dumps(candidates), encoding="utf-8")
                 return (
@@ -948,10 +915,7 @@ class DailyRunTest(unittest.TestCase):
                 )
 
             def fake_applied_shortlist(root: Path, pool, episode_type: str, agent: str, fresh: bool):
-                paper_ids = [
-                    row["paper_id"]
-                    for row in json.loads(pool.pool_path.read_text(encoding="utf-8"))
-                ]
+                paper_ids = [row["paper_id"] for row in json.loads(pool.pool_path.read_text(encoding="utf-8"))]
                 return (
                     "applied-candidate-shortlist-2026-05-13-arxiv_applied_domain",
                     root / "data/triage/shortlists/2026-05-13/arxiv_applied_domain.json",
@@ -1075,9 +1039,7 @@ class DailyRunTest(unittest.TestCase):
                     skip_enrichment=False,
                 )
 
-            self.assertFalse(
-                (root / "data/triage/evidence/2026-07-11/arxiv_applied_domain.json").exists()
-            )
+            self.assertFalse((root / "data/triage/evidence/2026-07-11/arxiv_applied_domain.json").exists())
 
     def test_applied_run_resumes_valid_assessments_without_rerunning_jobs(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1124,8 +1086,7 @@ class DailyRunTest(unittest.TestCase):
             stale_candidate_path = self.write_applied_candidates(root, "2026-07-11", count=10)
             stale_paper_id = json.loads(stale_candidate_path.read_text())[0]["paper_id"]
             stale_paths = [
-                root
-                / "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/bio-0001.json",
+                root / "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/bio-0001.json",
                 root / "data/triage/applied-pools/2026-07-11/arxiv_applied_domain.json",
                 root / "data/triage/shortlists/2026-07-11/arxiv_applied_domain.json",
                 root / "data/triage/evidence/2026-07-11/arxiv_applied_domain.json",
@@ -1158,6 +1119,117 @@ class DailyRunTest(unittest.TestCase):
                     fresh=True,
                 )
 
+    def test_run_daily_rejects_noncanonical_date_before_any_cleanup(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            protected = root / "episodes/2026-07-11/existing.txt"
+            protected.parent.mkdir(parents=True)
+            protected.write_text("must survive", encoding="utf-8")
+
+            with (
+                patch(
+                    "paper_radio.episodes.daily.load_discovery_preset",
+                    side_effect=AssertionError("date must fail first"),
+                ),
+                self.assertRaisesRegex(ValueError, "run_date"),
+            ):
+                run_daily(root=root, run_date="../2026-07-11", fresh=True)
+
+            self.assertEqual(protected.read_text(encoding="utf-8"), "must survive")
+
+    def test_run_daily_rejects_unsafe_episode_slug_before_deletion(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            protected = root / "episodes/2026-07-11/existing.txt"
+            protected.parent.mkdir(parents=True)
+            protected.write_text("must survive", encoding="utf-8")
+
+            with self.assertRaisesRegex(ValueError, "episode_slug"):
+                run_daily(
+                    root=root,
+                    run_date="2026-07-11",
+                    episode_slug="../existing",
+                    fresh=True,
+                )
+
+            self.assertEqual(protected.read_text(encoding="utf-8"), "must survive")
+
+    def test_applied_cleanup_rejects_redirected_base_and_run_date_directories(self):
+        for redirect_level in ("base", "run-date"):
+            with self.subTest(redirect_level=redirect_level), tempfile.TemporaryDirectory() as tmp:
+                container = Path(tmp)
+                root = container / "project"
+                external = container / "external"
+                (root / "data/triage").mkdir(parents=True)
+                external.mkdir()
+                victim = external / "arxiv_applied_domain.json"
+                victim.write_text("must survive", encoding="utf-8")
+                if redirect_level == "base":
+                    (root / "data/triage/applied-pools").symlink_to(external, target_is_directory=True)
+                else:
+                    base = root / "data/triage/applied-pools"
+                    base.mkdir()
+                    (base / "2026-07-11").symlink_to(external, target_is_directory=True)
+
+                with self.assertRaisesRegex(RuntimeError, "applied cleanup"):
+                    _remove_applied_triage_artifacts(root, "2026-07-11", "arxiv_applied_domain")
+
+                self.assertEqual(victim.read_text(encoding="utf-8"), "must survive")
+
+    def test_applied_cleanup_unlinks_leaf_symlink_and_removes_owned_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            container = Path(tmp)
+            root = container / "project"
+            victim = container / "victim.json"
+            victim.write_text("must survive", encoding="utf-8")
+            leaf = root / "data/triage/applied-pools/2026-07-11/arxiv_applied_domain.json"
+            leaf.parent.mkdir(parents=True)
+            leaf.symlink_to(victim)
+            owned = root / "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/one.json"
+            owned.parent.mkdir(parents=True)
+            owned.write_text("stale", encoding="utf-8")
+
+            _remove_applied_triage_artifacts(root, "2026-07-11", "arxiv_applied_domain")
+
+            self.assertFalse(leaf.is_symlink())
+            self.assertFalse(owned.exists())
+            self.assertEqual(victim.read_text(encoding="utf-8"), "must survive")
+
+    def test_applied_pool_resume_replaces_invalid_output_shapes(self):
+        for invalid_kind in ("invalid-utf8", "directory"):
+            with self.subTest(invalid_kind=invalid_kind), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                candidate_path = self.write_applied_candidates(root, "2026-07-11", count=1, lanes=("robotics",))
+                plan = write_applied_assessment_job_manifests(root, candidate_path, run_date="2026-07-11")[0]
+                output_path = root / plan.output_path
+                output_path.parent.mkdir(parents=True)
+                if invalid_kind == "invalid-utf8":
+                    output_path.write_bytes(b"\xff\xfe")
+                else:
+                    output_path.mkdir()
+
+                def replace_stale_output(
+                    *_args,
+                    case_root: Path = root,
+                    case_candidate_path: Path = candidate_path,
+                    case_plan: AppliedAssessmentPlan = plan,
+                    **_kwargs,
+                ):
+                    self.write_applied_assessment_record(case_root, case_candidate_path, case_plan)
+
+                with patch("paper_radio.episodes.daily.run_job", side_effect=replace_stale_output):
+                    summary, _, jobs_run = _ensure_applied_pool(
+                        root,
+                        candidate_path,
+                        "2026-07-11",
+                        "codex",
+                        fresh=False,
+                    )
+
+                self.assertEqual(jobs_run, 1)
+                self.assertTrue(output_path.is_file())
+                self.assertEqual(summary.counts["advance"], 1)
+
     def test_applied_fresh_cleanup_never_deletes_outside_owned_artifact_directories(self):
         with tempfile.TemporaryDirectory() as tmp:
             container = Path(tmp)
@@ -1188,6 +1260,34 @@ class DailyRunTest(unittest.TestCase):
                 )
 
             self.assertEqual(victim.read_text(encoding="utf-8"), "must survive")
+
+    def test_custom_applied_batch_rejects_unsafe_paper_id_before_cleanup_or_manifest_write(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            container = Path(tmp)
+            root = container / "project"
+            root.mkdir()
+            candidate_path = self.write_candidates(
+                root,
+                "2026-07-11",
+                ["../../../escaped-paper"],
+                source="custom_applied",
+            )
+            protected = root / "episodes/2026-07-11/02_applied_domain_ml_roundup/existing.txt"
+            protected.parent.mkdir(parents=True)
+            protected.write_text("must survive", encoding="utf-8")
+
+            with self.assertRaisesRegex(ValueError, "paper_id"):
+                run_daily(
+                    root=root,
+                    run_date="2026-07-11",
+                    candidate_path=candidate_path,
+                    preset_name="applied",
+                    fresh=True,
+                )
+
+            self.assertEqual(protected.read_text(encoding="utf-8"), "must survive")
+            self.assertFalse((root / "agent_jobs/manifests/applied-candidate-assessment.jsonl").exists())
+            self.assertFalse((container / "escaped-paper.json").exists())
 
     def test_candidate_cleanup_unlinks_external_leaf_symlink_before_staging(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1251,16 +1351,14 @@ class DailyRunTest(unittest.TestCase):
             canonical_paths = [
                 canonical_path,
                 root / "data/triage/applied-pools/2026-07-11/arxiv_applied_domain.json",
-                root
-                / "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/bio-0001.json",
+                root / "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/bio-0001.json",
                 root / "data/triage/shortlists/2026-07-11/arxiv_applied_domain.json",
                 root / "data/triage/evidence/2026-07-11/arxiv_applied_domain.json",
                 root / "data/papers" / f"{canonical_id}.json",
             ]
             custom_paths = [
                 root / "data/triage/applied-pools/2026-07-11/custom_applied.json",
-                root
-                / "data/triage/applied-assessments/2026-07-11/custom_applied/bio-0001.json",
+                root / "data/triage/applied-assessments/2026-07-11/custom_applied/bio-0001.json",
                 root / "data/triage/shortlists/2026-07-11/custom_applied.json",
                 root / "data/triage/evidence/2026-07-11/custom_applied.json",
                 root / "data/papers" / f"{custom_id}.json",
@@ -1307,11 +1405,8 @@ class DailyRunTest(unittest.TestCase):
             unsafe_bytes = unsafe_path.read_bytes()
             unsafe_paper_id = json.loads(unsafe_path.read_text())[0]["paper_id"]
             protected_paths = [
-                root
-                / "episodes/2026-07-11/02_applied_domain_ml_roundup/existing.txt",
-                root
-                / "data/triage/applied-assessments/2026-07-10/"
-                "arxiv_applied_domain/existing.json",
+                root / "episodes/2026-07-11/02_applied_domain_ml_roundup/existing.txt",
+                root / "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/existing.json",
                 root / "data/triage/applied-pools/2026-07-11/arxiv_applied_domain.json",
                 root / "data/triage/shortlists/2026-07-11/sibling.json",
                 root / "data/papers" / f"{unsafe_paper_id}.json",
@@ -1348,10 +1443,7 @@ class DailyRunTest(unittest.TestCase):
             pool_path.write_text(json.dumps(retained), encoding="utf-8")
             summary = AppliedPoolSummary(
                 pool_path=pool_path,
-                assessment_paths=(
-                    "data/triage/applied-assessments/2026-07-11/"
-                    "arxiv_applied_domain/bio-0001.json",
-                ),
+                assessment_paths=("data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/bio-0001.json",),
                 counts={"advance": 2, "hold": 1, "drop": 7},
             )
             retained_ids = [row["paper_id"] for row in retained]
