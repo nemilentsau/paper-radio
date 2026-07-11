@@ -80,5 +80,6 @@ uv run python -m unittest discover -s tests -v
 ## Headless Agent Rules
 
 - Use the locally installed/authenticated Codex CLI or Claude Code CLI.
+- Run every content-producing Codex job through the project runner's temporary clean `HOME` and `CODEX_HOME`; preserve only the existing local `auth.json`, and do not bypass this boundary with direct `codex exec` calls.
 - Do not tell the user to configure API keys for Claude Code headless unless an actual CLI error proves local auth is unavailable.
 - Claude Code should run in normal print mode through the project runner; do not use `--bare` unless the user explicitly requests it.

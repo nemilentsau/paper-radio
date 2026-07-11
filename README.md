@@ -28,6 +28,7 @@ Working today:
 - arXiv candidate discovery
 - headless Codex or Claude Code jobs for shortlist, review, episode selection, and source dossiers
 - per-paper review isolation through temporary workspaces containing only declared paper inputs and the review schema
+- clean per-job `HOME` and `CODEX_HOME` isolation for every headless Codex job, preserving only local authentication
 - `gpt-5.6-sol` as the pinned model for all contract-backed headless Codex pipeline jobs, with job-specific reasoning levels preserved
 - ordered single-episode production runner
 - NotebookLM handoff bundle with recommended sources and prompt
