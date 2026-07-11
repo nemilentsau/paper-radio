@@ -4,7 +4,14 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from paper_radio.episodes.daily import run_daily
+from paper_radio.agents.jobs import find_job
+from paper_radio.discovery.applied_assessment import (
+    AppliedAssessmentPlan,
+    AppliedPoolSummary,
+    build_applied_candidate_pool,
+    write_applied_assessment_job_manifests,
+)
+from paper_radio.episodes.daily import _ensure_applied_pool, run_daily
 from paper_radio.episodes.planning import EpisodeJobPlan
 from paper_radio.records.candidates import CandidatePaths
 from paper_radio.records.papers import PaperRecord, write_paper_record
@@ -47,6 +54,159 @@ class DailyRunTest(unittest.TestCase):
         )
         (candidate_dir / f"{source}.md").write_text("# candidates\n", encoding="utf-8")
         return candidate_path
+
+    def write_applied_candidates(
+        self,
+        root: Path,
+        run_date: str,
+        *,
+        count: int,
+        lanes: tuple[str, ...] = (
+            "bio_medicine",
+            "finance_modeling",
+            "chemistry_materials",
+        ),
+    ) -> Path:
+        paper_ids = [f"arxiv-2607.{index:05d}" for index in range(count)]
+        path = self.write_candidates(
+            root,
+            run_date,
+            paper_ids,
+            source="arxiv_applied_domain",
+        )
+        rows = json.loads(path.read_text(encoding="utf-8"))
+        lane_size = max(1, (count + len(lanes) - 1) // len(lanes))
+        for index, row in enumerate(rows):
+            lane = lanes[min(index // lane_size, len(lanes) - 1)]
+            row["abstract"] = f"Complete applied workflow abstract for {row['paper_id']}"
+            row["candidate_queries"] = [lane]
+            row["candidate_query_labels"] = [lane.replace("_", " ").title()]
+            row["candidate_submitted_date"] = "2026-07-09"
+        path.write_text(json.dumps(rows), encoding="utf-8")
+        return path
+
+    def write_applied_assessment_record(
+        self,
+        root: Path,
+        candidate_path: Path,
+        plan: AppliedAssessmentPlan,
+        *,
+        outcomes: dict[str, str] | None = None,
+        outcome: str = "advance",
+    ) -> None:
+        candidates = json.loads(candidate_path.read_text(encoding="utf-8"))
+        by_id = {row["paper_id"]: row for row in candidates}
+        assessments = []
+        for paper_id in plan.paper_ids:
+            selected_outcome = outcomes.get(paper_id, outcome) if outcomes else outcome
+            lanes = by_id[paper_id]["candidate_queries"]
+            assessments.append(
+                {
+                    "paper_id": paper_id,
+                    "domain_lanes": lanes,
+                    "ai_role": "central" if selected_outcome == "advance" else "unclear",
+                    "domain_workflow": (
+                        "A domain expert uses the model inside a concrete evidence workflow."
+                    ),
+                    "affected_decision_or_step": (
+                        "The model changes which evidence receives expert attention."
+                    ),
+                    "visible_domain_baseline": (
+                        "The abstract names an expert or prior-system comparison."
+                    ),
+                    "validation_settings": ["retrospective"],
+                    "practical_stakes": (
+                        "A wrong result could distort a consequential domain decision."
+                    ),
+                    "risk_flags": ["retrospective validation"],
+                    "research_score_estimate": 7.0,
+                    "podcast_score_estimate": 7.0,
+                    "outcome": selected_outcome,
+                    "confidence": "medium",
+                    "rationale": (
+                        "The abstract supports the assigned applied relevance outcome."
+                    ),
+                }
+            )
+        relative_candidate_path = candidate_path.relative_to(root).as_posix()
+        output_path = root / plan.output_path
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(
+            json.dumps(
+                {
+                    "candidate_path": relative_candidate_path,
+                    "domain_lane": plan.primary_domain_lane,
+                    "paper_ids": list(plan.paper_ids),
+                    "assessments": assessments,
+                    "citations": [relative_candidate_path],
+                    "missing_inputs": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+
+    def write_applied_shortlist_record(
+        self,
+        root: Path,
+        pool: AppliedPoolSummary,
+        selected_ids: list[str],
+    ) -> Path:
+        candidates = json.loads(pool.pool_path.read_text(encoding="utf-8"))
+        by_id = {candidate["paper_id"]: candidate for candidate in candidates}
+        candidate_path = pool.pool_path.relative_to(root).as_posix()
+        output_path = (
+            root
+            / "data"
+            / "triage"
+            / "shortlists"
+            / pool.pool_path.parent.name
+            / pool.pool_path.name
+        )
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text(
+            json.dumps(
+                {
+                    "candidate_path": candidate_path,
+                    "assessment_paths": list(pool.assessment_paths),
+                    "max_selected": 10,
+                    "prior_angle_use": (
+                        "Prior episode angles were checked to avoid repeating the same comparison."
+                    ),
+                    "selected_papers": [
+                        {
+                            "paper_id": paper_id,
+                            "title": by_id[paper_id]["title"],
+                            "domain_lanes": by_id[paper_id]["applied_assessment"]["domain_lanes"],
+                            "ai_role": by_id[paper_id]["applied_assessment"]["ai_role"],
+                            "applied_workflow_summary": (
+                                "Domain experts use the model to prioritize consequential evidence."
+                            ),
+                            "applied_evidence_rationale": (
+                                "The study compares the workflow decision with a visible baseline."
+                            ),
+                            "research_score_estimate": 7.0,
+                            "podcast_score_estimate": 7.0,
+                            "selection_rationale": (
+                                "The paper offers concrete applied evidence for editorial review."
+                            ),
+                            "expected_episode_value": (
+                                "It supports a grounded comparison of operational evidence."
+                            ),
+                            "episode_role": "anchor" if index == 0 else "comparison",
+                        }
+                        for index, paper_id in enumerate(selected_ids)
+                    ],
+                    "portfolio_rationale": (
+                        "The portfolio keeps the strongest applied evidence across distinct workflows."
+                    ),
+                    "notable_rejected_themes": [],
+                    "citations": [candidate_path, *pool.assessment_paths],
+                    "missing_inputs": [],
+                }
+            ),
+            encoding="utf-8",
+        )
+        return output_path
 
     def write_shortlist_record(
         self,
@@ -246,25 +406,48 @@ class DailyRunTest(unittest.TestCase):
 
             self.assertEqual(report.candidate_path, candidate_path)
             self.assertEqual(report.preset, "frontier")
+            self.assertEqual(report.applied_assessment_job_ids, [])
+            self.assertEqual(report.applied_assessment_paths, [])
+            self.assertEqual(report.applied_assessment_jobs_run, 0)
+            self.assertIsNone(report.applied_pool_path)
+            self.assertEqual(report.applied_pool_counts, {})
             self.assertEqual(report.shortlisted_paper_ids, paper_ids)
             self.assertEqual(report.selected_paper_ids, selected_ids)
             self.assertEqual(report.fetched_source_paper_ids, paper_ids)
             for paper_id in paper_ids:
                 self.assertTrue((root / "data" / "reviews" / f"{paper_id}.json").exists())
 
-    def test_run_daily_uses_same_review_backed_pipeline_for_non_frontier_preset(self):
+    def test_applied_run_assesses_pools_enriches_and_shortlists_before_review(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            run_date = "2026-05-25"
+            run_date = "2026-07-11"
             episode_slug = "02_applied_domain_ml_roundup"
             title = "Applied-domain ML roundup"
             episode_type = "applied_domain_ml_roundup"
-            source = "arxiv_applied_domain"
-            paper_ids = [f"arxiv-2605.000{index:02d}" for index in range(3, 13)]
-            selected_ids = paper_ids[:3]
+            full_candidate_path = self.write_applied_candidates(
+                root,
+                run_date,
+                count=20,
+                lanes=("bio_medicine", "scientific_discovery"),
+            )
+            paper_ids = [row["paper_id"] for row in json.loads(full_candidate_path.read_text())]
+            outcomes = {
+                paper_id: (
+                    "advance"
+                    if index % 10 < 4
+                    else "hold"
+                    if index % 10 == 4
+                    else "drop"
+                )
+                for index, paper_id in enumerate(paper_ids)
+            }
+            shortlisted_ids = [paper_ids[0], paper_ids[1], paper_ids[10]]
+            selected_ids = shortlisted_ids[:2]
+            events: list[str] = []
+            pool_holder: dict[str, AppliedPoolSummary] = {}
 
             def fake_fetch_candidates(
-                root: Path,
+                actual_root: Path,
                 preset,
                 *,
                 run_date: str,
@@ -274,74 +457,164 @@ class DailyRunTest(unittest.TestCase):
                 request_timeout_seconds: float,
             ):
                 self.assertEqual(preset.name, "applied")
-                self.assertEqual(candidate_date, "2026-05-24")
+                self.assertEqual(candidate_date, "2026-07-09")
                 self.assertEqual(page_size, 20)
-                self.assertEqual(max_candidates_per_query, 12)
+                self.assertIsNone(max_candidates_per_query)
                 self.assertEqual(request_timeout_seconds, 90.0)
-                candidate_path = self.write_candidates(root, run_date, paper_ids, source=source)
-                return CandidatePaths(json_path=candidate_path, markdown_path=candidate_path.with_suffix(".md"))
+                self.assertEqual(actual_root, root)
+                return CandidatePaths(
+                    json_path=full_candidate_path,
+                    markdown_path=full_candidate_path.with_suffix(".md"),
+                )
 
             def fake_run_job(manifest_path: Path, job_id: str, agent: str, *, root: Path):
-                if job_id == "candidate-shortlist-2026-05-25-arxiv_applied_domain":
-                    self.write_shortlist_record(root, run_date, source, paper_ids, episode_type=episode_type)
+                if job_id.startswith("applied-assessment-"):
+                    job = find_job(manifest_path, job_id)
+                    plan = AppliedAssessmentPlan(
+                        job_id=job_id,
+                        output_path=str(job["output_path"]),
+                        primary_domain_lane=str(job["domain_lane"]),
+                        paper_ids=tuple(str(paper_id) for paper_id in job["paper_ids"]),
+                    )
+                    events.append(f"assessment:{plan.primary_domain_lane}-0001")
+                    self.write_applied_assessment_record(
+                        root,
+                        full_candidate_path,
+                        plan,
+                        outcomes=outcomes,
+                    )
+                    return []
+                if job_id == "applied-candidate-shortlist-2026-07-11-arxiv_applied_domain":
+                    events.append("applied_shortlist")
+                    self.write_applied_shortlist_record(
+                        root,
+                        pool_holder["summary"],
+                        shortlisted_ids,
+                    )
                     return []
                 if job_id.startswith("review-"):
-                    self.write_review_record(root, job_id.removeprefix("review-"))
+                    paper_id = job_id.removeprefix("review-")
+                    events.append(f"review:{paper_id}")
+                    self.write_review_record(root, paper_id)
                     return []
-                if job_id == "episode-2026-05-25-02-applied-domain-ml-roundup-selection":
+                if job_id == "episode-2026-07-11-02-applied-domain-ml-roundup-selection":
+                    events.append("episode_selection")
                     self.write_episode_selection_record(
                         root,
                         run_date,
                         episode_slug,
                         title,
                         episode_type,
-                        paper_ids,
+                        shortlisted_ids,
                         selected_ids,
-                        max_selected=10,
+                        max_selected=3,
                     )
                     return []
                 raise AssertionError(f"unexpected job {job_id}")
+
+            def observed_pool(*args, **kwargs):
+                events.append("pool")
+                summary = build_applied_candidate_pool(*args, **kwargs)
+                pool_holder["summary"] = summary
+                return summary
+
+            def observed_enrichment(
+                actual_root: Path,
+                actual_candidate_path: Path,
+                *,
+                fresh: bool,
+                include_hf: bool,
+            ) -> None:
+                self.assertEqual(actual_root, root)
+                self.assertEqual(actual_candidate_path, pool_holder["summary"].pool_path)
+                self.assertEqual(len(json.loads(actual_candidate_path.read_text())), 10)
+                self.assertFalse(fresh)
+                self.assertTrue(include_hf)
+                events.append("enrichment")
 
             with (
                 patch(
                     "paper_radio.episodes.daily.fetch_candidates_for_preset",
                     side_effect=fake_fetch_candidates,
                 ),
+                patch(
+                    "paper_radio.episodes.daily.build_applied_candidate_pool",
+                    side_effect=observed_pool,
+                ),
+                patch(
+                    "paper_radio.episodes.daily.enrich_candidate_batch",
+                    side_effect=observed_enrichment,
+                ),
                 patch("paper_radio.episodes.daily.run_job", side_effect=fake_run_job),
                 patch("paper_radio.episodes.daily.fetch_paper_source", side_effect=self.fake_fetch_source),
                 patch("paper_radio.episodes.daily.write_episode_job_manifests") as plan_episode,
-                patch("paper_radio.episodes.daily.run_episode", return_value=[]),
+                patch(
+                    "paper_radio.episodes.daily.run_episode",
+                    side_effect=lambda *_args, **_kwargs: events.append("episode_runner") or [],
+                ),
             ):
                 plan_episode.return_value = EpisodeJobPlan(
                     review_job_ids=[f"review-{paper_id}" for paper_id in selected_ids],
-                    source_dossier_job_id="episode-2026-05-25-02-applied-domain-ml-roundup-dossier",
+                    source_dossier_job_id="episode-2026-07-11-02-applied-domain-ml-roundup-dossier",
                 )
 
                 report = run_daily(
                     root=root,
                     run_date=run_date,
                     page_size=20,
-                    max_candidates_per_query=12,
                     request_timeout_seconds=90.0,
-                    candidate_date="2026-05-24",
+                    candidate_date="2026-07-09",
                     episode_slug=episode_slug,
                     title=title,
                     episode_type=episode_type,
                     agent="codex",
                     preset_name="applied",
-                    skip_enrichment=True,
                 )
 
+            self.assertEqual(
+                events,
+                [
+                    "assessment:bio_medicine-0001",
+                    "assessment:scientific_discovery-0001",
+                    "pool",
+                    "enrichment",
+                    "applied_shortlist",
+                    *[f"review:{paper_id}" for paper_id in shortlisted_ids],
+                    "episode_selection",
+                    "episode_runner",
+                ],
+            )
             self.assertEqual(report.preset, "applied")
-            self.assertEqual(report.candidate_path.name, "arxiv_applied_domain.json")
-            self.assertEqual(report.candidate_shortlist_job_id, "candidate-shortlist-2026-05-25-arxiv_applied_domain")
-            self.assertEqual(report.shortlisted_paper_ids, paper_ids)
+            self.assertEqual(report.candidate_path, full_candidate_path)
+            self.assertEqual(
+                report.candidate_shortlist_job_id,
+                "applied-candidate-shortlist-2026-07-11-arxiv_applied_domain",
+            )
+            self.assertEqual(report.shortlisted_paper_ids, shortlisted_ids)
             self.assertEqual(
                 report.episode_selection_job_id,
-                "episode-2026-05-25-02-applied-domain-ml-roundup-selection",
+                "episode-2026-07-11-02-applied-domain-ml-roundup-selection",
             )
             self.assertEqual(report.selected_paper_ids, selected_ids)
-            self.assertEqual(report.fetched_source_paper_ids, paper_ids)
+            self.assertEqual(report.fetched_source_paper_ids, shortlisted_ids)
+            self.assertEqual(report.applied_pool_path, pool_holder["summary"].pool_path)
+            self.assertEqual(report.applied_pool_counts, {"advance": 8, "hold": 2, "drop": 10})
+            self.assertEqual(report.applied_assessment_jobs_run, 2)
+            self.assertEqual(
+                report.applied_assessment_job_ids,
+                [
+                    "applied-assessment-2026-07-11-arxiv_applied_domain-bio_medicine-0001",
+                    "applied-assessment-2026-07-11-arxiv_applied_domain-scientific_discovery-0001",
+                ],
+            )
+            self.assertEqual(
+                report.applied_assessment_paths,
+                [root / path for path in pool_holder["summary"].assessment_paths],
+            )
+            self.assertEqual(report.to_dict()["applied_pool_counts"], report.applied_pool_counts)
+            dropped_ids = [paper_id for paper_id, outcome in outcomes.items() if outcome == "drop"]
+            for paper_id in dropped_ids:
+                self.assertFalse((root / "data/papers" / f"{paper_id}.json").exists())
 
     def test_run_daily_does_not_rededupe_newly_fetched_candidate_batch_at_staging(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -610,16 +883,6 @@ class DailyRunTest(unittest.TestCase):
                 return CandidatePaths(json_path=candidate_path, markdown_path=candidate_path.with_suffix(".md"))
 
             def fake_run_job(manifest_path: Path, job_id: str, agent: str, *, root: Path):
-                if job_id == "candidate-shortlist-2026-05-13-arxiv_applied_domain":
-                    paper_ids = [f"arxiv-2605.000{index:02d}" for index in range(2, 12)]
-                    self.write_shortlist_record(
-                        root,
-                        "2026-05-13",
-                        "arxiv_applied_domain",
-                        paper_ids,
-                        episode_type="applied_domain_ml_roundup",
-                    )
-                    return []
                 if job_id.startswith("review-"):
                     self.write_review_record(root, job_id.removeprefix("review-"))
                     return []
@@ -638,8 +901,55 @@ class DailyRunTest(unittest.TestCase):
                     return []
                 raise AssertionError(f"unexpected job {job_id}")
 
+            def fake_applied_pool(
+                root: Path,
+                candidate_path: Path,
+                run_date: str,
+                agent: str,
+                fresh: bool,
+            ):
+                self.assertTrue(fresh)
+                candidates = json.loads(candidate_path.read_text(encoding="utf-8"))
+                pool_path = (
+                    root
+                    / "data/triage/applied-pools"
+                    / run_date
+                    / "arxiv_applied_domain.json"
+                )
+                pool_path.parent.mkdir(parents=True, exist_ok=True)
+                pool_path.write_text(json.dumps(candidates), encoding="utf-8")
+                return (
+                    AppliedPoolSummary(
+                        pool_path=pool_path,
+                        assessment_paths=("data/triage/applied-assessments/resumed.json",),
+                        counts={"advance": 10, "hold": 0, "drop": 0},
+                    ),
+                    [],
+                    0,
+                )
+
+            def fake_applied_shortlist(root: Path, pool, episode_type: str, agent: str, fresh: bool):
+                paper_ids = [
+                    row["paper_id"]
+                    for row in json.loads(pool.pool_path.read_text(encoding="utf-8"))
+                ]
+                return (
+                    "applied-candidate-shortlist-2026-05-13-arxiv_applied_domain",
+                    root / "data/triage/shortlists/2026-05-13/arxiv_applied_domain.json",
+                    True,
+                    paper_ids,
+                )
+
             with (
                 patch("paper_radio.episodes.daily.fetch_candidates_for_preset", side_effect=fake_fetch_candidates),
+                patch(
+                    "paper_radio.episodes.daily._ensure_applied_pool",
+                    side_effect=fake_applied_pool,
+                ),
+                patch(
+                    "paper_radio.episodes.daily._ensure_applied_shortlist",
+                    side_effect=fake_applied_shortlist,
+                ),
                 patch("paper_radio.episodes.daily.run_job", side_effect=fake_run_job),
                 patch("paper_radio.episodes.daily.fetch_paper_source", side_effect=self.fake_fetch_source),
                 patch("paper_radio.episodes.daily.write_episode_job_manifests") as plan_episode,
@@ -672,7 +982,7 @@ class DailyRunTest(unittest.TestCase):
                 "arxiv-2605.00002",
             )
 
-    def test_run_daily_enriches_candidate_batch_before_shortlisting(self):
+    def test_frontier_run_keeps_enrichment_then_generic_shortlist_order(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             run_date = "2026-05-25"
@@ -722,6 +1032,176 @@ class DailyRunTest(unittest.TestCase):
                 )
 
             self.assertEqual(events, ["enrich", "shortlist"])
+
+    def test_applied_run_stops_before_enrichment_when_assessment_has_no_advance(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            candidate_path = self.write_applied_candidates(root, "2026-07-11", count=10)
+            with (
+                patch(
+                    "paper_radio.episodes.daily._ensure_applied_pool",
+                    side_effect=RuntimeError("Applied assessment produced no advance candidates"),
+                ),
+                patch(
+                    "paper_radio.episodes.daily.enrich_candidate_batch",
+                    side_effect=AssertionError("must not enrich"),
+                ),
+                self.assertRaisesRegex(RuntimeError, "no advance candidates"),
+            ):
+                run_daily(
+                    root=root,
+                    run_date="2026-07-11",
+                    candidate_path=candidate_path,
+                    preset_name="applied",
+                    skip_enrichment=False,
+                )
+
+            self.assertFalse(
+                (root / "data/triage/evidence/2026-07-11/arxiv_applied_domain.json").exists()
+            )
+
+    def test_applied_run_resumes_valid_assessments_without_rerunning_jobs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            candidate_path = self.write_applied_candidates(root, "2026-07-11", count=10)
+            plans = write_applied_assessment_job_manifests(
+                root,
+                candidate_path,
+                run_date="2026-07-11",
+            )
+            for plan in plans:
+                self.write_applied_assessment_record(
+                    root,
+                    candidate_path,
+                    plan,
+                    outcome="advance",
+                )
+
+            with patch(
+                "paper_radio.episodes.daily.run_job",
+                side_effect=AssertionError("must resume"),
+            ):
+                summary, resumed_plans, jobs_run = _ensure_applied_pool(
+                    root,
+                    candidate_path,
+                    "2026-07-11",
+                    "codex",
+                    fresh=False,
+                )
+
+            self.assertEqual(
+                [plan.job_id for plan in resumed_plans],
+                [plan.job_id for plan in plans],
+            )
+            self.assertEqual(jobs_run, 0)
+            self.assertEqual(
+                len(json.loads(summary.pool_path.read_text(encoding="utf-8"))),
+                10,
+            )
+
+    def test_applied_fresh_run_removes_stale_triage_and_candidate_derived_outputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            stale_candidate_path = self.write_applied_candidates(root, "2026-07-11", count=10)
+            stale_paper_id = json.loads(stale_candidate_path.read_text())[0]["paper_id"]
+            stale_paths = [
+                root
+                / "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/bio-0001.json",
+                root / "data/triage/applied-pools/2026-07-11/arxiv_applied_domain.json",
+                root / "data/triage/shortlists/2026-07-11/arxiv_applied_domain.json",
+                root / "data/triage/evidence/2026-07-11/arxiv_applied_domain.json",
+                root / "data/papers" / f"{stale_paper_id}.json",
+                root / "data/reviews" / f"{stale_paper_id}.json",
+            ]
+            for path in stale_paths:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("{}", encoding="utf-8")
+            frontier_shortlist = root / "data/triage/shortlists/2026-07-11/arxiv.json"
+            frontier_shortlist.parent.mkdir(parents=True, exist_ok=True)
+            frontier_shortlist.write_text("frontier", encoding="utf-8")
+
+            def stop_after_cleanup(*_args, **_kwargs):
+                self.assertTrue(all(not path.exists() for path in stale_paths))
+                self.assertTrue(frontier_shortlist.exists())
+                raise RuntimeError("cleanup observed")
+
+            with (
+                patch(
+                    "paper_radio.episodes.daily.fetch_candidates_for_preset",
+                    side_effect=stop_after_cleanup,
+                ),
+                self.assertRaisesRegex(RuntimeError, "cleanup observed"),
+            ):
+                run_daily(
+                    root=root,
+                    run_date="2026-07-11",
+                    preset_name="applied",
+                    fresh=True,
+                )
+
+    def test_applied_run_never_enriches_or_stages_dropped_candidates(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            full_path = self.write_applied_candidates(root, "2026-07-11", count=10)
+            pool_path = root / "data/triage/applied-pools/2026-07-11/arxiv_applied_domain.json"
+            pool_path.parent.mkdir(parents=True)
+            retained = json.loads(full_path.read_text(encoding="utf-8"))[:3]
+            pool_path.write_text(json.dumps(retained), encoding="utf-8")
+            summary = AppliedPoolSummary(
+                pool_path=pool_path,
+                assessment_paths=(
+                    "data/triage/applied-assessments/2026-07-11/"
+                    "arxiv_applied_domain/bio-0001.json",
+                ),
+                counts={"advance": 2, "hold": 1, "drop": 7},
+            )
+            retained_ids = [row["paper_id"] for row in retained]
+            events: list[str] = []
+
+            def inspect_enrichment(_root, actual_path, **_kwargs):
+                self.assertEqual(actual_path, pool_path)
+                self.assertEqual(
+                    [row["paper_id"] for row in json.loads(actual_path.read_text())],
+                    retained_ids,
+                )
+                events.append("enrichment")
+
+            def inspect_staging(_root, actual_path, paper_ids, **_kwargs):
+                self.assertEqual(actual_path, pool_path)
+                self.assertEqual(paper_ids, retained_ids[:2])
+                self.assertEqual(
+                    [row["paper_id"] for row in json.loads(actual_path.read_text())],
+                    retained_ids,
+                )
+                events.append("staging")
+                raise RuntimeError("pool-only staging observed")
+
+            with (
+                patch(
+                    "paper_radio.episodes.daily._ensure_applied_pool",
+                    return_value=(summary, [], 0),
+                ),
+                patch(
+                    "paper_radio.episodes.daily.enrich_candidate_batch",
+                    side_effect=inspect_enrichment,
+                ),
+                patch(
+                    "paper_radio.episodes.daily._ensure_applied_shortlist",
+                    return_value=("applied-shortlist", root / "shortlist.json", True, retained_ids[:2]),
+                ),
+                patch(
+                    "paper_radio.episodes.daily._stage_shortlisted_candidates_for_review",
+                    side_effect=inspect_staging,
+                ),
+                self.assertRaisesRegex(RuntimeError, "pool-only staging observed"),
+            ):
+                run_daily(
+                    root=root,
+                    run_date="2026-07-11",
+                    candidate_path=full_path,
+                    preset_name="applied",
+                )
+            self.assertEqual(events, ["enrichment", "staging"])
 
     def test_run_daily_stops_before_shortlist_when_candidate_pool_is_too_small(self):
         with tempfile.TemporaryDirectory() as tmp:

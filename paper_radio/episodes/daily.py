@@ -8,6 +8,16 @@ from paper_radio.agents.runner import run_job
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.core.io import read_json
 from paper_radio.core.paths import resolve_project_path
+from paper_radio.discovery.applied_assessment import (
+    AppliedAssessmentPlan,
+    AppliedPoolSummary,
+    build_applied_candidate_pool,
+    write_applied_assessment_job_manifests,
+)
+from paper_radio.discovery.applied_shortlist import (
+    read_applied_shortlist_paper_ids,
+    write_applied_shortlist_job_manifest,
+)
 from paper_radio.discovery.enrichment import enrich_candidate_batch
 from paper_radio.discovery.presets import (
     DEFAULT_DISCOVERY_PAGE_SIZE,
@@ -45,6 +55,11 @@ class DailyRunReport:
     run_date: str
     preset: str
     candidate_path: Path
+    applied_assessment_job_ids: list[str]
+    applied_assessment_paths: list[Path]
+    applied_assessment_jobs_run: int
+    applied_pool_path: Path | None
+    applied_pool_counts: dict[str, int]
     candidate_shortlist_job_id: str | None
     candidate_shortlist_path: Path | None
     candidate_shortlist_job_run: bool
@@ -69,6 +84,15 @@ class DailyRunReport:
             "run_date": self.run_date,
             "preset": self.preset,
             "candidate_path": self.candidate_path.as_posix(),
+            "applied_assessment_job_ids": self.applied_assessment_job_ids,
+            "applied_assessment_paths": [
+                path.as_posix() for path in self.applied_assessment_paths
+            ],
+            "applied_assessment_jobs_run": self.applied_assessment_jobs_run,
+            "applied_pool_path": (
+                self.applied_pool_path.as_posix() if self.applied_pool_path else None
+            ),
+            "applied_pool_counts": self.applied_pool_counts,
             "candidate_shortlist_job_id": self.candidate_shortlist_job_id,
             "candidate_shortlist_path": (
                 self.candidate_shortlist_path.as_posix() if self.candidate_shortlist_path else None
@@ -113,6 +137,15 @@ def _remove_candidate_batch(path: Path) -> None:
 
 def _candidate_paper_ids(candidate_path: Path) -> list[str]:
     return [str(candidate["paper_id"]) for candidate in read_json(candidate_path)]
+
+
+def _existing_candidate_paper_ids(candidate_path: Path) -> list[str]:
+    if not candidate_path.exists():
+        return []
+    try:
+        return _candidate_paper_ids(candidate_path)
+    except (KeyError, OSError, TypeError, UnicodeError, ValueError):
+        return []
 
 
 def _remove_candidate_artifacts(root: Path, paper_ids: list[str]) -> None:
@@ -221,6 +254,74 @@ def _ensure_candidate_shortlist(
     return plan.job_id, output_path, job_run, read_candidate_shortlist_paper_ids(output_path)
 
 
+def _ensure_applied_pool(
+    root: Path,
+    candidate_path: Path,
+    run_date: str,
+    agent: str,
+    fresh: bool,
+) -> tuple[AppliedPoolSummary, list[AppliedAssessmentPlan], int]:
+    plans = write_applied_assessment_job_manifests(
+        root,
+        candidate_path,
+        run_date=run_date,
+    )
+    if not plans:
+        raise RuntimeError(f"No applied assessment jobs were planned for daily run {run_date}")
+    jobs_run = 0
+    assessment_paths: list[Path] = []
+    for plan in plans:
+        output_path = resolve_project_path(root, plan.output_path)
+        assessment_paths.append(output_path)
+        jobs_run += int(
+            _ensure_agent_output(
+                root=root,
+                manifest_kind="applied_candidate_assessment",
+                job_id=plan.job_id,
+                output_path=output_path,
+                agent=agent,
+                fresh=fresh,
+            )
+        )
+    summary = build_applied_candidate_pool(
+        root,
+        candidate_path,
+        assessment_paths,
+        run_date=run_date,
+    )
+    return summary, plans, jobs_run
+
+
+def _ensure_applied_shortlist(
+    root: Path,
+    pool: AppliedPoolSummary,
+    episode_type: str,
+    agent: str,
+    fresh: bool,
+) -> tuple[str, Path, bool, list[str]]:
+    plan = write_applied_shortlist_job_manifest(
+        root,
+        pool.pool_path,
+        list(pool.assessment_paths),
+        episode_type=episode_type,
+    )
+    output_path = resolve_project_path(root, plan.output_path)
+    job_run = _ensure_agent_output(
+        root=root,
+        manifest_kind="applied_candidate_shortlist",
+        job_id=plan.job_id,
+        output_path=output_path,
+        agent=agent,
+        fresh=fresh,
+    )
+    return (
+        plan.job_id,
+        output_path,
+        job_run,
+        read_applied_shortlist_paper_ids(output_path),
+    )
+
+
 def _stage_shortlisted_candidates_for_review(
     root: Path,
     candidate_path: Path,
@@ -319,6 +420,39 @@ def run_daily(
 
     if fresh:
         _remove_path(root / episode_path)
+        if preset.name == "applied":
+            existing_candidate_path = candidate_path_for_preset(root, preset, run_date)
+            _remove_candidate_artifacts(
+                root,
+                _existing_candidate_paper_ids(existing_candidate_path),
+            )
+            for path in (
+                root
+                / "data"
+                / "triage"
+                / "applied-assessments"
+                / run_date
+                / preset.output_name,
+                root
+                / "data"
+                / "triage"
+                / "applied-pools"
+                / run_date
+                / f"{preset.output_name}.json",
+                root
+                / "data"
+                / "triage"
+                / "shortlists"
+                / run_date
+                / f"{preset.output_name}.json",
+                root
+                / "data"
+                / "triage"
+                / "evidence"
+                / run_date
+                / f"{preset.output_name}.json",
+            ):
+                _remove_path(path)
 
     resolved_candidate_path, reused_candidate_batch = _ensure_candidate_batch(
         root=root,
@@ -344,26 +478,55 @@ def run_daily(
             f"pulled {len(candidate_paper_ids)} papers, need at least {minimum_candidate_pool_size}"
         )
 
-    if not skip_enrichment:
-        enrich_candidate_batch(
+    if preset.name == "applied":
+        pool, assessment_plans, assessment_jobs_run = _ensure_applied_pool(
             root,
             resolved_candidate_path,
-            fresh=fresh,
-            include_hf=True,
+            run_date,
+            agent,
+            fresh,
+        )
+        triage_candidate_path = pool.pool_path
+        if not skip_enrichment:
+            enrich_candidate_batch(
+                root,
+                triage_candidate_path,
+                fresh=fresh,
+                include_hf=True,
+            )
+        shortlist_result = _ensure_applied_shortlist(
+            root,
+            pool,
+            selected_episode_type,
+            agent,
+            fresh,
+        )
+    else:
+        pool = None
+        assessment_plans = []
+        assessment_jobs_run = 0
+        triage_candidate_path = resolved_candidate_path
+        if not skip_enrichment:
+            enrich_candidate_batch(
+                root,
+                triage_candidate_path,
+                fresh=fresh,
+                include_hf=True,
+            )
+        shortlist_result = _ensure_candidate_shortlist(
+            root,
+            triage_candidate_path,
+            selected_episode_type,
+            agent,
+            fresh,
         )
 
     candidate_shortlist_job_id, candidate_shortlist_path, candidate_shortlist_job_run, shortlisted_paper_ids = (
-        _ensure_candidate_shortlist(
-            root=root,
-            candidate_path=resolved_candidate_path,
-            episode_type=selected_episode_type,
-            agent=agent,
-            fresh=fresh,
-        )
+        shortlist_result
     )
     review_candidate_paper_ids = _stage_shortlisted_candidates_for_review(
         root,
-        resolved_candidate_path,
+        triage_candidate_path,
         shortlisted_paper_ids,
         exclude_episode_path=episode_path,
         dedupe_against_episode_manifests=reused_candidate_batch,
@@ -418,6 +581,15 @@ def run_daily(
         run_date=run_date,
         preset=preset_name,
         candidate_path=resolved_candidate_path,
+        applied_assessment_job_ids=[plan.job_id for plan in assessment_plans],
+        applied_assessment_paths=(
+            [resolve_project_path(root, path) for path in pool.assessment_paths]
+            if pool is not None
+            else []
+        ),
+        applied_assessment_jobs_run=assessment_jobs_run,
+        applied_pool_path=pool.pool_path if pool is not None else None,
+        applied_pool_counts=dict(pool.counts) if pool is not None else {},
         candidate_shortlist_job_id=candidate_shortlist_job_id,
         candidate_shortlist_path=candidate_shortlist_path,
         candidate_shortlist_job_run=candidate_shortlist_job_run,
