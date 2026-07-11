@@ -151,6 +151,28 @@ APPLIED_CANDIDATE_SHORTLIST_SCHEMA: dict[str, Any] = {
                 "additionalProperties": False,
             },
         },
+        "diversity_exception": {
+            "type": "object",
+            "properties": {
+                "used": {"type": "boolean"},
+                "omitted_advance_lanes": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                },
+                "stronger_selected_paper_ids": {
+                    "type": "array",
+                    "items": {"type": "string"},
+                },
+                "rationale": {"type": "string"},
+            },
+            "required": [
+                "used",
+                "omitted_advance_lanes",
+                "stronger_selected_paper_ids",
+                "rationale",
+            ],
+            "additionalProperties": False,
+        },
         "portfolio_rationale": {"type": "string"},
         "notable_rejected_themes": {"type": "array", "items": {"type": "string"}},
         "citations": {"type": "array", "minItems": 1, "items": {"type": "string"}},
@@ -162,6 +184,7 @@ APPLIED_CANDIDATE_SHORTLIST_SCHEMA: dict[str, Any] = {
         "max_selected",
         "prior_angle_use",
         "selected_papers",
+        "diversity_exception",
         "portfolio_rationale",
         "notable_rejected_themes",
         "citations",

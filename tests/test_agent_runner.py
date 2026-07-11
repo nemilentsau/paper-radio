@@ -356,6 +356,12 @@ def substantive_applied_shortlist(
             "Prior episode angles were checked to avoid repeating the same workflow comparison."
         ),
         "selected_papers": selected_papers,
+        "diversity_exception": {
+            "used": False,
+            "omitted_advance_lanes": [],
+            "stronger_selected_paper_ids": [],
+            "rationale": "",
+        },
         "portfolio_rationale": (
             "The portfolio spans distinct primary domains while retaining strong applied evidence."
         ),
@@ -1654,6 +1660,7 @@ class AgentRunnerTest(unittest.TestCase):
             *default_applied_shortlist_candidates(),
             *applied_shortlist_candidates(
                 ("paper-robotics-two", "robotics", "advance", "central"),
+                ("paper-science", "scientific_discovery", "advance", "central"),
             ),
         ]
         record = substantive_applied_shortlist(
@@ -1665,6 +1672,207 @@ class AgentRunnerTest(unittest.TestCase):
             record,
             "selected papers must span at least 3 primary lanes",
             candidates=candidates,
+        )
+
+    def test_applied_shortlist_accepts_auditable_stronger_work_diversity_exception(self):
+        candidates = [
+            *default_applied_shortlist_candidates(),
+            *applied_shortlist_candidates(
+                ("paper-robotics-two", "robotics", "advance", "central"),
+                ("paper-science", "scientific_discovery", "advance", "central"),
+            ),
+        ]
+        record = substantive_applied_shortlist(
+            candidates,
+            selected_ids=["paper-robotics", "paper-robotics-two", "paper-medicine"],
+        )
+        record["diversity_exception"] = {
+            "used": True,
+            "omitted_advance_lanes": ["climate_energy", "scientific_discovery"],
+            "stronger_selected_paper_ids": ["paper-robotics", "paper-robotics-two"],
+            "rationale": (
+                "Both selected robotics papers have materially stronger workflow evidence than the omitted "
+                "climate and scientific-discovery papers, so replacing either would weaken the episode's "
+                "factual foundation."
+            ),
+        }
+
+        self.assert_applied_shortlist_accepted(record=record, candidates=candidates)
+
+    def test_applied_shortlist_rejects_missing_or_extra_diversity_exception_fields(self):
+        candidates = default_applied_shortlist_candidates()
+        cases = (
+            ("rationale", None, "diversity_exception is missing fields: rationale"),
+            ("notes", "extra", "diversity_exception has unexpected fields: notes"),
+        )
+        for field, value, expected in cases:
+            with self.subTest(field=field):
+                record = substantive_applied_shortlist(candidates)
+                diversity_exception = record["diversity_exception"]
+                assert isinstance(diversity_exception, dict)
+                if value is None:
+                    del diversity_exception[field]
+                else:
+                    diversity_exception[field] = value
+                self.assert_applied_shortlist_rejected(record, expected)
+
+    def test_applied_shortlist_rejects_unused_exception_for_underdiverse_selection(self):
+        candidates = [
+            *default_applied_shortlist_candidates(),
+            *applied_shortlist_candidates(
+                ("paper-robotics-two", "robotics", "advance", "central"),
+            ),
+        ]
+        record = substantive_applied_shortlist(
+            candidates,
+            selected_ids=["paper-robotics", "paper-robotics-two", "paper-medicine"],
+        )
+
+        self.assert_applied_shortlist_rejected(
+            record,
+            "selected papers must span at least 3 primary lanes or use a valid diversity_exception",
+            candidates=candidates,
+        )
+
+    def test_applied_shortlist_rejects_used_exception_when_unnecessary(self):
+        candidates = default_applied_shortlist_candidates()
+        record = substantive_applied_shortlist(candidates)
+        record["diversity_exception"] = {
+            "used": True,
+            "omitted_advance_lanes": [],
+            "stronger_selected_paper_ids": ["paper-robotics"],
+            "rationale": "The selected robotics paper has strong applied evidence for the episode.",
+        }
+
+        self.assert_applied_shortlist_rejected(
+            record,
+            (
+                "diversity_exception may be used only when the diversity antecedent is active "
+                "and selection spans fewer than 3 primary lanes"
+            ),
+        )
+
+    def test_applied_shortlist_rejects_used_exception_when_antecedent_is_inactive(self):
+        candidates = applied_shortlist_candidates(
+            ("paper-robotics-a", "robotics", "advance", "central"),
+            ("paper-robotics-b", "robotics", "advance", "central"),
+            ("paper-medicine", "bio_medicine", "advance", "central"),
+        )
+        record = substantive_applied_shortlist(candidates)
+        record["diversity_exception"] = {
+            "used": True,
+            "omitted_advance_lanes": [],
+            "stronger_selected_paper_ids": ["paper-robotics-a"],
+            "rationale": "The selected robotics paper has strong applied evidence for the episode.",
+        }
+
+        self.assert_applied_shortlist_rejected(
+            record,
+            "diversity_exception may be used only when the diversity antecedent is active",
+            candidates=candidates,
+        )
+
+    def test_applied_shortlist_rejects_wrong_or_duplicate_omitted_advance_lanes(self):
+        candidates = [
+            *default_applied_shortlist_candidates(),
+            *applied_shortlist_candidates(
+                ("paper-robotics-two", "robotics", "advance", "central"),
+                ("paper-science", "scientific_discovery", "advance", "central"),
+            ),
+        ]
+        for omitted_lanes in (
+            [],
+            ["climate_energy", "climate_energy"],
+            ["scientific_discovery", "climate_energy"],
+        ):
+            with self.subTest(omitted_lanes=omitted_lanes):
+                record = substantive_applied_shortlist(
+                    candidates,
+                    selected_ids=["paper-robotics", "paper-robotics-two", "paper-medicine"],
+                )
+                record["diversity_exception"] = {
+                    "used": True,
+                    "omitted_advance_lanes": omitted_lanes,
+                    "stronger_selected_paper_ids": ["paper-robotics"],
+                    "rationale": (
+                        "The selected robotics paper has materially stronger workflow evidence than omitted work."
+                    ),
+                }
+                self.assert_applied_shortlist_rejected(
+                    record,
+                    "omitted_advance_lanes must exactly equal",
+                    candidates=candidates,
+                )
+
+    def test_applied_shortlist_rejects_invalid_stronger_selected_paper_ids(self):
+        candidates = [
+            *default_applied_shortlist_candidates(),
+            *applied_shortlist_candidates(
+                ("paper-robotics-two", "robotics", "advance", "central"),
+            ),
+        ]
+        cases = (
+            ([], "must be a nonempty list"),
+            (["paper-robotics", "paper-robotics"], "must contain unique paper IDs"),
+            (["paper-unknown"], "must contain only selected paper IDs"),
+            (["paper-climate"], "must contain only selected paper IDs"),
+        )
+        for stronger_ids, expected in cases:
+            with self.subTest(stronger_ids=stronger_ids):
+                record = substantive_applied_shortlist(
+                    candidates,
+                    selected_ids=["paper-robotics", "paper-robotics-two", "paper-medicine"],
+                )
+                record["diversity_exception"] = {
+                    "used": True,
+                    "omitted_advance_lanes": ["climate_energy"],
+                    "stronger_selected_paper_ids": stronger_ids,
+                    "rationale": (
+                        "The selected robotics paper has materially stronger workflow evidence than omitted work."
+                    ),
+                }
+                self.assert_applied_shortlist_rejected(record, expected, candidates=candidates)
+
+    def test_applied_shortlist_rejects_short_or_placeholder_exception_rationale(self):
+        candidates = [
+            *default_applied_shortlist_candidates(),
+            *applied_shortlist_candidates(
+                ("paper-robotics-two", "robotics", "advance", "central"),
+            ),
+        ]
+        for rationale, expected in (
+            ("short", "too-short rationale"),
+            (
+                "This placeholder was emitted instead of an evidence comparison.",
+                "placeholder rationale",
+            ),
+        ):
+            with self.subTest(rationale=rationale):
+                record = substantive_applied_shortlist(
+                    candidates,
+                    selected_ids=["paper-robotics", "paper-robotics-two", "paper-medicine"],
+                )
+                record["diversity_exception"] = {
+                    "used": True,
+                    "omitted_advance_lanes": ["climate_energy"],
+                    "stronger_selected_paper_ids": ["paper-robotics"],
+                    "rationale": rationale,
+                }
+                self.assert_applied_shortlist_rejected(record, expected, candidates=candidates)
+
+    def test_applied_shortlist_requires_exact_unused_diversity_exception_state(self):
+        candidates = default_applied_shortlist_candidates()
+        record = substantive_applied_shortlist(candidates)
+        record["diversity_exception"] = {
+            "used": False,
+            "omitted_advance_lanes": ["climate_energy"],
+            "stronger_selected_paper_ids": [],
+            "rationale": "",
+        }
+
+        self.assert_applied_shortlist_rejected(
+            record,
+            "unused diversity_exception must equal",
         )
 
     def test_applied_shortlist_accepts_three_papers_when_advance_pool_has_two_primary_lanes(self):

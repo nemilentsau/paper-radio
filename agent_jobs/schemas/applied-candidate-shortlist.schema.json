@@ -18,6 +18,36 @@
       "minItems": 1,
       "type": "array"
     },
+    "diversity_exception": {
+      "additionalProperties": false,
+      "properties": {
+        "omitted_advance_lanes": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "rationale": {
+          "type": "string"
+        },
+        "stronger_selected_paper_ids": {
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
+        "used": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "used",
+        "omitted_advance_lanes",
+        "stronger_selected_paper_ids",
+        "rationale"
+      ],
+      "type": "object"
+    },
     "max_selected": {
       "type": "integer"
     },
@@ -124,6 +154,7 @@
     "max_selected",
     "prior_angle_use",
     "selected_papers",
+    "diversity_exception",
     "portfolio_rationale",
     "notable_rejected_themes",
     "citations",

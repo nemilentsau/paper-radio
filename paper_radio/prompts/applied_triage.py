@@ -147,8 +147,15 @@ Editorial policy:
 - Select primarily advance candidates. You may select at most two hold candidates, only for genuine uncertainty,
   exploration, useful contrast, or critique.
 - If advance candidates span at least three primary domain lanes and at least three papers are selected, preserve at
-  least three primary domain lanes in the selection. A primary lane is the first candidate_queries value. Do not force
-  lane diversity when it would displace clearly stronger applied work.
+  least three primary domain lanes in the selection. A primary lane is the first candidate_queries value.
+- Always return diversity_exception. When the selection preserves three primary lanes, or when the preceding diversity
+  rule does not apply, return exactly: {{"used": false, "omitted_advance_lanes": [],
+  "stronger_selected_paper_ids": [], "rationale": ""}}.
+- Do not force lane diversity when it would displace clearly stronger applied work. In that case only, set
+  diversity_exception.used to true; set omitted_advance_lanes to the sorted list of every available advance primary
+  lane omitted by the selection; set stronger_selected_paper_ids to one or more unique selected paper IDs whose
+  stronger evidence justifies the omission; and give a substantive rationale comparing that stronger evidence with
+  the omitted lane work. The exception is an auditable decision, not permission to ignore the diversity rule silently.
 - Organization and venue priors are never gates. Treat hf_daily_upvotes as a popularity signal, not a quality signal.
 - Keep research quality and podcast value as separate judgments.
 - Select fewer than 10 papers instead of adding filler, and never exceed the current maximum of {max_selected}.

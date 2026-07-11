@@ -1371,6 +1371,12 @@ class AppliedShortlistPlanningTest(unittest.TestCase):
                             {"paper_id": "paper-a", "title": "A"},
                             {"paper_id": "paper-b", "title": "B"},
                         ],
+                        "diversity_exception": {
+                            "used": False,
+                            "omitted_advance_lanes": [],
+                            "stronger_selected_paper_ids": [],
+                            "rationale": "",
+                        },
                         "portfolio_rationale": "Distinct workflows.",
                         "notable_rejected_themes": [],
                         "citations": ["data/triage/applied-pools/2026-07-11/arxiv.json"],
@@ -1490,6 +1496,10 @@ class AppliedShortlistPromptTest(unittest.TestCase):
             "do not force lane diversity when it would displace clearly stronger applied work",
             " ".join(prompt.lower().split()),
         )
+        self.assertIn("diversity_exception", prompt)
+        self.assertIn("omitted_advance_lanes", prompt)
+        self.assertIn("stronger_selected_paper_ids", prompt)
+        self.assertIn('"used": false', prompt.lower())
         self.assertIn("fewer than 10", prompt)
         self.assertIn("never exceed the current maximum of 1", prompt)
         self.assertIn("popularity signal, not a quality signal", prompt)

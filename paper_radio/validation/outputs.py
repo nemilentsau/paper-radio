@@ -108,10 +108,17 @@ APPLIED_CANDIDATE_SHORTLIST_FIELDS = {
     "max_selected",
     "prior_angle_use",
     "selected_papers",
+    "diversity_exception",
     "portfolio_rationale",
     "notable_rejected_themes",
     "citations",
     "missing_inputs",
+}
+APPLIED_CANDIDATE_SHORTLIST_DIVERSITY_EXCEPTION_FIELDS = {
+    "used",
+    "omitted_advance_lanes",
+    "stronger_selected_paper_ids",
+    "rationale",
 }
 APPLIED_CANDIDATE_SHORTLIST_ITEM_FIELDS = {
     "paper_id",
@@ -988,12 +995,105 @@ def validate_applied_candidate_shortlist_record(
         errors.append(
             f"{label} selected {selected_hold_count} hold papers, expected at most 2"
         )
-    if (
-        len(advance_primary_lanes) >= 3
-        and len(selected_papers) >= 3
-        and len(selected_primary_lanes) < 3
-    ):
-        errors.append(f"{label} selected papers must span at least 3 primary lanes")
+    diversity_antecedent_active = (
+        len(advance_primary_lanes) >= 3 and len(selected_papers) >= 3
+    )
+    underdiverse_selection = len(selected_primary_lanes) < 3
+    diversity_exception = record.get("diversity_exception")
+    exception_used: bool | None = None
+    if not isinstance(diversity_exception, Mapping):
+        errors.append(f"{label} diversity_exception must be an object")
+    else:
+        exception_missing = (
+            APPLIED_CANDIDATE_SHORTLIST_DIVERSITY_EXCEPTION_FIELDS
+            - set(diversity_exception)
+        )
+        exception_extra = (
+            set(diversity_exception)
+            - APPLIED_CANDIDATE_SHORTLIST_DIVERSITY_EXCEPTION_FIELDS
+        )
+        if exception_missing:
+            errors.append(
+                f"{label} diversity_exception is missing fields: "
+                f"{', '.join(sorted(exception_missing))}"
+            )
+        if exception_extra:
+            errors.append(
+                f"{label} diversity_exception has unexpected fields: "
+                f"{', '.join(sorted(exception_extra))}"
+            )
+        raw_exception_used = diversity_exception.get("used")
+        if not isinstance(raw_exception_used, bool):
+            errors.append(f"{label} diversity_exception used must be a boolean")
+        else:
+            exception_used = raw_exception_used
+
+        if exception_used is False:
+            unused_exception = {
+                "used": False,
+                "omitted_advance_lanes": [],
+                "stronger_selected_paper_ids": [],
+                "rationale": "",
+            }
+            if dict(diversity_exception) != unused_exception:
+                errors.append(
+                    f"{label} unused diversity_exception must equal "
+                    f"{unused_exception!r}"
+                )
+        elif exception_used is True:
+            if not diversity_antecedent_active or not underdiverse_selection:
+                errors.append(
+                    f"{label} diversity_exception may be used only when the diversity "
+                    "antecedent is active and selection spans fewer than 3 primary lanes"
+                )
+
+            expected_omitted_lanes = sorted(
+                advance_primary_lanes - selected_primary_lanes
+            )
+            omitted_lanes = diversity_exception.get("omitted_advance_lanes")
+            if omitted_lanes != expected_omitted_lanes:
+                errors.append(
+                    f"{label} diversity_exception omitted_advance_lanes must exactly equal "
+                    f"{expected_omitted_lanes!r}"
+                )
+
+            stronger_ids = diversity_exception.get("stronger_selected_paper_ids")
+            if not isinstance(stronger_ids, list) or not stronger_ids:
+                errors.append(
+                    f"{label} diversity_exception stronger_selected_paper_ids must be a nonempty list"
+                )
+            elif not all(
+                isinstance(paper_id, str)
+                and bool(paper_id.strip())
+                and paper_id == paper_id.strip()
+                for paper_id in stronger_ids
+            ):
+                errors.append(
+                    f"{label} diversity_exception stronger_selected_paper_ids must contain canonical strings"
+                )
+            else:
+                if len(stronger_ids) != len(set(stronger_ids)):
+                    errors.append(
+                        f"{label} diversity_exception stronger_selected_paper_ids must contain unique paper IDs"
+                    )
+                if not set(stronger_ids).issubset(seen_paper_ids):
+                    errors.append(
+                        f"{label} diversity_exception stronger_selected_paper_ids must contain only selected paper IDs"
+                    )
+
+            exception_rationale = diversity_exception.get("rationale")
+            if (
+                not isinstance(exception_rationale, str)
+                or len(exception_rationale.strip()) < MIN_SHORTLIST_TEXT_CHARS
+            ):
+                errors.append(f"{label} diversity_exception has too-short rationale")
+            elif _is_placeholder(exception_rationale):
+                errors.append(f"{label} diversity_exception has placeholder rationale")
+
+    if diversity_antecedent_active and underdiverse_selection and exception_used is not True:
+        errors.append(
+            f"{label} selected papers must span at least 3 primary lanes or use a valid diversity_exception"
+        )
 
     notable_rejected_themes = record.get("notable_rejected_themes")
     if not isinstance(notable_rejected_themes, list):

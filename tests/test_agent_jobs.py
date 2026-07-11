@@ -78,6 +78,19 @@ class AgentJobsTest(unittest.TestCase):
         )
         self.assertEqual(assessment_items["outcome"]["enum"], ["advance", "hold", "drop"])
         self.assertEqual(applied_shortlist_schema["properties"]["selected_papers"]["maxItems"], 10)
+        diversity_exception = applied_shortlist_schema["properties"]["diversity_exception"]
+        self.assertEqual(
+            diversity_exception["required"],
+            [
+                "used",
+                "omitted_advance_lanes",
+                "stronger_selected_paper_ids",
+                "rationale",
+            ],
+        )
+        self.assertFalse(diversity_exception["additionalProperties"])
+        self.assertEqual(diversity_exception["properties"]["used"], {"type": "boolean"})
+        self.assertIn("diversity_exception", applied_shortlist_schema["required"])
         self.assertIn("selected_papers", shortlist_schema["required"])
         self.assertEqual(shortlist_schema["properties"]["selected_papers"]["maxItems"], 10)
         self.assertEqual(

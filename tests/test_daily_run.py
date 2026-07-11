@@ -201,6 +201,12 @@ class DailyRunTest(unittest.TestCase):
                         }
                         for index, paper_id in enumerate(selected_ids)
                     ],
+                    "diversity_exception": {
+                        "used": False,
+                        "omitted_advance_lanes": [],
+                        "stronger_selected_paper_ids": [],
+                        "rationale": "",
+                    },
                     "portfolio_rationale": (
                         "The portfolio keeps the strongest applied evidence across distinct workflows."
                     ),

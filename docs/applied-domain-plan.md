@@ -143,6 +143,14 @@ primary-lane diversity or an explicit stronger-work exception, structured
 applied evidence, and exact pool/assessment lineage. Prompt prose is not the
 only enforcement boundary.
 
+Every shortlist therefore includes a required `diversity_exception` object.
+The ordinary state is exactly `used: false` with empty omitted-lane and
+stronger-paper lists plus an empty rationale. A used exception is accepted only
+when the diversity rule applies and the selection spans fewer than three
+primary lanes; it must name the exact omitted advance lanes, identify the
+selected papers whose stronger evidence would be displaced, and provide a
+substantive rationale.
+
 ## Stage 6: Preserve Review-Backed Production
 
 Only shortlisted papers are staged, fetched, and reviewed. Each PDF review
