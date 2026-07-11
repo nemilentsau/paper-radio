@@ -9,8 +9,8 @@ critique, and dossier writing. NotebookLM is only the final audio renderer.
 The current system can:
 
 1. Pull arXiv candidates through discovery presets.
-2. Use the same shortlist, fetch, review, selection, and dossier pipeline for frontier and applied runs.
-3. Shortlist candidates, review the shortlisted papers, and select the episode from reviews.
+2. Assess every applied-domain candidate from its complete abstract before spending enrichment or review budget.
+3. Shortlist candidates, review the shortlisted papers in isolation, and select the episode from reviews.
 4. Fetch PDFs and extracted full text.
 5. Generate compact paper review records with separate research and podcast scores.
 6. Select which durable memory cards should guide the episode.
@@ -37,6 +37,8 @@ Working today:
 - basic promoted memory: episode notes, durable cards, vocab validation, and
   explicit memory-card selection before dossier generation
 - arXiv discovery presets for frontier ML and applied-domain ML
+- complete applied-domain abstract assessment with explicit `advance`, `hold`, and `drop` outcomes
+- a validated applied editorial shortlist of at most ten papers, including at most two `hold` papers
 - lightweight post-audio review templates for listener feedback
 
 Planned next:
@@ -117,11 +119,33 @@ uv run python -m paper_radio.cli daily-run \
 Add `--fresh` when you want to delete the run-date candidate batch, episode
 folder, and candidate-derived artifacts before rerunning.
 
-For applied-domain episodes, switch only the preset:
+For applied-domain episodes, switch the preset. The production path is:
+
+```text
+domain-only submitted-date discovery
+-> complete abstract assessment for every candidate
+-> advance/hold pool
+-> affiliation/venue/popularity enrichment
+-> applied editorial shortlist (maximum 10)
+-> isolated PDF reviews
+-> review-backed episode selection and dossier
+```
+
+The assessment jobs partition candidates into deterministic groups of at most
+40 for context management. **Forty is not a production candidate cap:** every
+candidate in the exhausted submitted-date window must appear exactly once in a
+validated assessment before the pool is built. `drop` candidates do not enter
+enrichment or review, but remain auditable in the original candidate batch and
+assessment outputs. The shortlist may send at most two `hold` candidates and
+at most ten total papers to isolated full review.
+
+For example, this exact-date applied run discovers all configured domain papers
+submitted on July 9, 2026, while storing run artifacts under July 11:
 
 ```bash
 uv run python -m paper_radio.cli daily-run \
-  --run-date 2026-05-21 \
+  --run-date 2026-07-11 \
+  --candidate-date 2026-07-09 \
   --preset applied \
   --episode-slug 02_applied_domain_ml_roundup \
   --title "Applied-domain ML roundup" \
@@ -141,10 +165,11 @@ and retry later or reuse a cached candidate batch.
 
 Discovery presets live in `config/discovery_presets.yaml`. `frontier` and
 `applied` use the same D-1/D-2/D-3 submitted-date policy. The applied preset has
-ten category-bounded queries; each query uses Boolean `AND` between a non-AI
-domain category group and an AI/ML category group. The candidate pull does not
-hard-filter abstracts with keyword rules; the shared candidate-shortlist job
-decides which category-pulled papers deserve full review.
+ten domain-only category queries and does not require an AI/ML arXiv cross-list.
+AI relevance is decided from each paper's complete title and abstract through
+the structured applied assessment, not by a keyword filter or category gate.
+The generic frontier enrichment and shortlist path is unchanged and never
+creates applied assessment or applied-shortlist jobs.
 
 All candidate lanes exclude papers that already appear in prior episode
 manifests before writing `data/candidates/...`. This applies to core CS pulls
@@ -230,7 +255,8 @@ uv run python -m paper_radio.cli candidate-preset \
   --candidate-date 2026-05-24
 ```
 
-Discover applied-domain ML/foundation-model candidates:
+Discover the complete domain-only applied candidate universe without running
+assessment or episode production:
 
 ```bash
 uv run python -m paper_radio.cli candidate-preset \
