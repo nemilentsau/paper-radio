@@ -11,7 +11,12 @@ from paper_radio.discovery.applied_assessment import (
     build_applied_candidate_pool,
     write_applied_assessment_job_manifests,
 )
-from paper_radio.episodes.daily import _ensure_applied_pool, run_daily
+from paper_radio.episodes.daily import (
+    _ensure_applied_pool,
+    _remove_candidate_artifacts,
+    _stage_shortlisted_candidates_for_review,
+    run_daily,
+)
 from paper_radio.episodes.planning import EpisodeJobPlan
 from paper_radio.records.candidates import CandidatePaths
 from paper_radio.records.papers import PaperRecord, write_paper_record
@@ -1178,6 +1183,50 @@ class DailyRunTest(unittest.TestCase):
 
             self.assertEqual(victim.read_text(encoding="utf-8"), "must survive")
 
+    def test_candidate_cleanup_unlinks_external_leaf_symlink_before_staging(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            container = Path(tmp)
+            root = container / "project"
+            root.mkdir()
+            paper_id = "arxiv-2607.12345"
+            candidate_path = self.write_candidates(root, "2026-07-11", [paper_id])
+            victim = container / "victim.json"
+            victim.write_text("must survive", encoding="utf-8")
+            artifact_path = root / "data/papers" / f"{paper_id}.json"
+            artifact_path.parent.mkdir(parents=True)
+            artifact_path.symlink_to(victim)
+
+            _remove_candidate_artifacts(root, [paper_id])
+
+            self.assertFalse(artifact_path.is_symlink())
+            self.assertEqual(victim.read_text(encoding="utf-8"), "must survive")
+            staged_ids = _stage_shortlisted_candidates_for_review(
+                root,
+                candidate_path,
+                [paper_id],
+            )
+            self.assertEqual(staged_ids, [paper_id])
+            self.assertTrue(artifact_path.is_file())
+            self.assertFalse(artifact_path.is_symlink())
+            self.assertEqual(victim.read_text(encoding="utf-8"), "must survive")
+
+    def test_candidate_cleanup_fails_closed_when_owned_base_resolves_outside_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            container = Path(tmp)
+            root = container / "project"
+            (root / "data").mkdir(parents=True)
+            external_papers = container / "external-papers"
+            external_papers.mkdir()
+            paper_id = "arxiv-2607.12345"
+            victim = external_papers / f"{paper_id}.json"
+            victim.write_text("must survive", encoding="utf-8")
+            (root / "data/papers").symlink_to(external_papers, target_is_directory=True)
+
+            with self.assertRaisesRegex(RuntimeError, "owned artifact directory"):
+                _remove_candidate_artifacts(root, [paper_id])
+
+            self.assertEqual(victim.read_text(encoding="utf-8"), "must survive")
+
     def test_applied_fresh_custom_batch_cleans_only_its_artifact_namespace(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1242,6 +1291,46 @@ class DailyRunTest(unittest.TestCase):
                     preset_name="applied",
                     fresh=True,
                 )
+
+    def test_applied_custom_batch_rejects_unsafe_stem_before_deleting_state(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source_path = self.write_applied_candidates(root, "2026-07-11", count=10)
+            unsafe_path = source_path.with_name("...json")
+            unsafe_path.write_bytes(source_path.read_bytes())
+            unsafe_bytes = unsafe_path.read_bytes()
+            unsafe_paper_id = json.loads(unsafe_path.read_text())[0]["paper_id"]
+            protected_paths = [
+                root
+                / "episodes/2026-07-11/02_applied_domain_ml_roundup/existing.txt",
+                root
+                / "data/triage/applied-assessments/2026-07-10/"
+                "arxiv_applied_domain/existing.json",
+                root / "data/triage/applied-pools/2026-07-11/arxiv_applied_domain.json",
+                root / "data/triage/shortlists/2026-07-11/sibling.json",
+                root / "data/papers" / f"{unsafe_paper_id}.json",
+            ]
+            for path in protected_paths:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("must survive", encoding="utf-8")
+
+            with (
+                patch(
+                    "paper_radio.episodes.daily._ensure_applied_pool",
+                    side_effect=AssertionError("unsafe namespace must stop before planning"),
+                ),
+                self.assertRaisesRegex(ValueError, "applied artifact namespace"),
+            ):
+                run_daily(
+                    root=root,
+                    run_date="2026-07-11",
+                    candidate_path=unsafe_path,
+                    preset_name="applied",
+                    fresh=True,
+                )
+
+            self.assertTrue(all(path.read_text(encoding="utf-8") == "must survive" for path in protected_paths))
+            self.assertEqual(unsafe_path.read_bytes(), unsafe_bytes)
 
     def test_applied_run_never_enriches_or_stages_dropped_candidates(self):
         with tempfile.TemporaryDirectory() as tmp:

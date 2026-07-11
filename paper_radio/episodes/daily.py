@@ -149,9 +149,36 @@ def _existing_candidate_paper_ids(candidate_path: Path) -> list[str]:
 
 
 def _remove_candidate_artifacts(root: Path, paper_ids: list[str]) -> None:
-    resolved_root = root.resolve()
+    owned_bases = (
+        root / "data" / "papers",
+        root / "data" / "papers" / "pdfs",
+        root / "data" / "papers" / "fulltext",
+        root / "data" / "reviews",
+    )
+    try:
+        resolved_root = root.resolve()
+        for owned_base in owned_bases:
+            if (
+                owned_base.is_symlink()
+                and not owned_base.is_dir()
+                or owned_base.exists()
+                and not owned_base.is_dir()
+            ):
+                raise RuntimeError(f"Owned artifact directory is not usable: {owned_base}")
+        resolved_bases = {owned_base: owned_base.resolve() for owned_base in owned_bases}
+        for resolved_base in resolved_bases.values():
+            resolved_base.relative_to(resolved_root)
+    except (OSError, RuntimeError, ValueError) as error:
+        raise RuntimeError(
+            "Candidate cleanup owned artifact directory must resolve inside the project root"
+        ) from error
+
     for paper_id in paper_ids:
-        if not paper_id or Path(paper_id).name != paper_id:
+        if (
+            not paper_id
+            or paper_id in {".", ".."}
+            or Path(paper_id).name != paper_id
+        ):
             continue
         for owned_base, filename in (
             (root / "data" / "papers", f"{paper_id}.json"),
@@ -160,15 +187,28 @@ def _remove_candidate_artifacts(root: Path, paper_ids: list[str]) -> None:
             (root / "data" / "papers" / "fulltext", f"{paper_id}.txt"),
             (root / "data" / "reviews", f"{paper_id}.json"),
         ):
+            path = owned_base / filename
             try:
-                resolved_base = owned_base.resolve()
-                resolved_base.relative_to(resolved_root)
-                path = owned_base / filename
-                if path.resolve().parent != resolved_base:
+                if path.is_symlink():
+                    path.unlink()
                     continue
-            except (OSError, RuntimeError, ValueError):
-                continue
+                if path.resolve().parent != resolved_bases[owned_base]:
+                    raise RuntimeError(
+                        f"Candidate cleanup target escapes owned artifact directory: {path}"
+                    )
+            except (OSError, RuntimeError) as error:
+                raise RuntimeError(f"Cannot safely clean candidate artifact: {path}") from error
             _remove_path(path)
+
+
+def _validate_applied_artifact_namespace(output_name: str) -> str:
+    if (
+        not output_name
+        or output_name in {".", ".."}
+        or Path(output_name).name != output_name
+    ):
+        raise ValueError(f"Unsafe applied artifact namespace: {output_name!r}")
+    return output_name
 
 
 def _remove_applied_triage_artifacts(
@@ -176,6 +216,7 @@ def _remove_applied_triage_artifacts(
     run_date: str,
     output_name: str,
 ) -> None:
+    output_name = _validate_applied_artifact_namespace(output_name)
     for path in (
         root
         / "data"
@@ -458,6 +499,16 @@ def run_daily(
     if not run_date:
         raise ValueError("run_date is required")
     preset = load_discovery_preset(root, preset_name)
+    applied_artifact_namespace: str | None = None
+    if preset.name == "applied":
+        namespace_source = (
+            resolve_project_path(root, candidate_path).stem
+            if candidate_path is not None
+            else preset.output_name
+        )
+        applied_artifact_namespace = _validate_applied_artifact_namespace(
+            namespace_source
+        )
     selected_episode_slug = episode_slug or preset.default_episode_slug
     selected_episode_type = episode_type or preset.default_episode_type
     selected_title = title or preset.title_for_run_date(run_date)
@@ -466,6 +517,8 @@ def run_daily(
     if fresh:
         _remove_path(root / episode_path)
         if preset.name == "applied" and candidate_path is None:
+            if applied_artifact_namespace is None:
+                raise AssertionError("Applied artifact namespace was validated")
             existing_candidate_path = candidate_path_for_preset(root, preset, run_date)
             _remove_candidate_artifacts(
                 root,
@@ -474,7 +527,7 @@ def run_daily(
             _remove_applied_triage_artifacts(
                 root,
                 run_date,
-                preset.output_name,
+                applied_artifact_namespace,
             )
 
     resolved_candidate_path, reused_candidate_batch = _ensure_candidate_batch(
@@ -488,14 +541,20 @@ def run_daily(
         preset_name=preset_name,
         candidate_path=candidate_path,
     )
+    if preset.name == "applied":
+        applied_artifact_namespace = _validate_applied_artifact_namespace(
+            resolved_candidate_path.stem
+        )
     candidate_paper_ids = _candidate_paper_ids(resolved_candidate_path)
     if fresh:
         _remove_candidate_artifacts(root, candidate_paper_ids)
         if preset.name == "applied" and candidate_path is not None:
+            if applied_artifact_namespace is None:
+                raise AssertionError("Applied artifact namespace was validated")
             _remove_applied_triage_artifacts(
                 root,
                 run_date,
-                resolved_candidate_path.stem,
+                applied_artifact_namespace,
             )
     if not candidate_paper_ids:
         raise RuntimeError(f"No candidate papers were pulled for daily run {run_date}")
