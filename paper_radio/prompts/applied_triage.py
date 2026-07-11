@@ -155,9 +155,11 @@ Editorial policy:
   diversity_exception.used to true; set omitted_advance_lanes to the sorted list of every available advance primary
   lane omitted by the selection; set stronger_selected_paper_ids to one or more unique selected advance paper IDs from
   an overrepresented primary lane, meaning more than one selected paper occupies that lane. These must be actual papers
-  that could be swapped out to restore diversity. Give a rationale of at least 80 characters that mentions verbatim
-  every omitted lane and every stronger selected paper ID, comparing their evidence directly. The exception is an
-  auditable decision, not permission to ignore the diversity rule silently.
+  that could be swapped out to restore diversity. Name at least one such stronger advance paper for every replacement
+  required to reach three selected primary lanes: `3 - number of selected primary lanes`.
+- For a used diversity exception, give a rationale of at least 80 characters that mentions verbatim every omitted lane
+  and every stronger selected paper ID, comparing their evidence directly. The exception is an auditable decision, not
+  permission to ignore the diversity rule silently.
 - The selected portfolio must contain strictly more advance papers than hold papers. This does not require filling the
   maximum selection size; a concise portfolio still has a fixed editorial attention budget.
 - Organization and venue priors are never gates. Treat hf_daily_upvotes as a popularity signal, not a quality signal.

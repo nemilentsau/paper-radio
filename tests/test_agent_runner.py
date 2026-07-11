@@ -1961,6 +1961,59 @@ class AgentRunnerTest(unittest.TestCase):
 
         self.assert_applied_shortlist_accepted(record=record, candidates=candidates)
 
+    def test_applied_shortlist_rejects_incomplete_multi_lane_displacement_evidence(self):
+        candidates = [
+            *default_applied_shortlist_candidates(),
+            *applied_shortlist_candidates(
+                ("paper-robotics-two", "robotics", "advance", "central"),
+                ("paper-robotics-three", "robotics", "advance", "central"),
+            ),
+        ]
+        record = substantive_applied_shortlist(
+            candidates,
+            selected_ids=["paper-robotics", "paper-robotics-two", "paper-robotics-three"],
+        )
+        record["diversity_exception"] = {
+            "used": True,
+            "omitted_advance_lanes": ["bio_medicine", "climate_energy"],
+            "stronger_selected_paper_ids": ["paper-robotics"],
+            "rationale": (
+                "paper-robotics has stronger evidence than the omitted bio_medicine and climate_energy work, "
+                "but this explanation names only one selected replacement candidate."
+            ),
+        }
+
+        self.assert_applied_shortlist_rejected(
+            record,
+            "must name at least 2 unique valid displacement papers to restore 3 primary lanes",
+            candidates=candidates,
+        )
+
+    def test_applied_shortlist_accepts_complete_multi_lane_displacement_evidence(self):
+        candidates = [
+            *default_applied_shortlist_candidates(),
+            *applied_shortlist_candidates(
+                ("paper-robotics-two", "robotics", "advance", "central"),
+                ("paper-robotics-three", "robotics", "advance", "central"),
+            ),
+        ]
+        record = substantive_applied_shortlist(
+            candidates,
+            selected_ids=["paper-robotics", "paper-robotics-two", "paper-robotics-three"],
+        )
+        record["diversity_exception"] = {
+            "used": True,
+            "omitted_advance_lanes": ["bio_medicine", "climate_energy"],
+            "stronger_selected_paper_ids": ["paper-robotics", "paper-robotics-two"],
+            "rationale": (
+                "paper-robotics and paper-robotics-two each have stronger evidence than the omitted "
+                "bio_medicine and climate_energy work, naming both papers that would be replaced to restore "
+                "three primary lanes."
+            ),
+        }
+
+        self.assert_applied_shortlist_accepted(record=record, candidates=candidates)
+
     def test_applied_shortlist_rejects_exception_rationale_below_80_character_boundary(self):
         candidates = [
             *default_applied_shortlist_candidates(),

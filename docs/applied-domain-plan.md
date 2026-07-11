@@ -151,8 +151,10 @@ stronger-paper lists plus an empty rationale. A used exception is accepted only
 when the diversity rule applies and the selection spans fewer than three
 primary lanes; it must name the exact omitted advance lanes, identify the
 selected `advance` papers from an overrepresented lane whose stronger evidence
-would be displaced, and provide a rationale of at least 80 characters that
-mentions every omitted lane and stronger selected paper ID verbatim.
+would be displaced. It must name one valid stronger paper for every replacement
+needed to restore three selected primary lanes, and provide a rationale of at
+least 80 characters that mentions every omitted lane and stronger selected
+paper ID verbatim.
 
 ## Stage 6: Preserve Review-Backed Production
 

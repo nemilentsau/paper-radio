@@ -1502,6 +1502,7 @@ class AppliedShortlistPromptTest(unittest.TestCase):
         self.assertIn('"used": false', prompt.lower())
         self.assertIn("at least 80 characters", prompt)
         self.assertIn("mentions verbatim", prompt)
+        self.assertIn("3 - number of selected primary lanes", prompt)
         self.assertIn("strictly more advance papers than hold papers", prompt)
         self.assertIn("fewer than 10", prompt)
         self.assertIn("never exceed the current maximum of 1", prompt)

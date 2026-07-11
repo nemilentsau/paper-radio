@@ -1109,6 +1109,17 @@ def validate_applied_candidate_shortlist_record(
                         f"{label} diversity_exception stronger_selected_paper_ids must identify "
                         "selected advance papers from overrepresented primary lanes"
                     )
+                if diversity_antecedent_active and underdiverse_selection:
+                    required_displacement_count = 3 - len(selected_primary_lanes)
+                    valid_displacement_ids = set(stronger_ids).intersection(
+                        displacement_candidate_ids
+                    )
+                    if len(valid_displacement_ids) < required_displacement_count:
+                        errors.append(
+                            f"{label} diversity_exception must name at least "
+                            f"{required_displacement_count} unique valid displacement papers "
+                            "to restore 3 primary lanes"
+                        )
 
             exception_rationale = diversity_exception.get("rationale")
             if (
