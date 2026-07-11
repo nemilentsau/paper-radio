@@ -1486,6 +1486,10 @@ class AppliedShortlistPromptTest(unittest.TestCase):
         self.assertIn("advance", prompt)
         self.assertIn("hold", prompt)
         self.assertIn("three primary domain lanes", prompt)
+        self.assertIn(
+            "do not force lane diversity when it would displace clearly stronger applied work",
+            " ".join(prompt.lower().split()),
+        )
         self.assertIn("fewer than 10", prompt)
         self.assertIn("never exceed the current maximum of 1", prompt)
         self.assertIn("popularity signal, not a quality signal", prompt)

@@ -147,7 +147,8 @@ Editorial policy:
 - Select primarily advance candidates. You may select at most two hold candidates, only for genuine uncertainty,
   exploration, useful contrast, or critique.
 - If advance candidates span at least three primary domain lanes and at least three papers are selected, preserve at
-  least three primary domain lanes in the selection. A primary lane is the first candidate_queries value.
+  least three primary domain lanes in the selection. A primary lane is the first candidate_queries value. Do not force
+  lane diversity when it would displace clearly stronger applied work.
 - Organization and venue priors are never gates. Treat hf_daily_upvotes as a popularity signal, not a quality signal.
 - Keep research quality and podcast value as separate judgments.
 - Select fewer than 10 papers instead of adding filler, and never exceed the current maximum of {max_selected}.
