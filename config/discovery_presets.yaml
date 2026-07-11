@@ -22,49 +22,39 @@ presets:
         label: Bio, medicine, and clinical workflows
         category_groups:
           - [q-bio.QM, q-bio.GN, q-bio.NC]
-          - [cs.LG, cs.CL, cs.AI, cs.CV, stat.ML]
       - name: clinical_translational
         label: Clinical translation, medical imaging, and biomedical workflows
         category_groups:
           - [q-bio.TO, q-bio.CB, q-bio.MN, physics.med-ph]
-          - [cs.LG, cs.CL, cs.AI, cs.CV, stat.ML]
       - name: chemistry_materials
         label: Chemistry and materials workflows
         category_groups:
           - [physics.chem-ph, cond-mat.mtrl-sci]
-          - [cs.LG, cs.AI, stat.ML]
       - name: earth_climate_weather
         label: Earth, climate, and weather systems
         category_groups:
           - [physics.ao-ph, physics.geo-ph, astro-ph.EP]
-          - [cs.LG, cs.AI, cs.CV, stat.ML]
       - name: finance_modeling
         label: Finance and economic modeling workflows
         category_groups:
           - [q-fin.CP, q-fin.EC, q-fin.GN, q-fin.PM, q-fin.RM, econ.EM]
-          - [cs.LG, cs.AI, stat.ML]
       - name: remote_sensing_geospatial
         label: Remote sensing and geospatial workflows
         category_groups:
           - [eess.IV, eess.SP, physics.geo-ph]
-          - [cs.LG, cs.CV, cs.AI, stat.ML]
       - name: robotics_autonomy
         label: Robotics, autonomy, and control workflows
         category_groups:
           - [cs.RO, eess.SY]
-          - [cs.LG, cs.AI, cs.CV, stat.ML]
       - name: scientific_discovery
         label: Scientific literature and discovery workflows
         category_groups:
           - [q-bio.QM, physics.chem-ph, cond-mat.mtrl-sci, astro-ph.CO, physics.comp-ph]
-          - [cs.LG, cs.CL, cs.AI, cs.DL, cs.IR, stat.ML]
       - name: security_software_operations
         label: Security, software, and infrastructure operations
         category_groups:
           - [cs.CR, cs.SE, cs.DC]
-          - [cs.LG, cs.CL, cs.AI, stat.ML]
       - name: social_policy_human_systems
         label: Social, policy, education, and human-system workflows
         category_groups:
           - [cs.CY, cs.HC, econ.GN, stat.AP, physics.soc-ph]
-          - [cs.LG, cs.CL, cs.AI, stat.ML]
