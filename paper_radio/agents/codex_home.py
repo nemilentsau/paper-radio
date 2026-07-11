@@ -74,12 +74,14 @@ def run_codex_command(
     check: bool = True,
     timeout: float | None = None,
 ) -> subprocess.CompletedProcess[Any]:
-    if command[:2] != ["codex", "exec"]:
+    required_prefix = ["codex", "exec", "--ephemeral", "--ignore-user-config"]
+    if command[:2] != required_prefix[:2]:
         raise ValueError("shared Codex launcher requires a 'codex exec' command")
-    required_flags = {"--ephemeral", "--ignore-user-config"}
-    missing_flags = sorted(required_flags.difference(command))
-    if missing_flags:
-        raise ValueError(f"Codex command is missing required isolation flags: {', '.join(missing_flags)}")
+    if command[:4] != required_prefix:
+        raise ValueError(
+            "Codex command is missing required isolation flags immediately after 'codex exec': "
+            "--ephemeral, --ignore-user-config"
+        )
 
     with isolated_codex_environment() as isolated:
         return subprocess.run(

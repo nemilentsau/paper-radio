@@ -130,6 +130,21 @@ class CodexHomeTest(unittest.TestCase):
                 cwd=Path.cwd(),
             )
 
+    def test_shared_launcher_rejects_isolation_flag_used_only_as_prompt_text(self):
+        command = [
+            "codex",
+            "exec",
+            "--ignore-user-config",
+            "--",
+            "--ephemeral",
+        ]
+
+        with patch("paper_radio.agents.codex_home.subprocess.run") as run:
+            with self.assertRaisesRegex(ValueError, "missing required isolation flags"):
+                codex_home.run_codex_command(command, cwd=Path.cwd())
+
+        run.assert_not_called()
+
     def test_shared_launcher_uses_temporary_home_and_preserves_subprocess_options(self):
         with tempfile.TemporaryDirectory() as tmp:
             source_codex_home = Path(tmp) / "source-codex"
