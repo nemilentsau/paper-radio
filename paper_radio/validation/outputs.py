@@ -2,7 +2,7 @@ import json
 import re
 from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeGuard
 
 from paper_radio.core.io import read_json
 from paper_radio.core.paths import display_path, resolve_project_path
@@ -248,6 +248,14 @@ def _job_items(job: Mapping[str, object], field: str) -> list[object]:
     return []
 
 
+def _is_nonempty_unpadded_string_list(value: object) -> TypeGuard[list[str]]:
+    return (
+        isinstance(value, list)
+        and bool(value)
+        and all(isinstance(item, str) and bool(item.strip()) and item == item.strip() for item in value)
+    )
+
+
 def _string_errors(record: Mapping[str, Any], fields: Sequence[str], label: str) -> list[str]:
     errors: list[str] = []
     for field in fields:
@@ -351,9 +359,7 @@ def validate_applied_candidate_assessment_record(
             errors.append(f"candidate source has duplicate candidate paper_id {paper_id!r}")
             continue
         candidate_queries = candidate.get("candidate_queries")
-        if not isinstance(candidate_queries, list) or not all(
-            isinstance(query, str) and bool(query) for query in candidate_queries
-        ):
+        if not _is_nonempty_unpadded_string_list(candidate_queries):
             errors.append(f"{source_label} has invalid candidate_queries")
             continue
         candidate_queries_by_id[paper_id] = list(candidate_queries)
@@ -361,16 +367,23 @@ def validate_applied_candidate_assessment_record(
     for paper_id in job_paper_ids:
         if not isinstance(paper_id, str) or paper_id not in candidate_queries_by_id:
             errors.append(f"job paper_id {paper_id!r} is missing from the candidate source")
+            continue
+        if candidate_queries_by_id[paper_id][0] != domain_lane:
+            errors.append(
+                f"job paper_id {paper_id!r} primary candidate query must match job domain_lane {domain_lane!r}"
+            )
 
     assessments = record.get("assessments")
     if not isinstance(assessments, list):
         errors.append(f"{label} field `assessments` must be a list")
         assessments = []
     seen_paper_ids: set[str] = set()
+    assessment_paper_ids: list[object] = []
     for index, assessment in enumerate(assessments):
         item_label = f"assessments[{index}]"
         if not isinstance(assessment, Mapping):
             errors.append(f"{label} {item_label} must be an object")
+            assessment_paper_ids.append(None)
             continue
         item_missing = APPLIED_CANDIDATE_ASSESSMENT_ITEM_FIELDS - set(assessment)
         item_extra = set(assessment) - APPLIED_CANDIDATE_ASSESSMENT_ITEM_FIELDS
@@ -379,7 +392,12 @@ def validate_applied_candidate_assessment_record(
         if item_extra:
             errors.append(f"{label} {item_label} has unexpected fields: {', '.join(sorted(item_extra))}")
 
+        domain_lanes = assessment.get("domain_lanes")
+        if not _is_nonempty_unpadded_string_list(domain_lanes):
+            errors.append(f"{label} {item_label} has invalid domain_lanes")
+
         paper_id = assessment.get("paper_id")
+        assessment_paper_ids.append(paper_id)
         if not isinstance(paper_id, str):
             errors.append(f"{label} {item_label} has invalid paper_id {paper_id!r}")
         else:
@@ -389,7 +407,7 @@ def validate_applied_candidate_assessment_record(
                 errors.append(f"{label} repeats paper_id {paper_id!r}")
             seen_paper_ids.add(paper_id)
             expected_domain_lanes = candidate_queries_by_id.get(paper_id)
-            if expected_domain_lanes is not None and assessment.get("domain_lanes") != expected_domain_lanes:
+            if expected_domain_lanes is not None and domain_lanes != expected_domain_lanes:
                 errors.append(
                     f"{label} {item_label} domain_lanes must exactly match source candidate_queries"
                 )
@@ -460,14 +478,19 @@ def validate_applied_candidate_assessment_record(
     missing_assessment_ids = [paper_id for paper_id in job_paper_ids if paper_id not in seen_paper_ids]
     if missing_assessment_ids:
         errors.append(f"{label} is missing assessment paper_ids: {', '.join(map(str, missing_assessment_ids))}")
+    if assessment_paper_ids != job_paper_ids:
+        errors.append(f"{label} assessment paper_ids must exactly match the ordered job paper_ids")
 
     if record.get("missing_inputs") != []:
         errors.append(f"{label} missing_inputs must equal []")
     citations = record.get("citations")
     if not isinstance(citations, list):
         errors.append(f"{label} field `citations` must be a list")
-    elif candidate_path not in citations:
-        errors.append(f"{label} citations must include {candidate_path}")
+    else:
+        if not all(isinstance(citation, str) and bool(citation.strip()) for citation in citations):
+            errors.append(f"{label} citations must contain nonempty strings")
+        if candidate_path not in citations:
+            errors.append(f"{label} citations must include {candidate_path}")
 
     if errors:
         raise OutputValidationError("Applied assessment output is not production-ready:\n- " + "\n- ".join(errors))

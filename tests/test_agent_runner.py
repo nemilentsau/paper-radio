@@ -263,6 +263,19 @@ class AgentRunnerTest(unittest.TestCase):
         self.environment_patch.start()
         self.addCleanup(self.environment_patch.stop)
 
+    def assert_applied_assessment_rejected(
+        self,
+        record: dict[str, object],
+        expected_error: str,
+        *,
+        candidates: object | None = None,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            job, _, _ = write_applied_assessment_case(root, record=record, candidates=candidates)
+            with self.assertRaisesRegex(OutputValidationError, expected_error):
+                validate_job_output(root, job)
+
     def test_build_codex_command_uses_exec_schema_and_output_file(self):
         job = {
             "kind": "review",
@@ -1034,6 +1047,53 @@ class AgentRunnerTest(unittest.TestCase):
             with self.assertRaisesRegex(OutputValidationError, "domain_lanes must exactly match"):
                 validate_job_output(root, job)
 
+    def test_applied_assessment_rejects_empty_and_whitespace_source_lanes_even_when_output_matches(self):
+        cases = ([], ["   "])
+        for lanes in cases:
+            with self.subTest(lanes=lanes):
+                record = substantive_applied_assessment()
+                record["assessments"][0]["domain_lanes"] = lanes  # type: ignore[index]
+                candidates = [
+                    {"paper_id": "paper-a", "candidate_queries": lanes},
+                    {"paper_id": "paper-b", "candidate_queries": ["bio_medicine"]},
+                ]
+                self.assert_applied_assessment_rejected(
+                    record,
+                    "invalid candidate_queries",
+                    candidates=candidates,
+                )
+
+    def test_applied_assessment_rejects_invalid_output_domain_lane_items(self):
+        cases = ([], ["   "], [7], [" bio_medicine"])
+        for lanes in cases:
+            with self.subTest(lanes=lanes):
+                record = substantive_applied_assessment()
+                record["assessments"][0]["domain_lanes"] = lanes  # type: ignore[index]
+                self.assert_applied_assessment_rejected(record, "invalid domain_lanes")
+
+    def test_applied_assessment_rejects_assessment_order_drift(self):
+        record = substantive_applied_assessment()
+        record["assessments"] = list(reversed(record["assessments"]))  # type: ignore[arg-type]
+
+        self.assert_applied_assessment_rejected(record, "assessment paper_ids must exactly match")
+
+    def test_applied_assessment_rejects_stale_job_primary_domain_lane(self):
+        record = substantive_applied_assessment()
+        record["assessments"][0]["domain_lanes"] = ["robotics", "scientific_discovery"]  # type: ignore[index]
+        candidates = [
+            {
+                "paper_id": "paper-a",
+                "candidate_queries": ["robotics", "scientific_discovery"],
+            },
+            {"paper_id": "paper-b", "candidate_queries": ["bio_medicine"]},
+        ]
+
+        self.assert_applied_assessment_rejected(
+            record,
+            "primary candidate query.*job domain_lane",
+            candidates=candidates,
+        )
+
     def test_applied_assessment_rejects_missing_root_field(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1193,6 +1253,12 @@ class AgentRunnerTest(unittest.TestCase):
 
             with self.assertRaisesRegex(OutputValidationError, "citations must include"):
                 validate_job_output(root, job)
+
+    def test_applied_assessment_rejects_non_string_citation_item(self):
+        record = substantive_applied_assessment()
+        record["citations"] = [record["candidate_path"], 7]
+
+        self.assert_applied_assessment_rejected(record, "citations must contain nonempty strings")
 
     def test_applied_assessment_rejects_record_job_identity_drift(self):
         with tempfile.TemporaryDirectory() as tmp:
