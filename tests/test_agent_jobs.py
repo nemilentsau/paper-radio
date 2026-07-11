@@ -47,7 +47,7 @@ class AgentJobsTest(unittest.TestCase):
         self.assertEqual(contracts["memory_card_selection"].codex_reasoning_effort, "high")
         self.assertEqual(contracts["research_ideas"].codex_reasoning_effort, "xhigh")
         self.assertEqual(contracts["promote_memory"].codex_reasoning_effort, "high")
-        self.assertTrue(contracts["review"].codex_ignore_user_config)
+        self.assertFalse(hasattr(contracts["review"], "codex_ignore_user_config"))
 
     def test_schemas_define_standalone_paper_radio_records(self):
         shortlist_schema = self._schema(schema_path_for_kind("candidate_shortlist"))

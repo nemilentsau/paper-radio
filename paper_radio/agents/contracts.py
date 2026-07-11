@@ -28,7 +28,6 @@ class JobContract:
     agents: tuple[str, ...] = AGENT_CHOICES
     codex_model: str | None = None
     codex_reasoning_effort: str | None = None
-    codex_ignore_user_config: bool = False
 
     @property
     def schema_path(self) -> str:
@@ -51,7 +50,6 @@ JOB_CONTRACTS: tuple[JobContract, ...] = (
         prompt_contract="candidate_shortlist_v1",
         codex_model=CODEX_MODEL,
         codex_reasoning_effort="high",
-        codex_ignore_user_config=True,
     ),
     JobContract(
         kind="episode_selection",
@@ -61,7 +59,6 @@ JOB_CONTRACTS: tuple[JobContract, ...] = (
         prompt_contract="review_backed_episode_selection_v1",
         codex_model=CODEX_MODEL,
         codex_reasoning_effort="high",
-        codex_ignore_user_config=True,
     ),
     JobContract(
         kind="review",
@@ -71,7 +68,6 @@ JOB_CONTRACTS: tuple[JobContract, ...] = (
         prompt_contract="paper_review_v1",
         codex_model=CODEX_MODEL,
         codex_reasoning_effort="high",
-        codex_ignore_user_config=True,
     ),
     JobContract(
         kind="source_dossier",
