@@ -1,0 +1,133 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "assessment_paths": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "candidate_path": {
+      "type": "string"
+    },
+    "citations": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "max_selected": {
+      "type": "integer"
+    },
+    "missing_inputs": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "notable_rejected_themes": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "portfolio_rationale": {
+      "type": "string"
+    },
+    "prior_angle_use": {
+      "type": "string"
+    },
+    "selected_papers": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "ai_role": {
+            "enum": [
+              "central",
+              "supporting",
+              "incidental",
+              "none",
+              "unclear"
+            ],
+            "type": "string"
+          },
+          "applied_evidence_rationale": {
+            "type": "string"
+          },
+          "applied_workflow_summary": {
+            "type": "string"
+          },
+          "domain_lanes": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "episode_role": {
+            "enum": [
+              "anchor",
+              "comparison",
+              "critique",
+              "supporting"
+            ],
+            "type": "string"
+          },
+          "expected_episode_value": {
+            "type": "string"
+          },
+          "paper_id": {
+            "type": "string"
+          },
+          "podcast_score_estimate": {
+            "maximum": 10,
+            "minimum": 0,
+            "type": "number"
+          },
+          "research_score_estimate": {
+            "maximum": 10,
+            "minimum": 0,
+            "type": "number"
+          },
+          "selection_rationale": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "paper_id",
+          "title",
+          "domain_lanes",
+          "ai_role",
+          "applied_workflow_summary",
+          "applied_evidence_rationale",
+          "selection_rationale",
+          "expected_episode_value",
+          "research_score_estimate",
+          "podcast_score_estimate",
+          "episode_role"
+        ],
+        "type": "object"
+      },
+      "maxItems": 10,
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "candidate_path",
+    "assessment_paths",
+    "max_selected",
+    "prior_angle_use",
+    "selected_papers",
+    "portfolio_rationale",
+    "notable_rejected_themes",
+    "citations",
+    "missing_inputs"
+  ],
+  "type": "object"
+}

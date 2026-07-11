@@ -204,16 +204,20 @@ class AgentRunnerTest(unittest.TestCase):
         self.assertEqual(command[-1], prompt)
 
     def test_build_codex_command_isolates_every_codex_job_kind(self):
-        command = build_codex_command(
-            {
-                "kind": "source_dossier",
-                "output_path": "episodes/2026-05-12/01_peft/script.json",
-            },
-            "Build a factual source dossier.",
-        )
+        for kind in ("applied_candidate_assessment", "applied_candidate_shortlist"):
+            with self.subTest(kind=kind):
+                command = build_codex_command(
+                    {
+                        "kind": kind,
+                        "output_path": f"data/triage/{kind}.json",
+                    },
+                    "Triage applied-domain candidates.",
+                )
 
-        self.assertIn("--ephemeral", command)
-        self.assertIn("--ignore-user-config", command)
+                self.assertEqual(command[:4], ["codex", "exec", "--ephemeral", "--ignore-user-config"])
+                self.assertIn("--model", command)
+                self.assertIn("gpt-5.6-sol", command)
+                self.assertIn('model_reasoning_effort="high"', command)
 
     def test_build_codex_command_pins_high_reasoning_for_review_jobs(self):
         job = {

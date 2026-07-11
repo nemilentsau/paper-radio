@@ -1,5 +1,175 @@
 from typing import Any
 
+APPLIED_CANDIDATE_ASSESSMENT_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "candidate_path": {"type": "string"},
+        "domain_lane": {"type": "string"},
+        "paper_ids": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 40,
+            "items": {"type": "string"},
+        },
+        "assessments": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 40,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "paper_id": {"type": "string"},
+                    "domain_lanes": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {"type": "string"},
+                    },
+                    "ai_role": {
+                        "type": "string",
+                        "enum": ["central", "supporting", "incidental", "none", "unclear"],
+                    },
+                    "domain_workflow": {"type": "string"},
+                    "affected_decision_or_step": {"type": "string"},
+                    "visible_domain_baseline": {"type": "string"},
+                    "validation_settings": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                            "type": "string",
+                            "enum": [
+                                "prospective",
+                                "retrospective",
+                                "field",
+                                "human_adjudicated",
+                                "simulation",
+                                "benchmark",
+                                "mixed",
+                                "unclear",
+                            ],
+                        },
+                    },
+                    "practical_stakes": {"type": "string"},
+                    "risk_flags": {"type": "array", "items": {"type": "string"}},
+                    "research_score_estimate": {"type": "number", "minimum": 0, "maximum": 10},
+                    "podcast_score_estimate": {"type": "number", "minimum": 0, "maximum": 10},
+                    "outcome": {
+                        "type": "string",
+                        "enum": ["advance", "hold", "drop"],
+                    },
+                    "confidence": {
+                        "type": "string",
+                        "enum": ["low", "medium", "high"],
+                    },
+                    "rationale": {"type": "string"},
+                },
+                "required": [
+                    "paper_id",
+                    "domain_lanes",
+                    "ai_role",
+                    "domain_workflow",
+                    "affected_decision_or_step",
+                    "visible_domain_baseline",
+                    "validation_settings",
+                    "practical_stakes",
+                    "risk_flags",
+                    "research_score_estimate",
+                    "podcast_score_estimate",
+                    "outcome",
+                    "confidence",
+                    "rationale",
+                ],
+                "additionalProperties": False,
+            },
+        },
+        "citations": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "missing_inputs": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": [
+        "candidate_path",
+        "domain_lane",
+        "paper_ids",
+        "assessments",
+        "citations",
+        "missing_inputs",
+    ],
+    "additionalProperties": False,
+}
+
+APPLIED_CANDIDATE_SHORTLIST_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "candidate_path": {"type": "string"},
+        "assessment_paths": {
+            "type": "array",
+            "minItems": 1,
+            "items": {"type": "string"},
+        },
+        "max_selected": {"type": "integer"},
+        "prior_angle_use": {"type": "string"},
+        "selected_papers": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 10,
+            "items": {
+                "type": "object",
+                "properties": {
+                    "paper_id": {"type": "string"},
+                    "title": {"type": "string"},
+                    "domain_lanes": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {"type": "string"},
+                    },
+                    "ai_role": {
+                        "type": "string",
+                        "enum": ["central", "supporting", "incidental", "none", "unclear"],
+                    },
+                    "applied_workflow_summary": {"type": "string"},
+                    "applied_evidence_rationale": {"type": "string"},
+                    "selection_rationale": {"type": "string"},
+                    "expected_episode_value": {"type": "string"},
+                    "research_score_estimate": {"type": "number", "minimum": 0, "maximum": 10},
+                    "podcast_score_estimate": {"type": "number", "minimum": 0, "maximum": 10},
+                    "episode_role": {
+                        "type": "string",
+                        "enum": ["anchor", "comparison", "critique", "supporting"],
+                    },
+                },
+                "required": [
+                    "paper_id",
+                    "title",
+                    "domain_lanes",
+                    "ai_role",
+                    "applied_workflow_summary",
+                    "applied_evidence_rationale",
+                    "selection_rationale",
+                    "expected_episode_value",
+                    "research_score_estimate",
+                    "podcast_score_estimate",
+                    "episode_role",
+                ],
+                "additionalProperties": False,
+            },
+        },
+        "portfolio_rationale": {"type": "string"},
+        "notable_rejected_themes": {"type": "array", "items": {"type": "string"}},
+        "citations": {"type": "array", "minItems": 1, "items": {"type": "string"}},
+        "missing_inputs": {"type": "array", "items": {"type": "string"}},
+    },
+    "required": [
+        "candidate_path",
+        "assessment_paths",
+        "max_selected",
+        "prior_angle_use",
+        "selected_papers",
+        "portfolio_rationale",
+        "notable_rejected_themes",
+        "citations",
+        "missing_inputs",
+    ],
+    "additionalProperties": False,
+}
+
 CANDIDATE_SHORTLIST_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {

@@ -1,0 +1,152 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "assessments": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "affected_decision_or_step": {
+            "type": "string"
+          },
+          "ai_role": {
+            "enum": [
+              "central",
+              "supporting",
+              "incidental",
+              "none",
+              "unclear"
+            ],
+            "type": "string"
+          },
+          "confidence": {
+            "enum": [
+              "low",
+              "medium",
+              "high"
+            ],
+            "type": "string"
+          },
+          "domain_lanes": {
+            "items": {
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "domain_workflow": {
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "advance",
+              "hold",
+              "drop"
+            ],
+            "type": "string"
+          },
+          "paper_id": {
+            "type": "string"
+          },
+          "podcast_score_estimate": {
+            "maximum": 10,
+            "minimum": 0,
+            "type": "number"
+          },
+          "practical_stakes": {
+            "type": "string"
+          },
+          "rationale": {
+            "type": "string"
+          },
+          "research_score_estimate": {
+            "maximum": 10,
+            "minimum": 0,
+            "type": "number"
+          },
+          "risk_flags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "validation_settings": {
+            "items": {
+              "enum": [
+                "prospective",
+                "retrospective",
+                "field",
+                "human_adjudicated",
+                "simulation",
+                "benchmark",
+                "mixed",
+                "unclear"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "visible_domain_baseline": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "paper_id",
+          "domain_lanes",
+          "ai_role",
+          "domain_workflow",
+          "affected_decision_or_step",
+          "visible_domain_baseline",
+          "validation_settings",
+          "practical_stakes",
+          "risk_flags",
+          "research_score_estimate",
+          "podcast_score_estimate",
+          "outcome",
+          "confidence",
+          "rationale"
+        ],
+        "type": "object"
+      },
+      "maxItems": 40,
+      "minItems": 1,
+      "type": "array"
+    },
+    "candidate_path": {
+      "type": "string"
+    },
+    "citations": {
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "domain_lane": {
+      "type": "string"
+    },
+    "missing_inputs": {
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "paper_ids": {
+      "items": {
+        "type": "string"
+      },
+      "maxItems": 40,
+      "minItems": 1,
+      "type": "array"
+    }
+  },
+  "required": [
+    "candidate_path",
+    "domain_lane",
+    "paper_ids",
+    "assessments",
+    "citations",
+    "missing_inputs"
+  ],
+  "type": "object"
+}

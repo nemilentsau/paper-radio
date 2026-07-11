@@ -3,6 +3,8 @@ from pathlib import Path
 from typing import Any
 
 from paper_radio.contracts.schemas import (
+    APPLIED_CANDIDATE_ASSESSMENT_SCHEMA,
+    APPLIED_CANDIDATE_SHORTLIST_SCHEMA,
     CANDIDATE_SHORTLIST_SCHEMA,
     EPISODE_SELECTION_SCHEMA,
     MEMORY_CARD_SELECTION_SCHEMA,
@@ -42,6 +44,24 @@ class JobContract:
 
 
 JOB_CONTRACTS: tuple[JobContract, ...] = (
+    JobContract(
+        kind="applied_candidate_assessment",
+        manifest_name="applied-candidate-assessments.jsonl",
+        schema_name="applied-candidate-assessment.schema.json",
+        schema=APPLIED_CANDIDATE_ASSESSMENT_SCHEMA,
+        prompt_contract="applied_candidate_assessment_v1",
+        codex_model=CODEX_MODEL,
+        codex_reasoning_effort="high",
+    ),
+    JobContract(
+        kind="applied_candidate_shortlist",
+        manifest_name="applied-candidate-shortlists.jsonl",
+        schema_name="applied-candidate-shortlist.schema.json",
+        schema=APPLIED_CANDIDATE_SHORTLIST_SCHEMA,
+        prompt_contract="applied_candidate_shortlist_v1",
+        codex_model=CODEX_MODEL,
+        codex_reasoning_effort="high",
+    ),
     JobContract(
         kind="candidate_shortlist",
         manifest_name="candidate-shortlists.jsonl",
