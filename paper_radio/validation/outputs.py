@@ -660,6 +660,63 @@ def validate_applied_candidate_shortlist_record(
     assessment_paths = list(raw_assessment_paths) if isinstance(raw_assessment_paths, list) else []
     if record.get("assessment_paths") != assessment_paths:
         errors.append(f"{label} must exactly match the ordered assessment_paths from the job")
+    resolved_root = root.resolve()
+    canonical_assessment_paths: set[str] = set()
+    for assessment_path in assessment_paths:
+        if not isinstance(assessment_path, str):
+            continue
+        resolved_assessment_path = resolve_project_path(resolved_root, assessment_path).resolve()
+        try:
+            canonical_path = resolved_assessment_path.relative_to(resolved_root).as_posix()
+        except ValueError:
+            continue
+        if assessment_path == canonical_path:
+            canonical_assessment_paths.add(canonical_path)
+
+    source_assessments_by_lineage: dict[tuple[str, str], Mapping[str, Any]] = {}
+    loaded_assessment_paths: set[str] = set()
+    for assessment_path in assessment_paths:
+        if not isinstance(assessment_path, str) or assessment_path in loaded_assessment_paths:
+            continue
+        loaded_assessment_paths.add(assessment_path)
+        if assessment_path not in canonical_assessment_paths:
+            errors.append(f"assessment source path is not canonical project-relative: {assessment_path!r}")
+            continue
+        source_path = resolve_project_path(resolved_root, assessment_path)
+        if not source_path.is_file():
+            errors.append(f"assessment source {assessment_path} is missing or not a file")
+            continue
+        try:
+            assessment_source: object = read_json(source_path)
+        except (OSError, UnicodeError, json.JSONDecodeError) as error:
+            errors.append(f"assessment source {assessment_path} cannot be read: {error}")
+            continue
+        if not isinstance(assessment_source, Mapping):
+            errors.append(f"assessment source {assessment_path} must contain an object")
+            continue
+        source_rows = assessment_source.get("assessments")
+        if not isinstance(source_rows, list):
+            errors.append(f"assessment source {assessment_path} field `assessments` must be a list")
+            continue
+        seen_source_paper_ids: set[str] = set()
+        for index, source_assessment in enumerate(source_rows):
+            source_label = f"assessment source {assessment_path} assessments[{index}]"
+            if not isinstance(source_assessment, Mapping):
+                errors.append(f"{source_label} must be an object")
+                continue
+            source_paper_id = source_assessment.get("paper_id")
+            if (
+                not isinstance(source_paper_id, str)
+                or not source_paper_id.strip()
+                or source_paper_id != source_paper_id.strip()
+            ):
+                errors.append(f"{source_label} has invalid canonical paper_id {source_paper_id!r}")
+                continue
+            if source_paper_id in seen_source_paper_ids:
+                errors.append(f"assessment source {assessment_path} repeats paper_id {source_paper_id!r}")
+                continue
+            seen_source_paper_ids.add(source_paper_id)
+            source_assessments_by_lineage[(assessment_path, source_paper_id)] = source_assessment
 
     max_selected = job.get("max_selected")
     selection_limit = (
@@ -728,6 +785,31 @@ def validate_applied_candidate_shortlist_record(
             continue
         candidates_by_id[paper_id] = candidate
 
+        applied_assessment_path = candidate.get("applied_assessment_path")
+        candidate_lineage_path: str | None = None
+        if not isinstance(applied_assessment_path, str) or not applied_assessment_path.strip():
+            errors.append(f"{source_label} has invalid applied_assessment_path")
+        else:
+            resolved_applied_assessment_path = resolve_project_path(
+                resolved_root, applied_assessment_path
+            ).resolve()
+            try:
+                canonical_applied_assessment_path = resolved_applied_assessment_path.relative_to(
+                    resolved_root
+                ).as_posix()
+            except ValueError:
+                canonical_applied_assessment_path = ""
+            if (
+                applied_assessment_path != canonical_applied_assessment_path
+                or canonical_applied_assessment_path not in canonical_assessment_paths
+            ):
+                errors.append(
+                    f"{source_label} has noncanonical or unlisted applied_assessment_path "
+                    f"{applied_assessment_path!r}"
+                )
+            else:
+                candidate_lineage_path = canonical_applied_assessment_path
+
         candidate_queries = candidate.get("candidate_queries")
         if not _is_nonempty_unpadded_string_list(candidate_queries):
             errors.append(f"{source_label} has invalid candidate_queries")
@@ -739,6 +821,22 @@ def validate_applied_candidate_shortlist_record(
             errors.append(f"{source_label} applied_assessment must be an object")
             continue
         candidate_assessments_by_id[paper_id] = assessment
+        if assessment.get("paper_id") != paper_id:
+            errors.append(
+                f"{source_label} nested applied_assessment paper_id must equal outer candidate paper_id"
+            )
+        if candidate_lineage_path is not None:
+            source_assessment = source_assessments_by_lineage.get(
+                (candidate_lineage_path, paper_id)
+            )
+            if source_assessment is None:
+                errors.append(
+                    f"{source_label} lineage has no source assessment for paper_id {paper_id!r}"
+                )
+            elif assessment != source_assessment:
+                errors.append(
+                    f"{source_label} nested applied_assessment does not match assessment source lineage"
+                )
         outcome = assessment.get("outcome")
         if not isinstance(outcome, str) or outcome not in {"advance", "hold"}:
             errors.append(f"{source_label} applied_assessment has invalid outcome {outcome!r}")
@@ -879,10 +977,11 @@ def validate_applied_candidate_shortlist_record(
 
 def validate_applied_candidate_shortlist_file(root: Path, job: Mapping[str, object]) -> None:
     output_path = resolve_project_path(root, job["output_path"])
-    if not output_path.exists():
+    if not output_path.is_file():
+        problem = "is missing" if not output_path.exists() else "is not a file"
         raise OutputValidationError(
             "Applied candidate shortlist output is not production-ready:\n"
-            f"- {display_path(output_path, root)} is missing"
+            f"- {display_path(output_path, root)} {problem}"
         )
     try:
         record = read_json(output_path)
@@ -890,6 +989,11 @@ def validate_applied_candidate_shortlist_file(root: Path, job: Mapping[str, obje
         raise OutputValidationError(
             "Applied candidate shortlist output is not production-ready:\n"
             f"- {display_path(output_path, root)} is not valid JSON: {error}"
+        ) from error
+    except (OSError, UnicodeError) as error:
+        raise OutputValidationError(
+            "Applied candidate shortlist output is not production-ready:\n"
+            f"- {display_path(output_path, root)} cannot be read: {error}"
         ) from error
     if not isinstance(record, Mapping):
         raise OutputValidationError(

@@ -265,16 +265,31 @@ def applied_shortlist_candidate(
     ai_role: str = "central",
 ) -> dict[str, object]:
     lanes = domain_lanes if domain_lanes is not None else [primary_lane]
+    assessment_path = (
+        APPLIED_SHORTLIST_ASSESSMENT_PATHS[1]
+        if primary_lane == "bio_medicine"
+        else APPLIED_SHORTLIST_ASSESSMENT_PATHS[0]
+    )
     return {
         "paper_id": paper_id,
         "title": title,
         "candidate_queries": [primary_lane, *[lane for lane in lanes if lane != primary_lane]],
-        "applied_assessment_path": APPLIED_SHORTLIST_ASSESSMENT_PATHS[0],
+        "applied_assessment_path": assessment_path,
         "applied_assessment": {
             "paper_id": paper_id,
             "domain_lanes": lanes,
             "ai_role": ai_role,
+            "domain_workflow": "Domain specialists use the system to prioritize cases for review.",
+            "affected_decision_or_step": "The system changes which consequential case is reviewed first.",
+            "visible_domain_baseline": "The study compares against specialist-guided prioritization.",
+            "validation_settings": ["field", "human_adjudicated"],
+            "practical_stakes": "Incorrect prioritization could waste scarce operational capacity.",
+            "risk_flags": [],
+            "research_score_estimate": 7.0,
+            "podcast_score_estimate": 8.0,
             "outcome": outcome,
+            "confidence": "high",
+            "rationale": "The workflow and its applied evidence are concrete enough for editorial review.",
         },
     }
 
@@ -282,7 +297,7 @@ def applied_shortlist_candidate(
 def applied_shortlist_candidates(
     *specs: tuple[str, str, str, str],
 ) -> list[dict[str, object]]:
-    return [
+    candidates = [
         applied_shortlist_candidate(
             paper_id,
             f"Substantive applied evidence for {paper_id}",
@@ -292,6 +307,9 @@ def applied_shortlist_candidates(
         )
         for paper_id, primary_lane, outcome, ai_role in specs
     ]
+    for index, candidate in enumerate(candidates):
+        candidate["applied_assessment_path"] = APPLIED_SHORTLIST_ASSESSMENT_PATHS[index % 2]
+    return candidates
 
 
 def substantive_applied_shortlist(
@@ -374,10 +392,35 @@ def write_applied_shortlist_case(
     output_path.parent.mkdir(parents=True, exist_ok=True)
     pool = default_applied_shortlist_candidates() if candidates is None else candidates
     candidate_path.write_text(json.dumps(pool), encoding="utf-8")
+    assessment_rows: dict[str, list[dict[str, object]]] = {
+        path: [] for path in APPLIED_SHORTLIST_ASSESSMENT_PATHS
+    }
+    if isinstance(pool, list):
+        for candidate in pool:
+            if not isinstance(candidate, dict):
+                continue
+            assessment_path = candidate.get("applied_assessment_path")
+            assessment = candidate.get("applied_assessment")
+            if isinstance(assessment_path, str) and isinstance(assessment, dict):
+                if assessment_path in assessment_rows:
+                    assessment_rows[assessment_path].append(deepcopy(assessment))
     for assessment_relpath in APPLIED_SHORTLIST_ASSESSMENT_PATHS:
         assessment_path = root / assessment_relpath
         assessment_path.parent.mkdir(parents=True, exist_ok=True)
-        assessment_path.write_text(json.dumps({"assessments": []}), encoding="utf-8")
+        rows = assessment_rows[assessment_relpath]
+        assessment_path.write_text(
+            json.dumps(
+                {
+                    "candidate_path": candidate_relpath,
+                    "domain_lane": "mixed",
+                    "paper_ids": [row["paper_id"] for row in rows],
+                    "assessments": rows,
+                    "citations": [candidate_relpath],
+                    "missing_inputs": [],
+                }
+            ),
+            encoding="utf-8",
+        )
     if write_output:
         output_record = (
             record
@@ -1810,6 +1853,89 @@ class AgentRunnerTest(unittest.TestCase):
                     candidates=candidates,
                 )
 
+    def test_applied_shortlist_rejects_nested_assessment_paper_id_mismatch(self):
+        candidates = default_applied_shortlist_candidates()
+        assessment = candidates[0]["applied_assessment"]
+        assert isinstance(assessment, dict)
+        assessment["paper_id"] = "paper-other"
+        record = substantive_applied_shortlist(default_applied_shortlist_candidates())
+
+        self.assert_applied_shortlist_rejected(
+            record,
+            "nested applied_assessment paper_id must equal outer candidate paper_id",
+            candidates=candidates,
+        )
+
+    def test_applied_shortlist_rejects_noncanonical_or_unlisted_assessment_path(self):
+        canonical_path = APPLIED_SHORTLIST_ASSESSMENT_PATHS[0]
+        cases: tuple[object, ...] = (
+            "data/triage/applied-assessments/unlisted.json",
+            f" {canonical_path}",
+            canonical_path.replace("/robotics-0001.json", "/../arxiv_applied_domain/robotics-0001.json"),
+            "../outside-project.json",
+            7,
+        )
+        for assessment_path in cases:
+            with self.subTest(assessment_path=assessment_path):
+                candidates = default_applied_shortlist_candidates()
+                candidates[0]["applied_assessment_path"] = assessment_path
+                record = substantive_applied_shortlist(default_applied_shortlist_candidates())
+                self.assert_applied_shortlist_rejected(
+                    record,
+                    "applied_assessment_path",
+                    candidates=candidates,
+                )
+
+    def test_applied_shortlist_rejects_missing_malformed_or_nonobject_assessment_source(self):
+        cases = (("missing", None), ("malformed", "{broken"), ("nonobject", "[]"))
+        for case, source in cases:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                job, _, _ = write_applied_shortlist_case(root)
+                assessment_path = root / APPLIED_SHORTLIST_ASSESSMENT_PATHS[0]
+                if source is None:
+                    assessment_path.unlink()
+                else:
+                    assessment_path.write_text(source, encoding="utf-8")
+
+                with self.assertRaisesRegex(OutputValidationError, "assessment source"):
+                    validate_job_output(root, job)
+
+    def test_applied_shortlist_rejects_bad_assessment_source_rows(self):
+        cases: tuple[object, ...] = (
+            {"assessments": {}},
+            {"assessments": ["not-an-object"]},
+            {"assessments": [{"paper_id": ""}]},
+        )
+        for source in cases:
+            with self.subTest(source=source), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                job, _, _ = write_applied_shortlist_case(root)
+                assessment_path = root / APPLIED_SHORTLIST_ASSESSMENT_PATHS[0]
+                assessment_path.write_text(json.dumps(source), encoding="utf-8")
+
+                with self.assertRaisesRegex(OutputValidationError, "assessment source"):
+                    validate_job_output(root, job)
+
+    def test_applied_shortlist_rejects_missing_mismatched_or_duplicate_source_assessment(self):
+        for case in ("missing", "mismatched", "duplicate"):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                job, _, _ = write_applied_shortlist_case(root)
+                assessment_path = root / APPLIED_SHORTLIST_ASSESSMENT_PATHS[0]
+                source = json.loads(assessment_path.read_text(encoding="utf-8"))
+                rows = source["assessments"]
+                if case == "missing":
+                    source["assessments"] = rows[1:]
+                elif case == "mismatched":
+                    rows[0]["rationale"] = "A different source assessment rationale with enough detail."
+                else:
+                    rows.append(deepcopy(rows[0]))
+                assessment_path.write_text(json.dumps(source), encoding="utf-8")
+
+                with self.assertRaisesRegex(OutputValidationError, "assessment source|lineage"):
+                    validate_job_output(root, job)
+
     def test_applied_shortlist_rejects_non_mapping_selected_item(self):
         candidates = default_applied_shortlist_candidates()
         record = substantive_applied_shortlist(candidates)
@@ -2010,6 +2136,31 @@ class AgentRunnerTest(unittest.TestCase):
             output_path.write_text("[]", encoding="utf-8")
 
             with self.assertRaisesRegex(OutputValidationError, "output must be an object"):
+                validate_job_output(root, job)
+
+    def test_applied_shortlist_translates_directory_output_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            job, _, output_path = write_applied_shortlist_case(root)
+            output_path.unlink()
+            output_path.mkdir()
+
+            with self.assertRaisesRegex(
+                OutputValidationError,
+                "(?s)Applied candidate shortlist output is not production-ready:.*not a file",
+            ):
+                validate_job_output(root, job)
+
+    def test_applied_shortlist_translates_invalid_utf8_output_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            job, _, output_path = write_applied_shortlist_case(root)
+            output_path.write_bytes(b"\xff\xfe\xfa")
+
+            with self.assertRaisesRegex(
+                OutputValidationError,
+                "(?s)Applied candidate shortlist output is not production-ready:.*cannot be read",
+            ):
                 validate_job_output(root, job)
 
     def test_validate_job_output_accepts_candidate_shortlist_record(self):
