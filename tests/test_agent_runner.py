@@ -3,6 +3,7 @@ import os
 import subprocess
 import tempfile
 import unittest
+from copy import deepcopy
 from pathlib import Path
 from unittest.mock import patch
 
@@ -248,6 +249,152 @@ def write_applied_assessment_case(
     return job, candidate_path, output_path
 
 
+APPLIED_SHORTLIST_ASSESSMENT_PATHS = [
+    "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/robotics-0001.json",
+    "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/bio-medicine-0001.json",
+]
+
+
+def applied_shortlist_candidate(
+    paper_id: str,
+    title: str,
+    primary_lane: str,
+    *,
+    outcome: str = "advance",
+    domain_lanes: list[str] | None = None,
+    ai_role: str = "central",
+) -> dict[str, object]:
+    lanes = domain_lanes if domain_lanes is not None else [primary_lane]
+    return {
+        "paper_id": paper_id,
+        "title": title,
+        "candidate_queries": [primary_lane, *[lane for lane in lanes if lane != primary_lane]],
+        "applied_assessment_path": APPLIED_SHORTLIST_ASSESSMENT_PATHS[0],
+        "applied_assessment": {
+            "paper_id": paper_id,
+            "domain_lanes": lanes,
+            "ai_role": ai_role,
+            "outcome": outcome,
+        },
+    }
+
+
+def applied_shortlist_candidates(
+    *specs: tuple[str, str, str, str],
+) -> list[dict[str, object]]:
+    return [
+        applied_shortlist_candidate(
+            paper_id,
+            f"Substantive applied evidence for {paper_id}",
+            primary_lane,
+            outcome=outcome,
+            ai_role=ai_role,
+        )
+        for paper_id, primary_lane, outcome, ai_role in specs
+    ]
+
+
+def substantive_applied_shortlist(
+    candidates: list[dict[str, object]],
+    *,
+    selected_ids: list[str] | None = None,
+    max_selected: int = 3,
+) -> dict[str, object]:
+    candidates_by_id = {candidate["paper_id"]: candidate for candidate in candidates}
+    chosen_ids = selected_ids if selected_ids is not None else list(candidates_by_id)[:max_selected]
+    selected_papers: list[dict[str, object]] = []
+    for paper_id in chosen_ids:
+        candidate = candidates_by_id[paper_id]
+        assessment = candidate["applied_assessment"]
+        assert isinstance(assessment, dict)
+        selected_papers.append(
+            {
+                "paper_id": paper_id,
+                "title": candidate["title"],
+                "domain_lanes": assessment["domain_lanes"],
+                "ai_role": assessment["ai_role"],
+                "applied_workflow_summary": (
+                    "Domain specialists use the system to prioritize consequential cases for review."
+                ),
+                "applied_evidence_rationale": (
+                    "The study compares the workflow decision against a visible domain baseline."
+                ),
+                "research_score_estimate": 7.0,
+                "podcast_score_estimate": 8.0,
+                "selection_rationale": (
+                    "The paper offers concrete applied evidence and a distinct workflow for comparison."
+                ),
+                "expected_episode_value": (
+                    "It supports a grounded discussion of how evidence changes operational decisions."
+                ),
+                "episode_role": "anchor" if not selected_papers else "comparison",
+            }
+        )
+    return {
+        "candidate_path": "data/triage/applied-pools/2026-07-11/arxiv_applied_domain.json",
+        "assessment_paths": list(APPLIED_SHORTLIST_ASSESSMENT_PATHS),
+        "max_selected": max_selected,
+        "prior_angle_use": (
+            "Prior episode angles were checked to avoid repeating the same workflow comparison."
+        ),
+        "selected_papers": selected_papers,
+        "portfolio_rationale": (
+            "The portfolio spans distinct primary domains while retaining strong applied evidence."
+        ),
+        "notable_rejected_themes": [],
+        "citations": [
+            "data/triage/applied-pools/2026-07-11/arxiv_applied_domain.json",
+            *APPLIED_SHORTLIST_ASSESSMENT_PATHS,
+        ],
+        "missing_inputs": [],
+    }
+
+
+def default_applied_shortlist_candidates() -> list[dict[str, object]]:
+    return applied_shortlist_candidates(
+        ("paper-robotics", "robotics", "advance", "central"),
+        ("paper-medicine", "bio_medicine", "advance", "supporting"),
+        ("paper-climate", "climate_energy", "advance", "central"),
+    )
+
+
+def write_applied_shortlist_case(
+    root: Path,
+    *,
+    candidates: object | None = None,
+    record: dict[str, object] | None = None,
+    max_selected: object = 3,
+    write_output: bool = True,
+) -> tuple[dict[str, object], Path, Path]:
+    candidate_relpath = "data/triage/applied-pools/2026-07-11/arxiv_applied_domain.json"
+    output_relpath = "data/triage/shortlists/2026-07-11/arxiv_applied_domain.json"
+    candidate_path = root / candidate_relpath
+    output_path = root / output_relpath
+    candidate_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    pool = default_applied_shortlist_candidates() if candidates is None else candidates
+    candidate_path.write_text(json.dumps(pool), encoding="utf-8")
+    for assessment_relpath in APPLIED_SHORTLIST_ASSESSMENT_PATHS:
+        assessment_path = root / assessment_relpath
+        assessment_path.parent.mkdir(parents=True, exist_ok=True)
+        assessment_path.write_text(json.dumps({"assessments": []}), encoding="utf-8")
+    if write_output:
+        output_record = (
+            record
+            if record is not None
+            else substantive_applied_shortlist(default_applied_shortlist_candidates())
+        )
+        output_path.write_text(json.dumps(output_record), encoding="utf-8")
+    job: dict[str, object] = {
+        "kind": "applied_candidate_shortlist",
+        "candidate_path": candidate_relpath,
+        "assessment_paths": list(APPLIED_SHORTLIST_ASSESSMENT_PATHS),
+        "output_path": output_relpath,
+        "max_selected": max_selected,
+    }
+    return job, candidate_path, output_path
+
+
 class AgentRunnerTest(unittest.TestCase):
     def setUp(self):
         self.codex_user_home = tempfile.TemporaryDirectory()
@@ -275,6 +422,44 @@ class AgentRunnerTest(unittest.TestCase):
             job, _, _ = write_applied_assessment_case(root, record=record, candidates=candidates)
             with self.assertRaisesRegex(OutputValidationError, expected_error):
                 validate_job_output(root, job)
+
+    def assert_applied_shortlist_rejected(
+        self,
+        record: dict[str, object],
+        expected_error: str,
+        *,
+        candidates: object | None = None,
+        max_selected: object = 3,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            job, _, _ = write_applied_shortlist_case(
+                root,
+                candidates=candidates,
+                record=record,
+                max_selected=max_selected,
+            )
+            with self.assertRaisesRegex(OutputValidationError, expected_error):
+                validate_job_output(root, job)
+
+    def assert_applied_shortlist_accepted(
+        self,
+        *,
+        record: dict[str, object] | None = None,
+        candidates: list[dict[str, object]] | None = None,
+        max_selected: int = 3,
+    ) -> None:
+        pool = candidates if candidates is not None else default_applied_shortlist_candidates()
+        output = record if record is not None else substantive_applied_shortlist(pool, max_selected=max_selected)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            job, _, _ = write_applied_shortlist_case(
+                root,
+                candidates=pool,
+                record=output,
+                max_selected=max_selected,
+            )
+            validate_job_output(root, job)
 
     def test_build_codex_command_uses_exec_schema_and_output_file(self):
         job = {
@@ -1356,6 +1541,476 @@ class AgentRunnerTest(unittest.TestCase):
 
                 with self.assertRaisesRegex(OutputValidationError, expected):
                     validate_job_output(root, job)
+
+    def test_applied_shortlist_accepts_three_advance_papers_from_three_primary_lanes(self):
+        self.assert_applied_shortlist_accepted()
+
+    def test_applied_shortlist_rejects_unknown_selected_paper_id(self):
+        candidates = default_applied_shortlist_candidates()
+        record = substantive_applied_shortlist(candidates)
+        record["selected_papers"][0]["paper_id"] = "paper-unknown"  # type: ignore[index]
+
+        self.assert_applied_shortlist_rejected(record, "unknown paper_id 'paper-unknown'")
+
+    def test_applied_shortlist_rejects_duplicate_selected_paper_id(self):
+        candidates = default_applied_shortlist_candidates()
+        record = substantive_applied_shortlist(candidates, max_selected=4)
+        record["selected_papers"].append(deepcopy(record["selected_papers"][0]))  # type: ignore[union-attr,index]
+
+        self.assert_applied_shortlist_rejected(
+            record,
+            "repeats paper_id 'paper-robotics'",
+            max_selected=4,
+        )
+
+    def test_applied_shortlist_rejects_title_drift_from_pool(self):
+        candidates = default_applied_shortlist_candidates()
+        record = substantive_applied_shortlist(candidates)
+        record["selected_papers"][0]["title"] = "A Different Substantive Paper Title"  # type: ignore[index]
+
+        self.assert_applied_shortlist_rejected(record, "title must exactly match")
+
+    def test_applied_shortlist_rejects_ai_role_drift_from_nested_assessment(self):
+        candidates = default_applied_shortlist_candidates()
+        record = substantive_applied_shortlist(candidates)
+        record["selected_papers"][0]["ai_role"] = "supporting"  # type: ignore[index]
+
+        self.assert_applied_shortlist_rejected(record, "ai_role must exactly match")
+
+    def test_applied_shortlist_rejects_domain_lane_drift_from_nested_assessment(self):
+        candidates = default_applied_shortlist_candidates()
+        record = substantive_applied_shortlist(candidates)
+        record["selected_papers"][0]["domain_lanes"] = ["robotics", "bio_medicine"]  # type: ignore[index]
+
+        self.assert_applied_shortlist_rejected(record, "domain_lanes must exactly match")
+
+    def test_applied_shortlist_rejects_three_hold_selections(self):
+        candidates = applied_shortlist_candidates(
+            *((f"paper-hold-{index}", "robotics", "hold", "unclear") for index in range(3))
+        )
+        record = substantive_applied_shortlist(candidates)
+
+        self.assert_applied_shortlist_rejected(
+            record,
+            "selected 3 hold papers, expected at most 2",
+            candidates=candidates,
+        )
+
+    def test_applied_shortlist_accepts_exactly_two_holds_without_diversity_antecedent(self):
+        candidates = applied_shortlist_candidates(
+            ("paper-advance", "robotics", "advance", "central"),
+            ("paper-hold-a", "robotics", "hold", "unclear"),
+            ("paper-hold-b", "robotics", "hold", "supporting"),
+        )
+        record = substantive_applied_shortlist(candidates)
+
+        self.assert_applied_shortlist_accepted(record=record, candidates=candidates)
+
+    def test_applied_shortlist_requires_three_selected_primary_lanes_when_available(self):
+        candidates = [
+            *default_applied_shortlist_candidates(),
+            *applied_shortlist_candidates(
+                ("paper-robotics-two", "robotics", "advance", "central"),
+            ),
+        ]
+        record = substantive_applied_shortlist(
+            candidates,
+            selected_ids=["paper-robotics", "paper-robotics-two", "paper-medicine"],
+        )
+
+        self.assert_applied_shortlist_rejected(
+            record,
+            "selected papers must span at least 3 primary lanes",
+            candidates=candidates,
+        )
+
+    def test_applied_shortlist_accepts_three_papers_when_advance_pool_has_two_primary_lanes(self):
+        candidates = applied_shortlist_candidates(
+            ("paper-robotics-a", "robotics", "advance", "central"),
+            ("paper-robotics-b", "robotics", "advance", "central"),
+            ("paper-medicine", "bio_medicine", "advance", "central"),
+        )
+        record = substantive_applied_shortlist(candidates)
+
+        self.assert_applied_shortlist_accepted(record=record, candidates=candidates)
+
+    def test_applied_shortlist_counts_only_primary_lane_for_multi_lane_papers(self):
+        candidates = [
+            applied_shortlist_candidate(
+                "paper-multilane",
+                "Robotic Diagnostics across Clinical and Energy Systems",
+                "robotics",
+                domain_lanes=["robotics", "bio_medicine", "climate_energy"],
+            ),
+            *applied_shortlist_candidates(
+                ("paper-robotics-b", "robotics", "advance", "central"),
+                ("paper-robotics-c", "robotics", "advance", "central"),
+                ("paper-medicine", "bio_medicine", "advance", "central"),
+                ("paper-climate", "climate_energy", "advance", "central"),
+            ),
+        ]
+        record = substantive_applied_shortlist(
+            candidates,
+            selected_ids=["paper-multilane", "paper-robotics-b", "paper-robotics-c"],
+        )
+
+        self.assert_applied_shortlist_rejected(
+            record,
+            "selected papers must span at least 3 primary lanes",
+            candidates=candidates,
+        )
+
+    def test_applied_shortlist_rejects_root_field_schema_drift(self):
+        candidates = default_applied_shortlist_candidates()
+        cases = (("citations", None, "missing fields: citations"), ("summary", "extra", "unexpected fields: summary"))
+        for field, value, expected in cases:
+            with self.subTest(field=field):
+                record = substantive_applied_shortlist(candidates)
+                if value is None:
+                    del record[field]
+                else:
+                    record[field] = value
+                self.assert_applied_shortlist_rejected(record, expected)
+
+    def test_applied_shortlist_rejects_selected_item_field_schema_drift(self):
+        candidates = default_applied_shortlist_candidates()
+        cases = (
+            ("applied_evidence_rationale", None, "missing fields: applied_evidence_rationale"),
+            ("notes", "extra", "unexpected fields: notes"),
+        )
+        for field, value, expected in cases:
+            with self.subTest(field=field):
+                record = substantive_applied_shortlist(candidates)
+                selected = record["selected_papers"][0]  # type: ignore[index]
+                if value is None:
+                    del selected[field]
+                else:
+                    selected[field] = value
+                self.assert_applied_shortlist_rejected(record, expected)
+
+    def test_applied_shortlist_rejects_record_job_lineage_drift(self):
+        candidates = default_applied_shortlist_candidates()
+        cases = (
+            ("candidate_path", "data/triage/applied-pools/other.json", "candidate_path"),
+            ("assessment_paths", list(reversed(APPLIED_SHORTLIST_ASSESSMENT_PATHS)), "ordered assessment_paths"),
+            ("max_selected", 2, "max_selected"),
+        )
+        for field, value, expected in cases:
+            with self.subTest(field=field):
+                record = substantive_applied_shortlist(candidates)
+                record[field] = value
+                self.assert_applied_shortlist_rejected(record, expected)
+
+    def test_applied_shortlist_rejects_empty_non_list_and_over_limit_selection(self):
+        candidates = default_applied_shortlist_candidates()
+        cases: tuple[tuple[object, str], ...] = (
+            ([], "nonempty list"),
+            ({}, "nonempty list"),
+            (substantive_applied_shortlist(candidates)["selected_papers"], "expected at most 2"),
+        )
+        for selected, expected in cases:
+            with self.subTest(selected=selected):
+                record = substantive_applied_shortlist(candidates, max_selected=2)
+                record["selected_papers"] = selected
+                self.assert_applied_shortlist_rejected(record, expected, max_selected=2)
+
+    def test_applied_shortlist_rejects_bool_and_out_of_range_job_maximum(self):
+        candidates = default_applied_shortlist_candidates()
+        for max_selected in (True, 0, 11):
+            with self.subTest(max_selected=max_selected):
+                record = substantive_applied_shortlist(candidates)
+                record["max_selected"] = max_selected
+                self.assert_applied_shortlist_rejected(
+                    record,
+                    "job max_selected must be an integer from 1 to 10",
+                    max_selected=max_selected,
+                )
+
+    def test_applied_shortlist_rejects_noninteger_record_maximum_even_when_equal_to_job(self):
+        candidates = default_applied_shortlist_candidates()
+        for record_maximum, job_maximum in ((True, 1), (3.0, 3)):
+            with self.subTest(record_maximum=record_maximum):
+                record = substantive_applied_shortlist(
+                    candidates,
+                    selected_ids=["paper-robotics"],
+                    max_selected=job_maximum,
+                )
+                record["max_selected"] = record_maximum
+                self.assert_applied_shortlist_rejected(
+                    record,
+                    "record max_selected must be an integer from 1 to 10",
+                    max_selected=job_maximum,
+                )
+
+    def test_applied_shortlist_rejects_malformed_pool_shapes_without_crashing(self):
+        record = substantive_applied_shortlist(default_applied_shortlist_candidates())
+        for candidates in ([], {}, ["paper-robotics"]):
+            with self.subTest(candidates=candidates):
+                self.assert_applied_shortlist_rejected(
+                    record,
+                    "candidate pool",
+                    candidates=candidates,
+                )
+
+    def test_applied_shortlist_rejects_duplicate_or_noncanonical_pool_ids(self):
+        base = default_applied_shortlist_candidates()
+        cases = (
+            [base[0], deepcopy(base[0])],
+            [{**base[0], "paper_id": " paper-robotics"}],
+            [{**base[0], "paper_id": ""}],
+        )
+        record = substantive_applied_shortlist(base)
+        for candidates in cases:
+            with self.subTest(candidates=candidates):
+                self.assert_applied_shortlist_rejected(
+                    record,
+                    "paper_id",
+                    candidates=candidates,
+                )
+
+    def test_applied_shortlist_rejects_malformed_candidate_queries_without_crashing(self):
+        base = default_applied_shortlist_candidates()
+        for value in (None, [], "robotics", [""], [7], [" robotics"]):
+            with self.subTest(value=value):
+                candidates = deepcopy(base)
+                if value is None:
+                    del candidates[0]["candidate_queries"]
+                else:
+                    candidates[0]["candidate_queries"] = value
+                record = substantive_applied_shortlist(base)
+                self.assert_applied_shortlist_rejected(
+                    record,
+                    "invalid candidate_queries",
+                    candidates=candidates,
+                )
+
+    def test_applied_shortlist_rejects_malformed_nested_assessment_without_crashing(self):
+        base = default_applied_shortlist_candidates()
+        cases = (
+            ("applied_assessment", [], "applied_assessment must be an object"),
+            ("outcome", "drop", "invalid outcome"),
+            ("outcome", [], "invalid outcome"),
+            ("domain_lanes", [], "invalid domain_lanes"),
+            ("ai_role", "primary", "invalid ai_role"),
+            ("ai_role", [], "invalid ai_role"),
+        )
+        for field, value, expected in cases:
+            with self.subTest(field=field):
+                candidates = deepcopy(base)
+                if field == "applied_assessment":
+                    candidates[0][field] = value
+                else:
+                    assessment = candidates[0]["applied_assessment"]
+                    assert isinstance(assessment, dict)
+                    assessment[field] = value
+                record = substantive_applied_shortlist(base)
+                self.assert_applied_shortlist_rejected(
+                    record,
+                    expected,
+                    candidates=candidates,
+                )
+
+    def test_applied_shortlist_rejects_non_mapping_selected_item(self):
+        candidates = default_applied_shortlist_candidates()
+        record = substantive_applied_shortlist(candidates)
+        record["selected_papers"] = ["paper-robotics"]
+
+        self.assert_applied_shortlist_rejected(record, r"selected_papers\[0\] must be an object")
+
+    def test_applied_shortlist_rejects_short_and_placeholder_selected_text(self):
+        candidates = default_applied_shortlist_candidates()
+        cases = (
+            ("applied_workflow_summary", "brief", "too-short"),
+            ("applied_evidence_rationale", "This placeholder was emitted for evidence.", "placeholder"),
+            ("selection_rationale", "brief", "too-short"),
+            ("expected_episode_value", "todo", "too-short"),
+        )
+        for field, value, expected in cases:
+            with self.subTest(field=field):
+                record = substantive_applied_shortlist(candidates)
+                record["selected_papers"][0][field] = value  # type: ignore[index]
+                self.assert_applied_shortlist_rejected(
+                    record,
+                    rf"{expected} field `{field}`",
+                )
+
+    def test_applied_shortlist_rejects_short_or_placeholder_title_even_when_source_matches(self):
+        for title, expected in (("brief", "too-short"), ("This placeholder was emitted", "placeholder")):
+            with self.subTest(title=title):
+                candidates = default_applied_shortlist_candidates()
+                candidates[0]["title"] = title
+                record = substantive_applied_shortlist(candidates)
+                self.assert_applied_shortlist_rejected(
+                    record,
+                    rf"{expected} field `title`",
+                    candidates=candidates,
+                )
+
+    def test_applied_shortlist_rejects_short_and_placeholder_portfolio_text(self):
+        candidates = default_applied_shortlist_candidates()
+        cases = (
+            ("prior_angle_use", "brief", "too-short"),
+            ("portfolio_rationale", "This placeholder was emitted for the portfolio.", "placeholder"),
+        )
+        for field, value, expected in cases:
+            with self.subTest(field=field):
+                record = substantive_applied_shortlist(candidates)
+                record[field] = value
+                self.assert_applied_shortlist_rejected(
+                    record,
+                    rf"{expected} field `{field}`",
+                )
+
+    def test_applied_shortlist_accepts_score_boundaries(self):
+        candidates = default_applied_shortlist_candidates()
+        record = substantive_applied_shortlist(candidates)
+        record["selected_papers"][0]["research_score_estimate"] = 0  # type: ignore[index]
+        record["selected_papers"][0]["podcast_score_estimate"] = 10  # type: ignore[index]
+
+        self.assert_applied_shortlist_accepted(record=record)
+
+    def test_applied_shortlist_rejects_bool_and_out_of_range_scores(self):
+        candidates = default_applied_shortlist_candidates()
+        cases = (
+            ("research_score_estimate", True),
+            ("research_score_estimate", -0.1),
+            ("podcast_score_estimate", 10.1),
+        )
+        for field, value in cases:
+            with self.subTest(field=field, value=value):
+                record = substantive_applied_shortlist(candidates)
+                record["selected_papers"][0][field] = value  # type: ignore[index]
+                self.assert_applied_shortlist_rejected(
+                    record,
+                    rf"invalid 0-10 score `{field}`",
+                )
+
+    def test_applied_shortlist_rejects_invalid_ai_and_episode_role_enums(self):
+        candidates = default_applied_shortlist_candidates()
+        cases = (
+            ("ai_role", "primary", "invalid ai_role"),
+            ("ai_role", [], "invalid ai_role"),
+            ("episode_role", "contrast", "invalid episode_role"),
+            ("episode_role", [], "invalid episode_role"),
+        )
+        for field, value, expected in cases:
+            with self.subTest(field=field):
+                record = substantive_applied_shortlist(candidates)
+                record["selected_papers"][0][field] = value  # type: ignore[index]
+                self.assert_applied_shortlist_rejected(record, expected)
+
+    def test_applied_shortlist_accepts_maximum_boundaries(self):
+        candidates = default_applied_shortlist_candidates()
+        for max_selected, selected_ids in (
+            (1, ["paper-robotics"]),
+            (10, ["paper-robotics", "paper-medicine", "paper-climate"]),
+        ):
+            with self.subTest(max_selected=max_selected):
+                record = substantive_applied_shortlist(
+                    candidates,
+                    selected_ids=selected_ids,
+                    max_selected=max_selected,
+                )
+                self.assert_applied_shortlist_accepted(
+                    record=record,
+                    max_selected=max_selected,
+                )
+
+    def test_applied_shortlist_rejects_missing_candidate_or_assessment_citations(self):
+        candidates = default_applied_shortlist_candidates()
+        required_paths = [
+            "data/triage/applied-pools/2026-07-11/arxiv_applied_domain.json",
+            *APPLIED_SHORTLIST_ASSESSMENT_PATHS,
+        ]
+        for missing_path in required_paths:
+            with self.subTest(missing_path=missing_path):
+                record = substantive_applied_shortlist(candidates)
+                record["citations"] = [path for path in required_paths if path != missing_path]
+                self.assert_applied_shortlist_rejected(
+                    record,
+                    rf"citations must include {missing_path}",
+                )
+
+    def test_applied_shortlist_rejects_non_string_or_empty_citation(self):
+        candidates = default_applied_shortlist_candidates()
+        for invalid_citation in (7, ""):
+            with self.subTest(invalid_citation=invalid_citation):
+                record = substantive_applied_shortlist(candidates)
+                record["citations"].append(invalid_citation)  # type: ignore[union-attr]
+                self.assert_applied_shortlist_rejected(
+                    record,
+                    "citations must contain nonempty strings",
+                )
+
+    def test_applied_shortlist_rejects_invalid_notable_rejected_theme(self):
+        candidates = default_applied_shortlist_candidates()
+        for themes in ({}, [""], [7], ["todo"]):
+            with self.subTest(themes=themes):
+                record = substantive_applied_shortlist(candidates)
+                record["notable_rejected_themes"] = themes
+                self.assert_applied_shortlist_rejected(
+                    record,
+                    "notable_rejected_themes",
+                )
+
+    def test_applied_shortlist_rejects_nonempty_missing_inputs(self):
+        candidates = default_applied_shortlist_candidates()
+        record = substantive_applied_shortlist(candidates)
+        record["missing_inputs"] = ["assessment file"]
+
+        self.assert_applied_shortlist_rejected(record, r"missing_inputs must equal \[\]")
+
+    def test_applied_shortlist_aggregates_errors_under_production_ready_prefix(self):
+        candidates = default_applied_shortlist_candidates()
+        record = substantive_applied_shortlist(candidates)
+        record["prior_angle_use"] = "brief"
+        record["portfolio_rationale"] = "brief"
+
+        self.assert_applied_shortlist_rejected(
+            record,
+            "(?s)Applied candidate shortlist output is not production-ready:.*prior_angle_use.*portfolio_rationale",
+        )
+
+    def test_applied_shortlist_rejects_missing_or_malformed_candidate_pool(self):
+        candidates = default_applied_shortlist_candidates()
+        record = substantive_applied_shortlist(candidates)
+        for source, expected in ((None, "cannot be read"), ("{broken", "cannot be read")):
+            with self.subTest(source=source), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                job, candidate_path, _ = write_applied_shortlist_case(root, record=record)
+                if source is None:
+                    candidate_path.unlink()
+                else:
+                    candidate_path.write_text(source, encoding="utf-8")
+
+                with self.assertRaisesRegex(OutputValidationError, expected):
+                    validate_job_output(root, job)
+
+    def test_applied_shortlist_rejects_missing_output_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            job, _, _ = write_applied_shortlist_case(root, write_output=False)
+
+            with self.assertRaisesRegex(OutputValidationError, "is missing"):
+                validate_job_output(root, job)
+
+    def test_applied_shortlist_rejects_malformed_output_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            job, _, output_path = write_applied_shortlist_case(root)
+            output_path.write_text("{broken", encoding="utf-8")
+
+            with self.assertRaisesRegex(OutputValidationError, "not valid JSON"):
+                validate_job_output(root, job)
+
+    def test_applied_shortlist_rejects_non_object_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            job, _, output_path = write_applied_shortlist_case(root)
+            output_path.write_text("[]", encoding="utf-8")
+
+            with self.assertRaisesRegex(OutputValidationError, "output must be an object"):
+                validate_job_output(root, job)
 
     def test_validate_job_output_accepts_candidate_shortlist_record(self):
         with tempfile.TemporaryDirectory() as tmp:
