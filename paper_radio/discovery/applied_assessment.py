@@ -8,7 +8,11 @@ from types import MappingProxyType
 from typing import Any
 
 from paper_radio.agents.contracts import manifest_path_for_kind
-from paper_radio.core.identifiers import validate_artifact_paper_id, validate_run_date
+from paper_radio.core.identifiers import (
+    validate_artifact_paper_id,
+    validate_run_date,
+    validate_safe_path_segment,
+)
 from paper_radio.core.io import load_jsonl, read_json, write_json, write_jsonl
 from paper_radio.core.paths import project_relative, resolve_project_path
 
@@ -136,6 +140,10 @@ def write_applied_assessment_job_manifests(
         raise ValueError(f"batch_size must be between 1 and {APPLIED_ASSESSMENT_BATCH_SIZE}")
 
     resolved_candidate_path = resolve_project_path(root, candidate_path)
+    source = validate_safe_path_segment(
+        resolved_candidate_path.stem,
+        "candidate source stem",
+    )
     loaded = read_json(resolved_candidate_path)
     if not isinstance(loaded, list):
         raise ValueError(f"Expected candidate list in {resolved_candidate_path}")
@@ -157,7 +165,6 @@ def write_applied_assessment_job_manifests(
         lane_paper_ids.setdefault(primary_lane, []).append(paper_id)
 
     relative_candidate_path = project_relative(root, resolved_candidate_path)
-    source = resolved_candidate_path.stem
     lane_slugs: dict[str, str] = {}
     lanes_by_slug: dict[str, str] = {}
     for lane in sorted(lane_paper_ids):
@@ -227,6 +234,10 @@ def build_applied_candidate_pool(
 ) -> AppliedPoolSummary:
     run_date = validate_run_date(run_date)
     resolved_candidate_path = resolve_project_path(root, candidate_path)
+    source = validate_safe_path_segment(
+        resolved_candidate_path.stem,
+        "candidate source stem",
+    )
     loaded_candidates = read_json(resolved_candidate_path)
     if not isinstance(loaded_candidates, list):
         raise ValueError(f"Expected candidate list in {resolved_candidate_path}")
@@ -317,7 +328,7 @@ def build_applied_candidate_pool(
         / "triage"
         / "applied-pools"
         / run_date
-        / f"{resolved_candidate_path.stem}.json"
+        / f"{source}.json"
     )
     summary = AppliedPoolSummary(
         pool_path=pool_path,

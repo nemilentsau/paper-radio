@@ -15,6 +15,8 @@ from paper_radio.episodes.daily import (
     _ensure_applied_pool,
     _remove_applied_triage_artifacts,
     _remove_candidate_artifacts,
+    _remove_candidate_batch,
+    _remove_episode_artifacts,
     _stage_shortlisted_candidates_for_review,
     run_daily,
 )
@@ -43,6 +45,104 @@ def make_paper(paper_id: str) -> PaperRecord:
 
 
 class DailyRunTest(unittest.TestCase):
+    def test_episode_cleanup_rejects_redirected_base_and_date_directories(self):
+        for redirect_level in ("base", "date"):
+            with self.subTest(redirect_level=redirect_level), tempfile.TemporaryDirectory() as tmp:
+                container = Path(tmp)
+                root = container / "project"
+                external = container / "external"
+                root.mkdir()
+                external.mkdir()
+                victim = external / "existing.txt"
+                victim.write_text("must survive", encoding="utf-8")
+                if redirect_level == "base":
+                    (root / "episodes").symlink_to(external, target_is_directory=True)
+                else:
+                    (root / "episodes").mkdir()
+                    (root / "episodes/2026-07-11").symlink_to(
+                        external, target_is_directory=True
+                    )
+
+                with self.assertRaisesRegex(RuntimeError, "episode cleanup"):
+                    _remove_episode_artifacts(
+                        root, "2026-07-11", "02_applied_domain_ml_roundup"
+                    )
+
+                self.assertEqual(victim.read_text(encoding="utf-8"), "must survive")
+
+    def test_episode_cleanup_unlinks_leaf_symlink_and_removes_normal_episode(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            container = Path(tmp)
+            root = container / "project"
+            external = container / "external"
+            external.mkdir()
+            victim = external / "existing.txt"
+            victim.write_text("must survive", encoding="utf-8")
+            leaf = root / "episodes/2026-07-11/02_applied_domain_ml_roundup"
+            leaf.parent.mkdir(parents=True)
+            leaf.symlink_to(external, target_is_directory=True)
+
+            _remove_episode_artifacts(root, "2026-07-11", "02_applied_domain_ml_roundup")
+            self.assertFalse(leaf.is_symlink())
+            self.assertEqual(victim.read_text(encoding="utf-8"), "must survive")
+
+            normal = root / "episodes/2026-07-11/02_applied_domain_ml_roundup/output.json"
+            normal.parent.mkdir(parents=True)
+            normal.write_text("stale", encoding="utf-8")
+            _remove_episode_artifacts(root, "2026-07-11", "02_applied_domain_ml_roundup")
+            self.assertFalse(normal.parent.exists())
+
+    def test_candidate_batch_cleanup_rejects_redirected_base_and_date_directories(self):
+        for redirect_level in ("base", "date"):
+            with self.subTest(redirect_level=redirect_level), tempfile.TemporaryDirectory() as tmp:
+                container = Path(tmp)
+                root = container / "project"
+                external = container / "external"
+                (root / "data").mkdir(parents=True)
+                external.mkdir()
+                victim = external / "arxiv_applied_domain.json"
+                victim.write_text("must survive", encoding="utf-8")
+                if redirect_level == "base":
+                    (root / "data/candidates").symlink_to(
+                        external, target_is_directory=True
+                    )
+                else:
+                    (root / "data/candidates").mkdir()
+                    (root / "data/candidates/2026-07-11").symlink_to(
+                        external, target_is_directory=True
+                    )
+
+                candidate_path = root / "data/candidates/2026-07-11/arxiv_applied_domain.json"
+                with self.assertRaisesRegex(RuntimeError, "candidate cleanup"):
+                    _remove_candidate_batch(root, candidate_path, "2026-07-11")
+
+                self.assertEqual(victim.read_text(encoding="utf-8"), "must survive")
+
+    def test_candidate_batch_cleanup_unlinks_leaf_symlinks_and_removes_normal_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            container = Path(tmp)
+            root = container / "project"
+            victim_json = container / "victim.json"
+            victim_markdown = container / "victim.md"
+            victim_json.write_text("must survive", encoding="utf-8")
+            victim_markdown.write_text("must survive", encoding="utf-8")
+            candidate_path = root / "data/candidates/2026-07-11/arxiv_applied_domain.json"
+            candidate_path.parent.mkdir(parents=True)
+            candidate_path.symlink_to(victim_json)
+            candidate_path.with_suffix(".md").symlink_to(victim_markdown)
+
+            _remove_candidate_batch(root, candidate_path, "2026-07-11")
+            self.assertFalse(candidate_path.is_symlink())
+            self.assertFalse(candidate_path.with_suffix(".md").is_symlink())
+            self.assertEqual(victim_json.read_text(encoding="utf-8"), "must survive")
+            self.assertEqual(victim_markdown.read_text(encoding="utf-8"), "must survive")
+
+            candidate_path.write_text("[]", encoding="utf-8")
+            candidate_path.with_suffix(".md").write_text("# candidates", encoding="utf-8")
+            _remove_candidate_batch(root, candidate_path, "2026-07-11")
+            self.assertFalse(candidate_path.exists())
+            self.assertFalse(candidate_path.with_suffix(".md").exists())
+
     def write_candidates(
         self,
         root: Path,

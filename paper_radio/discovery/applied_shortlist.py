@@ -4,7 +4,11 @@ from pathlib import Path
 from typing import Any
 
 from paper_radio.agents.contracts import manifest_path_for_kind
-from paper_radio.core.identifiers import validate_artifact_paper_id
+from paper_radio.core.identifiers import (
+    validate_artifact_paper_id,
+    validate_run_date,
+    validate_safe_path_segment,
+)
 from paper_radio.core.io import load_jsonl, read_json, write_jsonl
 from paper_radio.core.paths import project_relative, resolve_project_path
 from paper_radio.discovery.shortlist import DEFAULT_SHORTLIST_LIMIT, read_candidate_shortlist_paper_ids
@@ -45,6 +49,8 @@ def write_applied_shortlist_job_manifest(
         raise ValueError(f"max_selected must be between 1 and {DEFAULT_SHORTLIST_LIMIT}")
 
     resolved_pool_path, relative_pool_path = _canonical_project_path(root, pool_path, "pool_path")
+    run_date = validate_run_date(resolved_pool_path.parent.name)
+    source = validate_safe_path_segment(resolved_pool_path.stem, "pool source stem")
     candidates = read_json(resolved_pool_path)
     if not isinstance(candidates, list) or not candidates:
         raise ValueError(f"Expected nonempty candidate list in {resolved_pool_path}")
@@ -75,8 +81,6 @@ def write_applied_shortlist_job_manifest(
             raise ValueError(f"Assessment path must exist as a file: {assessment_path}")
     relative_assessment_paths = [relative for _, relative in canonical_assessment_inputs]
 
-    run_date = resolved_pool_path.parent.name
-    source = resolved_pool_path.stem
     output_path = f"data/triage/shortlists/{run_date}/{source}.json"
     job_id = f"applied-candidate-shortlist-{run_date}-{source}"
     job: dict[str, Any] = {

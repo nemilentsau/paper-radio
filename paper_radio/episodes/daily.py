@@ -137,9 +137,72 @@ def _remove_path(path: Path) -> None:
         path.unlink()
 
 
-def _remove_candidate_batch(path: Path) -> None:
+def _validated_owned_date_directory(
+    root: Path,
+    base_parts: tuple[str, ...],
+    run_date: str,
+    label: str,
+) -> Path:
+    run_date = validate_run_date(run_date)
+    resolved_root = root.resolve()
+    base = resolved_root.joinpath(*base_parts)
+    date_directory = base / run_date
+    try:
+        if base.is_symlink() or base.exists() and not base.is_dir():
+            raise RuntimeError(f"owned base is redirected or not a directory: {base}")
+        if base.resolve(strict=False) != base:
+            raise RuntimeError(f"owned base resolves unexpectedly: {base}")
+        if date_directory.is_symlink() or date_directory.exists() and not date_directory.is_dir():
+            raise RuntimeError(f"date directory is redirected or not a directory: {date_directory}")
+        if date_directory.resolve(strict=False) != date_directory:
+            raise RuntimeError(f"date directory resolves unexpectedly: {date_directory}")
+    except (OSError, RuntimeError) as error:
+        raise RuntimeError(f"{label} namespace is unsafe") from error
+    return date_directory
+
+
+def _remove_owned_leaf(parent: Path, leaf_name: str, label: str) -> None:
+    leaf_name = validate_safe_path_segment(leaf_name, f"{label} leaf")
+    path = parent / leaf_name
+    if path.is_symlink():
+        path.unlink()
+        return
+    try:
+        if path.resolve(strict=False) != path:
+            raise RuntimeError(f"owned leaf resolves unexpectedly: {path}")
+    except (OSError, RuntimeError) as error:
+        raise RuntimeError(f"{label} target is unsafe") from error
     _remove_path(path)
-    _remove_path(path.with_suffix(".md"))
+
+
+def _remove_candidate_batch(root: Path, path: Path, run_date: str) -> None:
+    date_directory = _validated_owned_date_directory(
+        root,
+        ("data", "candidates"),
+        run_date,
+        "candidate cleanup",
+    )
+    candidate_path = resolve_project_path(root.resolve(), path)
+    try:
+        candidate_parent = candidate_path.parent.resolve(strict=False)
+    except (OSError, RuntimeError) as error:
+        raise RuntimeError("candidate cleanup path is unsafe") from error
+    if candidate_parent != date_directory:
+        raise RuntimeError(f"candidate cleanup path is outside its owned date directory: {path}")
+    candidate_name = validate_safe_path_segment(candidate_path.name, "candidate cleanup filename")
+    _remove_owned_leaf(date_directory, candidate_name, "candidate cleanup")
+    _remove_owned_leaf(date_directory, Path(candidate_name).with_suffix(".md").name, "candidate cleanup")
+
+
+def _remove_episode_artifacts(root: Path, run_date: str, episode_slug: str) -> None:
+    episode_slug = validate_safe_path_segment(episode_slug, "episode_slug")
+    date_directory = _validated_owned_date_directory(
+        root,
+        ("episodes",),
+        run_date,
+        "episode cleanup",
+    )
+    _remove_owned_leaf(date_directory, episode_slug, "episode cleanup")
 
 
 def _candidate_paper_ids(candidate_path: Path) -> list[str]:
@@ -217,42 +280,26 @@ def _remove_applied_triage_artifacts(
 ) -> None:
     run_date = validate_run_date(run_date)
     output_name = _validate_applied_artifact_namespace(output_name)
-    resolved_root = root.resolve()
     owned_specs = (
         ("applied-assessments", output_name),
         ("applied-pools", f"{output_name}.json"),
         ("shortlists", f"{output_name}.json"),
         ("evidence", f"{output_name}.json"),
     )
-    targets: list[Path] = []
-    try:
-        for base_name, leaf_name in owned_specs:
-            base = resolved_root / "data" / "triage" / base_name
-            expected_base = resolved_root / "data" / "triage" / base_name
-            if base.is_symlink() or base.exists() and not base.is_dir():
-                raise RuntimeError(f"owned base is redirected or not a directory: {base}")
-            if base.resolve(strict=False) != expected_base:
-                raise RuntimeError(f"owned base resolves unexpectedly: {base}")
-            run_directory = base / run_date
-            expected_run_directory = expected_base / run_date
-            if run_directory.is_symlink() or run_directory.exists() and not run_directory.is_dir():
-                raise RuntimeError(f"run-date directory is redirected or not a directory: {run_directory}")
-            if run_directory.resolve(strict=False) != expected_run_directory:
-                raise RuntimeError(f"run-date directory resolves unexpectedly: {run_directory}")
-            targets.append(run_directory / leaf_name)
-    except (OSError, RuntimeError) as error:
-        raise RuntimeError("applied cleanup namespace is unsafe") from error
-
-    for path in targets:
-        if path.is_symlink():
-            path.unlink()
-            continue
-        try:
-            if path.resolve(strict=False) != path.parent / path.name:
-                raise RuntimeError(f"cleanup leaf resolves unexpectedly: {path}")
-        except (OSError, RuntimeError) as error:
-            raise RuntimeError("applied cleanup target is unsafe") from error
-        _remove_path(path)
+    targets = [
+        (
+            _validated_owned_date_directory(
+                root,
+                ("data", "triage", base_name),
+                run_date,
+                "applied cleanup",
+            ),
+            leaf_name,
+        )
+        for base_name, leaf_name in owned_specs
+    ]
+    for parent, leaf_name in targets:
+        _remove_owned_leaf(parent, leaf_name, "applied cleanup")
 
 
 def _ensure_candidate_batch(
@@ -271,7 +318,7 @@ def _ensure_candidate_batch(
     preset = load_discovery_preset(root, preset_name)
     resolved_candidate_path = candidate_path_for_preset(root, preset, run_date)
     if fresh:
-        _remove_candidate_batch(resolved_candidate_path)
+        _remove_candidate_batch(root, resolved_candidate_path, run_date)
     if resolved_candidate_path.exists() and not fresh:
         return resolved_candidate_path, True
     fetched_paths = fetch_candidates_for_preset(
@@ -530,7 +577,7 @@ def run_daily(
         _candidate_paper_ids(resolve_project_path(root, candidate_path))
 
     if fresh:
-        _remove_path(root / episode_path)
+        _remove_episode_artifacts(root, run_date, selected_episode_slug)
         if preset.name == "applied" and candidate_path is None:
             if applied_artifact_namespace is None:
                 raise AssertionError("Applied artifact namespace was validated")

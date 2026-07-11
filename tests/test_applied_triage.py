@@ -343,6 +343,22 @@ class AppliedAssessmentPlanningTest(unittest.TestCase):
 
                 self.assertFalse(manifest_path_for_kind(root, "applied_candidate_assessment").exists())
 
+    def test_assessment_planning_rejects_unsafe_candidate_stem_before_manifest_write(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            normal_path = self._write_candidates(
+                root, [self._candidate("paper-a", ["robotics"])]
+            )
+            unsafe_path = normal_path.with_name("...json")
+            unsafe_path.write_bytes(normal_path.read_bytes())
+
+            with self.assertRaisesRegex(ValueError, "candidate.*stem"):
+                write_applied_assessment_job_manifests(
+                    root, unsafe_path, run_date="2026-07-11"
+                )
+
+            self.assertFalse(manifest_path_for_kind(root, "applied_candidate_assessment").exists())
+
 
 class AppliedAssessmentPromptTest(unittest.TestCase):
     def _write_candidate_batch(self, root: Path) -> str:
@@ -505,6 +521,27 @@ class AppliedCandidatePoolTest(unittest.TestCase):
                     build_applied_candidate_pool(root, candidate_path, [assessment_path], run_date=run_date)
 
                 self.assertFalse((root / "data/triage/applied-pools").exists())
+
+    def test_pool_rejects_unsafe_candidate_stem_before_output_write(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            candidate_path = self._write_json(
+                root,
+                "data/candidates/2026-07-11/...json",
+                [self._candidate("paper-a", "Abstract")],
+            )
+            assessment_path = self._write_json(
+                root,
+                "data/triage/applied-assessments/2026-07-11/source/one.json",
+                {"assessments": [self._assessment("paper-a", "advance")]},
+            )
+
+            with self.assertRaisesRegex(ValueError, "candidate.*stem"):
+                build_applied_candidate_pool(
+                    root, candidate_path, [assessment_path], run_date="2026-07-11"
+                )
+
+            self.assertFalse((root / "data/triage/applied-pools/2026-07-11/..json").exists())
 
     def test_pool_retains_advance_and_hold_in_candidate_order_with_assessment_lineage(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -1350,6 +1387,28 @@ class AppliedShortlistPlanningTest(unittest.TestCase):
                 write_applied_shortlist_job_manifest(root, pool_path, assessment_paths, max_selected=True)
 
             self.assertFalse(manifest_path_for_kind(root, "applied_candidate_shortlist").exists())
+
+    def test_shortlist_planning_rejects_unsafe_pool_stem_and_parent_date(self):
+        cases = (
+            ("data/triage/applied-pools/2026-07-11/...json", "pool.*stem"),
+            ("data/triage/applied-pools/not-a-date/applied.json", "run_date"),
+        )
+        for relative_pool_path, expected in cases:
+            with self.subTest(relative_pool_path=relative_pool_path), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                normal_pool_path, assessment_paths = self._valid_inputs(root)
+                pool_path = self._write_json(
+                    root,
+                    relative_pool_path,
+                    json.loads(normal_pool_path.read_text(encoding="utf-8")),
+                )
+
+                with self.assertRaisesRegex(ValueError, expected):
+                    write_applied_shortlist_job_manifest(
+                        root, pool_path, assessment_paths
+                    )
+
+                self.assertFalse(manifest_path_for_kind(root, "applied_candidate_shortlist").exists())
 
     def test_replanning_collapses_duplicate_owned_manifest_rows(self):
         with tempfile.TemporaryDirectory() as tmp:
