@@ -149,15 +149,60 @@ def _existing_candidate_paper_ids(candidate_path: Path) -> list[str]:
 
 
 def _remove_candidate_artifacts(root: Path, paper_ids: list[str]) -> None:
+    resolved_root = root.resolve()
     for paper_id in paper_ids:
-        for path in (
-            root / "data" / "papers" / f"{paper_id}.json",
-            root / "data" / "papers" / f"{paper_id}.md",
-            root / "data" / "papers" / "pdfs" / f"{paper_id}.pdf",
-            root / "data" / "papers" / "fulltext" / f"{paper_id}.txt",
-            root / "data" / "reviews" / f"{paper_id}.json",
+        if not paper_id or Path(paper_id).name != paper_id:
+            continue
+        for owned_base, filename in (
+            (root / "data" / "papers", f"{paper_id}.json"),
+            (root / "data" / "papers", f"{paper_id}.md"),
+            (root / "data" / "papers" / "pdfs", f"{paper_id}.pdf"),
+            (root / "data" / "papers" / "fulltext", f"{paper_id}.txt"),
+            (root / "data" / "reviews", f"{paper_id}.json"),
         ):
+            try:
+                resolved_base = owned_base.resolve()
+                resolved_base.relative_to(resolved_root)
+                path = owned_base / filename
+                if path.resolve().parent != resolved_base:
+                    continue
+            except (OSError, RuntimeError, ValueError):
+                continue
             _remove_path(path)
+
+
+def _remove_applied_triage_artifacts(
+    root: Path,
+    run_date: str,
+    output_name: str,
+) -> None:
+    for path in (
+        root
+        / "data"
+        / "triage"
+        / "applied-assessments"
+        / run_date
+        / output_name,
+        root
+        / "data"
+        / "triage"
+        / "applied-pools"
+        / run_date
+        / f"{output_name}.json",
+        root
+        / "data"
+        / "triage"
+        / "shortlists"
+        / run_date
+        / f"{output_name}.json",
+        root
+        / "data"
+        / "triage"
+        / "evidence"
+        / run_date
+        / f"{output_name}.json",
+    ):
+        _remove_path(path)
 
 
 def _ensure_candidate_batch(
@@ -420,39 +465,17 @@ def run_daily(
 
     if fresh:
         _remove_path(root / episode_path)
-        if preset.name == "applied":
+        if preset.name == "applied" and candidate_path is None:
             existing_candidate_path = candidate_path_for_preset(root, preset, run_date)
             _remove_candidate_artifacts(
                 root,
                 _existing_candidate_paper_ids(existing_candidate_path),
             )
-            for path in (
-                root
-                / "data"
-                / "triage"
-                / "applied-assessments"
-                / run_date
-                / preset.output_name,
-                root
-                / "data"
-                / "triage"
-                / "applied-pools"
-                / run_date
-                / f"{preset.output_name}.json",
-                root
-                / "data"
-                / "triage"
-                / "shortlists"
-                / run_date
-                / f"{preset.output_name}.json",
-                root
-                / "data"
-                / "triage"
-                / "evidence"
-                / run_date
-                / f"{preset.output_name}.json",
-            ):
-                _remove_path(path)
+            _remove_applied_triage_artifacts(
+                root,
+                run_date,
+                preset.output_name,
+            )
 
     resolved_candidate_path, reused_candidate_batch = _ensure_candidate_batch(
         root=root,
@@ -468,6 +491,12 @@ def run_daily(
     candidate_paper_ids = _candidate_paper_ids(resolved_candidate_path)
     if fresh:
         _remove_candidate_artifacts(root, candidate_paper_ids)
+        if preset.name == "applied" and candidate_path is not None:
+            _remove_applied_triage_artifacts(
+                root,
+                run_date,
+                resolved_candidate_path.stem,
+            )
     if not candidate_paper_ids:
         raise RuntimeError(f"No candidate papers were pulled for daily run {run_date}")
 

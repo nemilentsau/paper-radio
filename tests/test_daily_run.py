@@ -430,7 +430,8 @@ class DailyRunTest(unittest.TestCase):
                 count=20,
                 lanes=("bio_medicine", "scientific_discovery"),
             )
-            paper_ids = [row["paper_id"] for row in json.loads(full_candidate_path.read_text())]
+            candidate_rows = json.loads(full_candidate_path.read_text())
+            paper_ids = [row["paper_id"] for row in candidate_rows]
             outcomes = {
                 paper_id: (
                     "advance"
@@ -445,6 +446,8 @@ class DailyRunTest(unittest.TestCase):
             selected_ids = shortlisted_ids[:2]
             events: list[str] = []
             pool_holder: dict[str, AppliedPoolSummary] = {}
+            full_candidate_path.unlink()
+            full_candidate_path.with_suffix(".md").unlink()
 
             def fake_fetch_candidates(
                 actual_root: Path,
@@ -462,6 +465,11 @@ class DailyRunTest(unittest.TestCase):
                 self.assertIsNone(max_candidates_per_query)
                 self.assertEqual(request_timeout_seconds, 90.0)
                 self.assertEqual(actual_root, root)
+                full_candidate_path.write_text(json.dumps(candidate_rows), encoding="utf-8")
+                full_candidate_path.with_suffix(".md").write_text(
+                    "# candidates\n",
+                    encoding="utf-8",
+                )
                 return CandidatePaths(
                     json_path=full_candidate_path,
                     markdown_path=full_candidate_path.with_suffix(".md"),
@@ -1135,6 +1143,102 @@ class DailyRunTest(unittest.TestCase):
                 run_daily(
                     root=root,
                     run_date="2026-07-11",
+                    preset_name="applied",
+                    fresh=True,
+                )
+
+    def test_applied_fresh_cleanup_never_deletes_outside_owned_artifact_directories(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            container = Path(tmp)
+            root = container / "project"
+            root.mkdir()
+            self.write_candidates(
+                root,
+                "2026-07-11",
+                ["../../../victim"],
+                source="arxiv_applied_domain",
+            )
+            (root / "data/papers").mkdir(parents=True)
+            victim = container / "victim.json"
+            victim.write_text("must survive", encoding="utf-8")
+
+            with (
+                patch(
+                    "paper_radio.episodes.daily.fetch_candidates_for_preset",
+                    side_effect=RuntimeError("cleanup observed"),
+                ),
+                self.assertRaisesRegex(RuntimeError, "cleanup observed"),
+            ):
+                run_daily(
+                    root=root,
+                    run_date="2026-07-11",
+                    preset_name="applied",
+                    fresh=True,
+                )
+
+            self.assertEqual(victim.read_text(encoding="utf-8"), "must survive")
+
+    def test_applied_fresh_custom_batch_cleans_only_its_artifact_namespace(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            canonical_path = self.write_applied_candidates(root, "2026-07-11", count=10)
+            custom_path = root / "data/candidates/2026-07-11/custom_applied.json"
+            custom_rows = json.loads(canonical_path.read_text(encoding="utf-8"))
+            for index, row in enumerate(custom_rows):
+                row["paper_id"] = f"arxiv-2607.9{index:04d}"
+                row["source_id"] = f"2607.9{index:04d}"
+                row["trusted_orgs"] = ["Stale Lab"]
+                row["affiliation_source"] = "stale"
+            custom_path.write_text(json.dumps(custom_rows), encoding="utf-8")
+
+            canonical_id = json.loads(canonical_path.read_text())[0]["paper_id"]
+            custom_id = custom_rows[0]["paper_id"]
+            canonical_paths = [
+                canonical_path,
+                root / "data/triage/applied-pools/2026-07-11/arxiv_applied_domain.json",
+                root
+                / "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/bio-0001.json",
+                root / "data/triage/shortlists/2026-07-11/arxiv_applied_domain.json",
+                root / "data/triage/evidence/2026-07-11/arxiv_applied_domain.json",
+                root / "data/papers" / f"{canonical_id}.json",
+            ]
+            custom_paths = [
+                root / "data/triage/applied-pools/2026-07-11/custom_applied.json",
+                root
+                / "data/triage/applied-assessments/2026-07-11/custom_applied/bio-0001.json",
+                root / "data/triage/shortlists/2026-07-11/custom_applied.json",
+                root / "data/triage/evidence/2026-07-11/custom_applied.json",
+                root / "data/papers" / f"{custom_id}.json",
+            ]
+            for path in [*canonical_paths[1:], *custom_paths]:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("stale", encoding="utf-8")
+
+            def stop_after_cleanup(*_args, **_kwargs):
+                self.assertTrue(all(path.exists() for path in canonical_paths))
+                self.assertTrue(all(not path.exists() for path in custom_paths))
+                self.assertTrue(custom_path.exists())
+                self.assertEqual(
+                    json.loads(custom_path.read_text())[0]["trusted_orgs"],
+                    ["Stale Lab"],
+                )
+                raise RuntimeError("custom cleanup observed")
+
+            with (
+                patch(
+                    "paper_radio.episodes.daily.fetch_candidates_for_preset",
+                    side_effect=AssertionError("explicit batch must not fetch"),
+                ),
+                patch(
+                    "paper_radio.episodes.daily._ensure_applied_pool",
+                    side_effect=stop_after_cleanup,
+                ),
+                self.assertRaisesRegex(RuntimeError, "custom cleanup observed"),
+            ):
+                run_daily(
+                    root=root,
+                    run_date="2026-07-11",
+                    candidate_path=custom_path,
                     preset_name="applied",
                     fresh=True,
                 )
