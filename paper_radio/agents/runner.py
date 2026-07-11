@@ -4,7 +4,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-from paper_radio.agents.codex_home import isolated_codex_environment
+from paper_radio.agents.codex_home import run_codex_command
 from paper_radio.agents.contracts import job_contract
 from paper_radio.agents.jobs import find_job
 from paper_radio.agents.review_workspace import isolated_review_workspace
@@ -269,16 +269,6 @@ def _apply_valid_job_side_effects(job: Mapping[str, object], root: Path) -> None
         apply_memory_update_file(root, job)
 
 
-def _run_codex_command(command: list[str], cwd: Path) -> subprocess.CompletedProcess[Any]:
-    with isolated_codex_environment() as isolated:
-        return subprocess.run(
-            command,
-            cwd=cwd,
-            env=isolated.environment,
-            check=True,
-        )
-
-
 def _run_isolated_review_job(
     job: Mapping[str, object],
     agent: str,
@@ -287,7 +277,7 @@ def _run_isolated_review_job(
 ) -> None:
     with isolated_review_workspace(root, job) as workspace:
         if agent == "codex":
-            _run_codex_command(command, workspace.root)
+            run_codex_command(command, cwd=workspace.root)
             _write_codex_sidecar_outputs(job, workspace.root)
         else:
             result = subprocess.run(
@@ -346,7 +336,7 @@ def run_job(
     resolve_project_path(root, job["output_path"]).parent.mkdir(parents=True, exist_ok=True)
 
     if agent == "codex":
-        _run_codex_command(command, root)
+        run_codex_command(command, cwd=root)
         _write_codex_sidecar_outputs(job, root)
         _validate_written_job_output(job, root)
         _apply_valid_job_side_effects(job, root)

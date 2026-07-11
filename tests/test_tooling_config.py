@@ -46,6 +46,31 @@ class ToolingConfigTest(unittest.TestCase):
         text = script.read_text(encoding="utf-8")
         self.assertIn("uv run python -m paper_radio.cli run-episode", text)
 
+    def test_codex_experiment_scripts_use_shared_clean_home_launcher(self):
+        codex_scripts = []
+        for script in (PROJECT_ROOT / "scripts").glob("*.py"):
+            text = script.read_text(encoding="utf-8")
+            if '"codex"' not in text or '"exec"' not in text:
+                continue
+            codex_scripts.append(script.name)
+            self.assertIn(
+                "from paper_radio.agents.codex_home import run_codex_command",
+                text,
+                script.name,
+            )
+            self.assertIn("run_codex_command(", text, script.name)
+            self.assertNotIn("subprocess.run(", text, script.name)
+            self.assertIn('"--ephemeral"', text, script.name)
+            self.assertIn('"--ignore-user-config"', text, script.name)
+
+        self.assertEqual(
+            sorted(codex_scripts),
+            [
+                "frontier_one_paper_science_check_experiment.py",
+                "frontier_topic_prioritization_experiment.py",
+            ],
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

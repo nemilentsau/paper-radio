@@ -1,11 +1,13 @@
 import logging
 import os
 import shutil
+import subprocess
 import tempfile
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 LOGGER = logging.getLogger(__name__)
 
@@ -39,6 +41,8 @@ def isolated_codex_environment(
         raise RuntimeError(f"Codex authentication file is missing: {source_auth_path}") from error
     if not resolved_source_auth.is_file():
         raise RuntimeError(f"Codex authentication file is missing: {source_auth_path}")
+    if not os.access(resolved_source_auth, os.R_OK):
+        raise RuntimeError(f"Codex authentication file is not readable: {source_auth_path}")
 
     temporary_home = Path(tempfile.mkdtemp(prefix="paper-radio-codex-home-"))
     try:
@@ -59,3 +63,31 @@ def isolated_codex_environment(
             shutil.rmtree(temporary_home)
         except OSError as error:
             LOGGER.warning("Failed to remove isolated Codex home %s: %s", temporary_home, error)
+
+
+def run_codex_command(
+    command: list[str],
+    *,
+    cwd: Path,
+    text: bool = False,
+    capture_output: bool = False,
+    check: bool = True,
+    timeout: float | None = None,
+) -> subprocess.CompletedProcess[Any]:
+    if command[:2] != ["codex", "exec"]:
+        raise ValueError("shared Codex launcher requires a 'codex exec' command")
+    required_flags = {"--ephemeral", "--ignore-user-config"}
+    missing_flags = sorted(required_flags.difference(command))
+    if missing_flags:
+        raise ValueError(f"Codex command is missing required isolation flags: {', '.join(missing_flags)}")
+
+    with isolated_codex_environment() as isolated:
+        return subprocess.run(
+            command,
+            cwd=cwd,
+            env=isolated.environment,
+            text=text,
+            capture_output=capture_output,
+            check=check,
+            timeout=timeout,
+        )

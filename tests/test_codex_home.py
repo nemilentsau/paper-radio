@@ -1,5 +1,6 @@
 import os
 import shutil
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -59,6 +60,16 @@ class CodexHomeTest(unittest.TestCase):
                 with isolated_codex_environment({"CODEX_HOME": str(missing_codex_home)}):
                     self.fail("environment must not be yielded without authentication")
 
+    def test_unreadable_authentication_fails_before_yielding(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source_codex_home = Path(tmp) / "source-codex"
+            self._write_auth(source_codex_home)
+
+            with patch.object(codex_home.os, "access", return_value=False):
+                with self.assertRaisesRegex(RuntimeError, "Codex authentication file is not readable"):
+                    with isolated_codex_environment({"CODEX_HOME": str(source_codex_home)}):
+                        self.fail("environment must not be yielded with unreadable authentication")
+
     def test_job_exception_is_preserved_and_temporary_home_is_removed(self):
         with tempfile.TemporaryDirectory() as tmp:
             source_codex_home = Path(tmp) / "source-codex"
@@ -111,6 +122,54 @@ class CodexHomeTest(unittest.TestCase):
             self.assertIsNotNone(temporary_home)
             if temporary_home is not None:
                 shutil.rmtree(temporary_home, ignore_errors=True)
+
+    def test_shared_launcher_rejects_codex_exec_without_isolation_flags(self):
+        with self.assertRaisesRegex(ValueError, "missing required isolation flags"):
+            codex_home.run_codex_command(
+                ["codex", "exec", "Return JSON."],
+                cwd=Path.cwd(),
+            )
+
+    def test_shared_launcher_uses_temporary_home_and_preserves_subprocess_options(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            source_codex_home = Path(tmp) / "source-codex"
+            self._write_auth(source_codex_home)
+            command = ["codex", "exec", "--ephemeral", "--ignore-user-config", "Return JSON."]
+            temporary_home: Path | None = None
+
+            with patch.dict(os.environ, {"CODEX_HOME": str(source_codex_home)}):
+                with patch("paper_radio.agents.codex_home.subprocess.run") as run:
+                    def fake_run(*args, **kwargs):
+                        nonlocal temporary_home
+                        temporary_home = Path(kwargs["env"]["HOME"])
+                        self.assertEqual(Path(kwargs["env"]["CODEX_HOME"]), temporary_home / ".codex")
+                        self.assertEqual(
+                            [path.name for path in (temporary_home / ".codex").iterdir()],
+                            ["auth.json"],
+                        )
+                        self.assertEqual(kwargs["cwd"], Path(tmp))
+                        self.assertTrue(kwargs["text"])
+                        self.assertTrue(kwargs["capture_output"])
+                        self.assertFalse(kwargs["check"])
+                        self.assertEqual(kwargs["timeout"], 17.0)
+                        return subprocess.CompletedProcess(args, 0, stdout="{}", stderr="")
+
+                    run.side_effect = fake_run
+
+                    result = codex_home.run_codex_command(
+                        command,
+                        cwd=Path(tmp),
+                        text=True,
+                        capture_output=True,
+                        check=False,
+                        timeout=17.0,
+                    )
+
+                    self.assertEqual(result.stdout, "{}")
+
+            self.assertIsNotNone(temporary_home)
+            if temporary_home is not None:
+                self.assertFalse(temporary_home.exists())
 
 
 if __name__ == "__main__":

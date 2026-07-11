@@ -10,6 +10,8 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from paper_radio.agents.codex_home import run_codex_command
+
 DEFAULT_INPUT = "data/triage/topic_gate_experiments/2026-05-26_frontier_abstract_buckets.capped_candidates.jsonl"
 DEFAULT_OUTPUT_DIR = "data/triage/topic_gate_experiments/2026-05-26_one_paper_science_check_4bucket_mini"
 
@@ -180,6 +182,7 @@ def run_one(
     command = [
         "codex",
         "exec",
+        "--ephemeral",
         "--ignore-user-config",
         "--json",
         "--model",
@@ -196,7 +199,7 @@ def run_one(
     ]
     output_path.parent.mkdir(parents=True, exist_ok=True)
     log_path.parent.mkdir(parents=True, exist_ok=True)
-    result = subprocess.run(
+    result = run_codex_command(
         command,
         cwd=isolated_dir,
         text=True,
