@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 import tempfile
 import unittest
@@ -167,6 +168,20 @@ def write_review_job(
 
 
 class AgentRunnerTest(unittest.TestCase):
+    def setUp(self):
+        self.codex_user_home = tempfile.TemporaryDirectory()
+        self.addCleanup(self.codex_user_home.cleanup)
+        source_home = Path(self.codex_user_home.name)
+        source_codex_home = source_home / ".codex"
+        source_codex_home.mkdir()
+        (source_codex_home / "auth.json").write_text("{}\n", encoding="utf-8")
+        self.environment_patch = patch.dict(
+            os.environ,
+            {"HOME": str(source_home), "CODEX_HOME": str(source_codex_home)},
+        )
+        self.environment_patch.start()
+        self.addCleanup(self.environment_patch.stop)
+
     def test_build_codex_command_uses_exec_schema_and_output_file(self):
         job = {
             "kind": "review",
@@ -184,8 +199,21 @@ class AgentRunnerTest(unittest.TestCase):
         self.assertIn("-o", command)
         self.assertIn("data/reviews/2604.01694.json", command)
         self.assertIn("--ignore-user-config", command)
+        self.assertIn("--ephemeral", command)
         self.assertIn("--skip-git-repo-check", command)
         self.assertEqual(command[-1], prompt)
+
+    def test_build_codex_command_isolates_every_codex_job_kind(self):
+        command = build_codex_command(
+            {
+                "kind": "source_dossier",
+                "output_path": "episodes/2026-05-12/01_peft/script.json",
+            },
+            "Build a factual source dossier.",
+        )
+
+        self.assertIn("--ephemeral", command)
+        self.assertIn("--ignore-user-config", command)
 
     def test_build_codex_command_pins_high_reasoning_for_review_jobs(self):
         job = {
@@ -241,12 +269,19 @@ class AgentRunnerTest(unittest.TestCase):
                 "output_path": "data/triage/shortlists/2026-05-25/arxiv.json",
             }
             manifest_path.write_text(json.dumps(job) + "\n", encoding="utf-8")
+            isolated_homes: list[Path] = []
 
             def fake_run(command, **kwargs):
                 if command == ["codex", "--version"]:
                     return subprocess.CompletedProcess(args=command, returncode=0, stdout="codex 0.130.0", stderr="")
                 self.assertEqual(Path(kwargs["cwd"]), root)
                 self.assertTrue(output_path.parent.exists())
+                isolated_home = Path(kwargs["env"]["HOME"])
+                isolated_codex_home = Path(kwargs["env"]["CODEX_HOME"])
+                isolated_homes.append(isolated_home)
+                self.assertNotEqual(isolated_home, Path(os.environ["HOME"]))
+                self.assertEqual(isolated_codex_home, isolated_home / ".codex")
+                self.assertEqual([path.name for path in isolated_codex_home.iterdir()], ["auth.json"])
                 output_path.write_text(
                     json.dumps(
                         {
@@ -283,6 +318,8 @@ class AgentRunnerTest(unittest.TestCase):
             self.assertTrue(output_path.exists())
             output = json.loads(output_path.read_text(encoding="utf-8"))
             self.assertEqual(output["selected_papers"][0]["paper_id"], "arxiv-2604.01694")
+            self.assertEqual(len(isolated_homes), 1)
+            self.assertFalse(isolated_homes[0].exists())
 
     @patch("paper_radio.agents.runner.subprocess.run")
     def test_run_codex_review_job_uses_isolated_workspace_and_publishes_valid_output(self, run):
@@ -293,6 +330,7 @@ class AgentRunnerTest(unittest.TestCase):
             unrelated_review.parent.mkdir(parents=True, exist_ok=True)
             unrelated_review.write_text(json.dumps(substantive_review("arxiv-prior")), encoding="utf-8")
             staged_roots: list[Path] = []
+            isolated_homes: list[Path] = []
 
             def fake_run(command, **kwargs):
                 if command == ["codex", "--version"]:
@@ -301,6 +339,12 @@ class AgentRunnerTest(unittest.TestCase):
                 staged_root = Path(kwargs["cwd"])
                 staged_roots.append(staged_root)
                 self.assertNotEqual(staged_root, root)
+                isolated_home = Path(kwargs["env"]["HOME"])
+                isolated_codex_home = Path(kwargs["env"]["CODEX_HOME"])
+                isolated_homes.append(isolated_home)
+                self.assertNotEqual(isolated_home, Path(os.environ["HOME"]))
+                self.assertEqual(isolated_codex_home, isolated_home / ".codex")
+                self.assertEqual([path.name for path in isolated_codex_home.iterdir()], ["auth.json"])
                 input_paths = job["input_paths"]
                 if not isinstance(input_paths, list):
                     self.fail("review job input_paths must be a list")
@@ -321,6 +365,8 @@ class AgentRunnerTest(unittest.TestCase):
             self.assertEqual(output["paper_id"], job["paper_id"])
             self.assertEqual(len(staged_roots), 1)
             self.assertFalse(staged_roots[0].exists())
+            self.assertEqual(len(isolated_homes), 1)
+            self.assertFalse(isolated_homes[0].exists())
 
     @patch("paper_radio.agents.runner.subprocess.run")
     def test_codex_subprocess_failure_preserves_canonical_review(self, run):

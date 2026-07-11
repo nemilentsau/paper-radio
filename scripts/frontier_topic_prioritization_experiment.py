@@ -4,10 +4,11 @@
 import argparse
 import json
 import re
-import subprocess
 from collections import Counter
 from pathlib import Path
 from typing import Any
+
+from paper_radio.agents.codex_home import run_codex_command
 
 DEFAULT_INPUT = (
     "data/triage/topic_gate_experiments/"
@@ -141,6 +142,7 @@ def run_codex_json(
     command = [
         "codex",
         "exec",
+        "--ephemeral",
         "--ignore-user-config",
         "--json",
         "--model",
@@ -157,7 +159,7 @@ def run_codex_json(
     ]
     output_path.parent.mkdir(parents=True, exist_ok=True)
     log_path.parent.mkdir(parents=True, exist_ok=True)
-    result = subprocess.run(
+    result = run_codex_command(
         command,
         cwd=cwd,
         text=True,
