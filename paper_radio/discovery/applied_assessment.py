@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from paper_radio.agents.contracts import manifest_path_for_kind
-from paper_radio.core.io import read_json, upsert_jsonl_by_key
+from paper_radio.core.io import load_jsonl, read_json, write_jsonl
 from paper_radio.core.paths import project_relative, resolve_project_path
 
 APPLIED_ASSESSMENT_BATCH_SIZE = 40
@@ -61,8 +61,6 @@ def write_applied_assessment_job_manifests(
     loaded = read_json(resolved_candidate_path)
     if not isinstance(loaded, list):
         raise ValueError(f"Expected candidate list in {resolved_candidate_path}")
-    if not loaded:
-        return []
 
     lane_paper_ids: dict[str, list[str]] = {}
     seen_paper_ids: set[str] = set()
@@ -70,9 +68,13 @@ def write_applied_assessment_job_manifests(
         if not isinstance(candidate, Mapping):
             raise ValueError(f"Expected candidate object in {resolved_candidate_path}")
         paper_id_value = candidate.get("paper_id")
-        if not isinstance(paper_id_value, str) or not paper_id_value.strip():
+        if not isinstance(paper_id_value, str) or not paper_id_value:
             raise ValueError(f"Candidate paper_id must be a nonempty string in {resolved_candidate_path}")
-        paper_id = paper_id_value.strip()
+        if paper_id_value != paper_id_value.strip():
+            raise ValueError(
+                f"Candidate paper_id must not contain leading or trailing whitespace in {resolved_candidate_path}"
+            )
+        paper_id = paper_id_value
         if paper_id in seen_paper_ids:
             raise ValueError(f"Duplicate candidate paper_id {paper_id!r} in {resolved_candidate_path}")
         seen_paper_ids.add(paper_id)
@@ -82,10 +84,22 @@ def write_applied_assessment_job_manifests(
 
     relative_candidate_path = project_relative(root, resolved_candidate_path)
     source = resolved_candidate_path.stem
+    lane_slugs: dict[str, str] = {}
+    lanes_by_slug: dict[str, str] = {}
+    for lane in sorted(lane_paper_ids):
+        slug = _lane_slug(lane)
+        colliding_lane = lanes_by_slug.get(slug)
+        if colliding_lane is not None:
+            raise ValueError(
+                f"Domain lanes {colliding_lane!r} and {lane!r} normalize to the same slug {slug!r}"
+            )
+        lane_slugs[lane] = slug
+        lanes_by_slug[slug] = lane
+
     jobs: list[dict[str, Any]] = []
     plans: list[AppliedAssessmentPlan] = []
     for lane in sorted(lane_paper_ids):
-        lane_slug = _lane_slug(lane)
+        lane_slug = lane_slugs[lane]
         paper_ids = sorted(lane_paper_ids[lane])
         for offset in range(0, len(paper_ids), batch_size):
             index = offset // batch_size + 1
@@ -116,5 +130,15 @@ def write_applied_assessment_job_manifests(
                 )
             )
 
-    upsert_jsonl_by_key(manifest_path_for_kind(root, "applied_candidate_assessment"), jobs)
+    manifest_path = manifest_path_for_kind(root, "applied_candidate_assessment")
+    unrelated_rows = [
+        row
+        for row in load_jsonl(manifest_path)
+        if not (
+            row.get("kind") == "applied_candidate_assessment"
+            and row.get("candidate_path") == relative_candidate_path
+        )
+    ]
+    if manifest_path.exists() or jobs:
+        write_jsonl(manifest_path, [*unrelated_rows, *jobs])
     return plans
