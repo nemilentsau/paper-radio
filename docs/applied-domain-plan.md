@@ -129,6 +129,8 @@ The validated portfolio rules are:
 - select primarily from `advance`;
 - admit at most two `hold` papers, and only for real uncertainty, exploration,
   contrast, or critique value;
+- keep a strict `advance` majority: selected `advance` papers must outnumber
+  selected `hold` papers;
 - never select a `drop` paper or an ID outside the qualified pool;
 - when at least three lanes contain advances and at least three papers are
   selected, preserve at least three primary lanes unless doing so would
@@ -148,8 +150,9 @@ The ordinary state is exactly `used: false` with empty omitted-lane and
 stronger-paper lists plus an empty rationale. A used exception is accepted only
 when the diversity rule applies and the selection spans fewer than three
 primary lanes; it must name the exact omitted advance lanes, identify the
-selected papers whose stronger evidence would be displaced, and provide a
-substantive rationale.
+selected `advance` papers from an overrepresented lane whose stronger evidence
+would be displaced, and provide a rationale of at least 80 characters that
+mentions every omitted lane and stronger selected paper ID verbatim.
 
 ## Stage 6: Preserve Review-Backed Production
 

@@ -153,9 +153,13 @@ Editorial policy:
   "stronger_selected_paper_ids": [], "rationale": ""}}.
 - Do not force lane diversity when it would displace clearly stronger applied work. In that case only, set
   diversity_exception.used to true; set omitted_advance_lanes to the sorted list of every available advance primary
-  lane omitted by the selection; set stronger_selected_paper_ids to one or more unique selected paper IDs whose
-  stronger evidence justifies the omission; and give a substantive rationale comparing that stronger evidence with
-  the omitted lane work. The exception is an auditable decision, not permission to ignore the diversity rule silently.
+  lane omitted by the selection; set stronger_selected_paper_ids to one or more unique selected advance paper IDs from
+  an overrepresented primary lane, meaning more than one selected paper occupies that lane. These must be actual papers
+  that could be swapped out to restore diversity. Give a rationale of at least 80 characters that mentions verbatim
+  every omitted lane and every stronger selected paper ID, comparing their evidence directly. The exception is an
+  auditable decision, not permission to ignore the diversity rule silently.
+- The selected portfolio must contain strictly more advance papers than hold papers. This does not require filling the
+  maximum selection size; a concise portfolio still has a fixed editorial attention budget.
 - Organization and venue priors are never gates. Treat hf_daily_upvotes as a popularity signal, not a quality signal.
 - Keep research quality and podcast value as separate judgments.
 - Select fewer than 10 papers instead of adding filler, and never exceed the current maximum of {max_selected}.

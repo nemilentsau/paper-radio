@@ -233,6 +233,7 @@ MIN_REVIEW_LIST_ITEM_CHARS = 20
 MIN_TRIAGE_TEXT_CHARS = 8
 MIN_TRIAGE_LIST_ITEM_CHARS = 3
 MIN_SHORTLIST_TEXT_CHARS = 16
+MIN_APPLIED_DIVERSITY_EXCEPTION_RATIONALE_CHARS = 80
 MIN_SOURCE_DOSSIER_CHARS = 1200
 MIN_UPLOAD_RATIONALE_CHARS = 24
 MIN_LEAD_ANGLE_CHARS = 12
@@ -919,6 +920,9 @@ def validate_applied_candidate_shortlist_record(
 
     seen_paper_ids: set[str] = set()
     selected_primary_lanes: set[str] = set()
+    selected_primary_lane_counts: dict[str, int] = {}
+    selected_advance_ids: set[str] = set()
+    selected_advance_count = 0
     selected_hold_count = 0
     for index, selected in enumerate(selected_papers):
         item_label = f"selected_papers[{index}]"
@@ -985,15 +989,26 @@ def validate_applied_candidate_shortlist_record(
             errors.append(
                 f"{label} {item_label} ai_role must exactly match the nested applied_assessment"
             )
-        if assessment.get("outcome") == "hold":
+        selected_outcome = assessment.get("outcome")
+        if selected_outcome == "hold":
             selected_hold_count += 1
+        elif selected_outcome == "advance":
+            selected_advance_count += 1
+            selected_advance_ids.add(paper_id)
         primary_lane = primary_lanes_by_id.get(paper_id)
         if primary_lane is not None:
             selected_primary_lanes.add(primary_lane)
+            selected_primary_lane_counts[primary_lane] = (
+                selected_primary_lane_counts.get(primary_lane, 0) + 1
+            )
 
     if selected_hold_count > 2:
         errors.append(
             f"{label} selected {selected_hold_count} hold papers, expected at most 2"
+        )
+    if selected_advance_count <= selected_hold_count:
+        errors.append(
+            f"{label} must select strictly more advance papers than hold papers"
         )
     diversity_antecedent_active = (
         len(advance_primary_lanes) >= 3 and len(selected_papers) >= 3
@@ -1080,15 +1095,50 @@ def validate_applied_candidate_shortlist_record(
                     errors.append(
                         f"{label} diversity_exception stronger_selected_paper_ids must contain only selected paper IDs"
                     )
+                displacement_candidate_ids = {
+                    paper_id
+                    for paper_id in selected_advance_ids
+                    if (
+                        (primary_lane := primary_lanes_by_id.get(paper_id))
+                        is not None
+                        and selected_primary_lane_counts.get(primary_lane, 0) > 1
+                    )
+                }
+                if not set(stronger_ids).issubset(displacement_candidate_ids):
+                    errors.append(
+                        f"{label} diversity_exception stronger_selected_paper_ids must identify "
+                        "selected advance papers from overrepresented primary lanes"
+                    )
 
             exception_rationale = diversity_exception.get("rationale")
             if (
                 not isinstance(exception_rationale, str)
-                or len(exception_rationale.strip()) < MIN_SHORTLIST_TEXT_CHARS
+                or len(exception_rationale.strip())
+                < MIN_APPLIED_DIVERSITY_EXCEPTION_RATIONALE_CHARS
             ):
-                errors.append(f"{label} diversity_exception has too-short rationale")
+                errors.append(
+                    f"{label} diversity_exception rationale must contain at least "
+                    f"{MIN_APPLIED_DIVERSITY_EXCEPTION_RATIONALE_CHARS} characters"
+                )
             elif _is_placeholder(exception_rationale):
                 errors.append(f"{label} diversity_exception has placeholder rationale")
+            if isinstance(exception_rationale, str):
+                for omitted_lane in expected_omitted_lanes:
+                    if omitted_lane not in exception_rationale:
+                        errors.append(
+                            f"{label} diversity_exception rationale must mention omitted "
+                            f"advance lane {omitted_lane!r}"
+                        )
+                if isinstance(stronger_ids, list):
+                    for stronger_id in stronger_ids:
+                        if (
+                            isinstance(stronger_id, str)
+                            and stronger_id not in exception_rationale
+                        ):
+                            errors.append(
+                                f"{label} diversity_exception rationale must mention stronger "
+                                f"selected paper_id {stronger_id!r}"
+                            )
 
     if diversity_antecedent_active and underdiverse_selection and exception_used is not True:
         errors.append(
