@@ -90,15 +90,47 @@ class DiscoveryPresetsTest(unittest.TestCase):
     def test_applied_queries_use_one_non_ai_domain_group_each(self):
         applied = load_discovery_presets(Path.cwd())["applied"]
 
-        self.assertEqual(len(applied.queries), 10)
-        self.assertTrue(all(len(query.category_groups) == 1 for query in applied.queries))
-        applied_categories = {
-            category
-            for query in applied.queries
-            for group in query.category_groups
-            for category in group
-        }
-        self.assertTrue(applied_categories.isdisjoint({"cs.LG", "cs.CL", "cs.AI", "stat.ML"}))
+        self.assertEqual(
+            [(query.name, query.category_groups) for query in applied.queries],
+            [
+                ("bio_medicine", (("q-bio.QM", "q-bio.GN", "q-bio.NC"),)),
+                (
+                    "clinical_translational",
+                    (("q-bio.TO", "q-bio.CB", "q-bio.MN", "physics.med-ph"),),
+                ),
+                ("chemistry_materials", (("physics.chem-ph", "cond-mat.mtrl-sci"),)),
+                (
+                    "earth_climate_weather",
+                    (("physics.ao-ph", "physics.geo-ph", "astro-ph.EP"),),
+                ),
+                (
+                    "finance_modeling",
+                    (("q-fin.CP", "q-fin.EC", "q-fin.GN", "q-fin.PM", "q-fin.RM", "econ.EM"),),
+                ),
+                (
+                    "remote_sensing_geospatial",
+                    (("eess.IV", "eess.SP", "physics.geo-ph"),),
+                ),
+                ("robotics_autonomy", (("cs.RO", "eess.SY"),)),
+                (
+                    "scientific_discovery",
+                    (
+                        (
+                            "q-bio.QM",
+                            "physics.chem-ph",
+                            "cond-mat.mtrl-sci",
+                            "astro-ph.CO",
+                            "physics.comp-ph",
+                        ),
+                    ),
+                ),
+                ("security_software_operations", (("cs.CR", "cs.SE", "cs.DC"),)),
+                (
+                    "social_policy_human_systems",
+                    (("cs.CY", "cs.HC", "econ.GN", "stat.AP", "physics.soc-ph"),),
+                ),
+            ],
+        )
 
     def test_candidate_path_comes_from_preset_output_name(self):
         preset = small_preset()
