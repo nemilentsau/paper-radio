@@ -1936,6 +1936,84 @@ class AgentRunnerTest(unittest.TestCase):
                 with self.assertRaisesRegex(OutputValidationError, "assessment source|lineage"):
                     validate_job_output(root, job)
 
+    def test_applied_shortlist_translates_symlink_loop_during_assessment_path_resolution(self):
+        for case in ("job", "candidate"):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                job, candidate_path, _ = write_applied_shortlist_case(root)
+                if case == "job":
+                    loop_path = root / APPLIED_SHORTLIST_ASSESSMENT_PATHS[0]
+                    loop_path.unlink()
+                else:
+                    loop_relpath = "data/triage/applied-assessments/loop.json"
+                    loop_path = root / loop_relpath
+                    loop_path.parent.mkdir(parents=True, exist_ok=True)
+                    pool = json.loads(candidate_path.read_text(encoding="utf-8"))
+                    pool[0]["applied_assessment_path"] = loop_relpath
+                    candidate_path.write_text(json.dumps(pool), encoding="utf-8")
+                loop_path.symlink_to(loop_path.name)
+
+                with self.assertRaisesRegex(OutputValidationError, "cannot resolve.*assessment path"):
+                    validate_job_output(root, job)
+
+    def test_applied_shortlist_rejects_exact_or_canonical_duplicate_assessment_paths(self):
+        canonical_path = APPLIED_SHORTLIST_ASSESSMENT_PATHS[0]
+        alias_path = canonical_path.replace(
+            "/robotics-0001.json",
+            "/../arxiv_applied_domain/robotics-0001.json",
+        )
+        for duplicate_path in (canonical_path, alias_path):
+            with self.subTest(duplicate_path=duplicate_path), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                job, _, output_path = write_applied_shortlist_case(root)
+                job["assessment_paths"] = [canonical_path, duplicate_path]
+                record = json.loads(output_path.read_text(encoding="utf-8"))
+                record["assessment_paths"] = [canonical_path, duplicate_path]
+                if duplicate_path not in record["citations"]:
+                    record["citations"].append(duplicate_path)
+                output_path.write_text(json.dumps(record), encoding="utf-8")
+
+                with self.assertRaisesRegex(
+                    OutputValidationError,
+                    "duplicate assessment_paths after canonical resolution",
+                ):
+                    validate_job_output(root, job)
+
+    def test_applied_shortlist_rejects_source_paper_id_repeated_across_assessment_files(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            job, _, _ = write_applied_shortlist_case(root)
+            first_path = root / APPLIED_SHORTLIST_ASSESSMENT_PATHS[0]
+            second_path = root / APPLIED_SHORTLIST_ASSESSMENT_PATHS[1]
+            first_source = json.loads(first_path.read_text(encoding="utf-8"))
+            second_source = json.loads(second_path.read_text(encoding="utf-8"))
+            second_source["assessments"].append(deepcopy(first_source["assessments"][0]))
+            second_path.write_text(json.dumps(second_source), encoding="utf-8")
+
+            with self.assertRaisesRegex(
+                OutputValidationError,
+                "source paper_id.*appears in multiple assessment files",
+            ):
+                validate_job_output(root, job)
+
+    def test_applied_shortlist_lineage_comparison_is_json_type_sensitive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            job, candidate_path, _ = write_applied_shortlist_case(root)
+            pool = json.loads(candidate_path.read_text(encoding="utf-8"))
+            pool[0]["applied_assessment"]["research_score_estimate"] = 1
+            candidate_path.write_text(json.dumps(pool), encoding="utf-8")
+            assessment_path = root / APPLIED_SHORTLIST_ASSESSMENT_PATHS[0]
+            source = json.loads(assessment_path.read_text(encoding="utf-8"))
+            source["assessments"][0]["research_score_estimate"] = True
+            assessment_path.write_text(json.dumps(source), encoding="utf-8")
+
+            with self.assertRaisesRegex(
+                OutputValidationError,
+                "does not match assessment source lineage",
+            ):
+                validate_job_output(root, job)
+
     def test_applied_shortlist_rejects_non_mapping_selected_item(self):
         candidates = default_applied_shortlist_candidates()
         record = substantive_applied_shortlist(candidates)

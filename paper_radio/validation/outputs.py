@@ -662,18 +662,32 @@ def validate_applied_candidate_shortlist_record(
         errors.append(f"{label} must exactly match the ordered assessment_paths from the job")
     resolved_root = root.resolve()
     canonical_assessment_paths: set[str] = set()
+    seen_resolved_assessment_paths: set[str] = set()
     for assessment_path in assessment_paths:
         if not isinstance(assessment_path, str):
             continue
-        resolved_assessment_path = resolve_project_path(resolved_root, assessment_path).resolve()
+        try:
+            resolved_assessment_path = resolve_project_path(
+                resolved_root, assessment_path
+            ).resolve()
+        except (OSError, RuntimeError) as error:
+            errors.append(f"cannot resolve job assessment path {assessment_path!r}: {error}")
+            continue
         try:
             canonical_path = resolved_assessment_path.relative_to(resolved_root).as_posix()
         except ValueError:
             continue
+        if canonical_path in seen_resolved_assessment_paths:
+            errors.append(
+                f"duplicate assessment_paths after canonical resolution: {canonical_path}"
+            )
+        else:
+            seen_resolved_assessment_paths.add(canonical_path)
         if assessment_path == canonical_path:
             canonical_assessment_paths.add(canonical_path)
 
     source_assessments_by_lineage: dict[tuple[str, str], Mapping[str, Any]] = {}
+    source_path_by_paper_id: dict[str, str] = {}
     loaded_assessment_paths: set[str] = set()
     for assessment_path in assessment_paths:
         if not isinstance(assessment_path, str) or assessment_path in loaded_assessment_paths:
@@ -716,6 +730,14 @@ def validate_applied_candidate_shortlist_record(
                 errors.append(f"assessment source {assessment_path} repeats paper_id {source_paper_id!r}")
                 continue
             seen_source_paper_ids.add(source_paper_id)
+            prior_source_path = source_path_by_paper_id.get(source_paper_id)
+            if prior_source_path is not None and prior_source_path != assessment_path:
+                errors.append(
+                    f"source paper_id {source_paper_id!r} appears in multiple assessment files: "
+                    f"{prior_source_path} and {assessment_path}"
+                )
+            else:
+                source_path_by_paper_id[source_paper_id] = assessment_path
             source_assessments_by_lineage[(assessment_path, source_paper_id)] = source_assessment
 
     max_selected = job.get("max_selected")
@@ -790,15 +812,24 @@ def validate_applied_candidate_shortlist_record(
         if not isinstance(applied_assessment_path, str) or not applied_assessment_path.strip():
             errors.append(f"{source_label} has invalid applied_assessment_path")
         else:
-            resolved_applied_assessment_path = resolve_project_path(
-                resolved_root, applied_assessment_path
-            ).resolve()
             try:
-                canonical_applied_assessment_path = resolved_applied_assessment_path.relative_to(
-                    resolved_root
-                ).as_posix()
-            except ValueError:
+                resolved_applied_assessment_path = resolve_project_path(
+                    resolved_root, applied_assessment_path
+                ).resolve()
+            except (OSError, RuntimeError) as error:
+                errors.append(
+                    f"cannot resolve candidate assessment path {applied_assessment_path!r}: {error}"
+                )
+                resolved_applied_assessment_path = None
+            if resolved_applied_assessment_path is None:
                 canonical_applied_assessment_path = ""
+            else:
+                try:
+                    canonical_applied_assessment_path = (
+                        resolved_applied_assessment_path.relative_to(resolved_root).as_posix()
+                    )
+                except ValueError:
+                    canonical_applied_assessment_path = ""
             if (
                 applied_assessment_path != canonical_applied_assessment_path
                 or canonical_applied_assessment_path not in canonical_assessment_paths
@@ -833,10 +864,31 @@ def validate_applied_candidate_shortlist_record(
                 errors.append(
                     f"{source_label} lineage has no source assessment for paper_id {paper_id!r}"
                 )
-            elif assessment != source_assessment:
-                errors.append(
-                    f"{source_label} nested applied_assessment does not match assessment source lineage"
-                )
+            else:
+                try:
+                    assessment_fingerprint = json.dumps(
+                        assessment,
+                        sort_keys=True,
+                        separators=(",", ":"),
+                        ensure_ascii=False,
+                    )
+                    source_fingerprint = json.dumps(
+                        source_assessment,
+                        sort_keys=True,
+                        separators=(",", ":"),
+                        ensure_ascii=False,
+                    )
+                except TypeError:
+                    assessment_fingerprint = None
+                    source_fingerprint = None
+                if (
+                    assessment_fingerprint is None
+                    or source_fingerprint is None
+                    or assessment_fingerprint != source_fingerprint
+                ):
+                    errors.append(
+                        f"{source_label} nested applied_assessment does not match assessment source lineage"
+                    )
         outcome = assessment.get("outcome")
         if not isinstance(outcome, str) or outcome not in {"advance", "hold"}:
             errors.append(f"{source_label} applied_assessment has invalid outcome {outcome!r}")
