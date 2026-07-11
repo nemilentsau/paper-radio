@@ -21,6 +21,15 @@
       ],
       "rationale": "Captures recurring failures where models fail to update, stop too early, or remain overconfident under new evidence."
     },
+    "evaluation-intervention-confounding": {
+      "aliases": [
+        "the test is part of the system",
+        "measurement-induced behavior",
+        "evaluator confounding",
+        "audit intervention confounding"
+      ],
+      "rationale": "Captures recurring evaluation failures where the judge, simulator, selector, perturbation, or monitor causally changes the evidence or behavior being measured, making the protocol part of the system claim."
+    },
     "hidden-work-accounting": {
       "aliases": [
         "offstage compute",

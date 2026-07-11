@@ -1,0 +1,33 @@
+{
+  "episode_id": "episode-2026-07-10-01-frontier-ml-roundup",
+  "title": "Frontier ML roundup for 2026-07-10",
+  "episode_type": "frontier_ml_roundup",
+  "paper_ids": [
+    "arxiv-2607.08757",
+    "arxiv-2607.08625",
+    "arxiv-2607.08535",
+    "arxiv-2607.08349",
+    "arxiv-2607.08256",
+    "arxiv-2607.08173",
+    "arxiv-2607.08066"
+  ],
+  "paper_titles": {
+    "arxiv-2607.08757": "Score Accuracy Along the Forward Diffusion Does Not Certify Numerical Stability in Diffusion Sampling",
+    "arxiv-2607.08625": "The complexities of patient-centred conversational artificial intelligence",
+    "arxiv-2607.08535": "When the Judge Changes, So Does the Measurement: Auditing LLM-as-Judge Reliability",
+    "arxiv-2607.08349": "Certified Interventional Fidelity: Anytime-Valid, Adaptive Evaluation of Causal Claims in Mechanistic Interpretability",
+    "arxiv-2607.08256": "Best-of-$N$ TTS Evaluation is Confounded by ASR Family Alignment",
+    "arxiv-2607.08173": "Overthinking: Amplifying Reasoning Weights to Extract Learned Secrets",
+    "arxiv-2607.08066": "Persuasion Attacks Can Decrease Effectiveness of CoT Monitoring"
+  },
+  "paper_paths": {
+    "arxiv-2607.08757": "data/papers/arxiv-2607.08757.md",
+    "arxiv-2607.08625": "data/papers/arxiv-2607.08625.md",
+    "arxiv-2607.08535": "data/papers/arxiv-2607.08535.md",
+    "arxiv-2607.08349": "data/papers/arxiv-2607.08349.md",
+    "arxiv-2607.08256": "data/papers/arxiv-2607.08256.md",
+    "arxiv-2607.08173": "data/papers/arxiv-2607.08173.md",
+    "arxiv-2607.08066": "data/papers/arxiv-2607.08066.md"
+  },
+  "script_job_id": "episode-2026-07-10-01-frontier-ml-roundup-dossier"
+}
