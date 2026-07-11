@@ -1,4 +1,5 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -8,6 +9,8 @@ from paper_radio.agents.contracts import manifest_path_for_kind
 from paper_radio.core.io import load_jsonl, write_jsonl
 from paper_radio.discovery.applied_assessment import (
     APPLIED_ASSESSMENT_BATCH_SIZE,
+    AppliedPoolSummary,
+    build_applied_candidate_pool,
     candidate_domain_lanes,
     write_applied_assessment_job_manifests,
 )
@@ -410,6 +413,562 @@ class AppliedAssessmentPromptTest(unittest.TestCase):
 
             with self.assertRaisesRegex(ValueError, "paper-missing"):
                 build_applied_candidate_assessment_prompt(job, root=root)
+
+
+class AppliedCandidatePoolTest(unittest.TestCase):
+    @staticmethod
+    def _write_json(root: Path, relative_path: str, value: object) -> Path:
+        path = root / relative_path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(value), encoding="utf-8")
+        return path
+
+    @staticmethod
+    def _candidate(paper_id: str, abstract: str) -> dict[str, object]:
+        return {
+            "paper_id": paper_id,
+            "title": f"Title for {paper_id}",
+            "abstract": abstract,
+            "candidate_queries": ["robotics"],
+        }
+
+    @staticmethod
+    def _assessment(paper_id: str, outcome: str) -> dict[str, object]:
+        return {
+            "paper_id": paper_id,
+            "outcome": outcome,
+            "rationale": f"Rationale for {paper_id}",
+        }
+
+    @staticmethod
+    def _pool_path(root: Path) -> Path:
+        return root / "data/triage/applied-pools/2026-07-11/arxiv_applied_domain.json"
+
+    def test_pool_retains_advance_and_hold_in_candidate_order_with_assessment_lineage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            candidate_path = self._write_json(
+                root,
+                "data/candidates/2026-07-11/arxiv_applied_domain.json",
+                [
+                    self._candidate("paper-advance", "Advance abstract"),
+                    self._candidate("paper-hold", "Hold abstract"),
+                    self._candidate("paper-drop", "Drop abstract"),
+                ],
+            )
+            first_assessment_path = self._write_json(
+                root,
+                "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/robotics-0001.json",
+                {
+                    "assessments": [
+                        self._assessment("paper-hold", "hold"),
+                        self._assessment("paper-drop", "drop"),
+                    ]
+                },
+            )
+            second_assessment_path = self._write_json(
+                root,
+                "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/robotics-0002.json",
+                {"assessments": [self._assessment("paper-advance", "advance")]},
+            )
+
+            summary = build_applied_candidate_pool(
+                root,
+                candidate_path,
+                [first_assessment_path, second_assessment_path],
+                run_date="2026-07-11",
+            )
+            pool = json.loads(summary.pool_path.read_text(encoding="utf-8"))
+            pool_bytes = summary.pool_path.read_bytes()
+
+        self.assertEqual(
+            summary,
+            AppliedPoolSummary(
+                pool_path=root / "data/triage/applied-pools/2026-07-11/arxiv_applied_domain.json",
+                assessment_paths=(
+                    "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/robotics-0001.json",
+                    "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/robotics-0002.json",
+                ),
+                counts={"advance": 1, "hold": 1, "drop": 1},
+            ),
+        )
+        self.assertEqual([candidate["paper_id"] for candidate in pool], ["paper-advance", "paper-hold"])
+        self.assertEqual(pool[0]["abstract"], "Advance abstract")
+        self.assertEqual(pool[0]["applied_assessment"]["outcome"], "advance")
+        self.assertEqual(pool[1]["applied_assessment"]["outcome"], "hold")
+        self.assertEqual(pool[0]["applied_assessment_path"], summary.assessment_paths[1])
+        self.assertEqual(pool[1]["applied_assessment_path"], summary.assessment_paths[0])
+        self.assertTrue(pool_bytes.endswith(b"\n"))
+
+    def test_pool_missing_assessment_id_is_rejected_without_creating_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            candidate_path = self._write_json(
+                root,
+                "data/candidates/2026-07-11/arxiv_applied_domain.json",
+                [self._candidate("paper-a", "A"), self._candidate("paper-missing", "Missing")],
+            )
+            assessment_path = self._write_json(
+                root,
+                "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/robotics-0001.json",
+                {"assessments": [self._assessment("paper-a", "advance")]},
+            )
+
+            with self.assertRaisesRegex(ValueError, "missing.*paper-missing"):
+                build_applied_candidate_pool(
+                    root,
+                    candidate_path,
+                    [assessment_path],
+                    run_date="2026-07-11",
+                )
+
+            self.assertFalse(self._pool_path(root).exists())
+
+    def test_pool_unknown_assessment_id_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            candidate_path = self._write_json(
+                root,
+                "data/candidates/2026-07-11/arxiv_applied_domain.json",
+                [self._candidate("paper-a", "A")],
+            )
+            assessment_path = self._write_json(
+                root,
+                "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/robotics-0001.json",
+                {
+                    "assessments": [
+                        self._assessment("paper-a", "advance"),
+                        self._assessment("paper-unknown", "hold"),
+                    ]
+                },
+            )
+
+            with self.assertRaisesRegex(ValueError, "unknown.*paper-unknown"):
+                build_applied_candidate_pool(
+                    root,
+                    candidate_path,
+                    [assessment_path],
+                    run_date="2026-07-11",
+                )
+
+    def test_pool_duplicate_assessment_id_across_files_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            candidate_path = self._write_json(
+                root,
+                "data/candidates/2026-07-11/arxiv_applied_domain.json",
+                [self._candidate("paper-a", "A")],
+            )
+            first_path = self._write_json(
+                root,
+                "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/robotics-0001.json",
+                {"assessments": [self._assessment("paper-a", "advance")]},
+            )
+            second_path = self._write_json(
+                root,
+                "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/robotics-0002.json",
+                {"assessments": [self._assessment("paper-a", "hold")]},
+            )
+
+            with self.assertRaisesRegex(ValueError, "Duplicate assessment paper_id.*paper-a"):
+                build_applied_candidate_pool(
+                    root,
+                    candidate_path,
+                    [first_path, second_path],
+                    run_date="2026-07-11",
+                )
+
+    def test_pool_duplicate_candidate_id_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            candidate_path = self._write_json(
+                root,
+                "data/candidates/2026-07-11/arxiv_applied_domain.json",
+                [self._candidate("paper-a", "First"), self._candidate("paper-a", "Second")],
+            )
+            assessment_path = self._write_json(
+                root,
+                "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/robotics-0001.json",
+                {"assessments": [self._assessment("paper-a", "advance")]},
+            )
+
+            with self.assertRaisesRegex(ValueError, "Duplicate candidate paper_id.*paper-a"):
+                build_applied_candidate_pool(
+                    root,
+                    candidate_path,
+                    [assessment_path],
+                    run_date="2026-07-11",
+                )
+
+    def test_pool_duplicate_assessment_input_path_is_rejected_after_resolution(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            candidate_path = self._write_json(
+                root,
+                "data/candidates/2026-07-11/arxiv_applied_domain.json",
+                [self._candidate("paper-a", "A")],
+            )
+            relative_assessment_path = Path(
+                "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/robotics-0001.json"
+            )
+            assessment_path = self._write_json(
+                root,
+                relative_assessment_path.as_posix(),
+                {"assessments": [self._assessment("paper-a", "advance")]},
+            )
+
+            with self.assertRaisesRegex(ValueError, "Duplicate assessment path"):
+                build_applied_candidate_pool(
+                    root,
+                    candidate_path,
+                    [relative_assessment_path, assessment_path],
+                    run_date="2026-07-11",
+                )
+
+    def test_pool_malformed_candidate_and_assessment_shapes_raise_value_error(self):
+        cases = (
+            ("candidate", {}, {"assessments": [self._assessment("paper-a", "advance")]}, "candidate list"),
+            ("candidate", ["paper-a"], {"assessments": []}, "candidate object"),
+            ("assessment", [self._candidate("paper-a", "A")], [], "assessment output object"),
+            ("assessment", [self._candidate("paper-a", "A")], {"assessments": {}}, "assessments list"),
+            ("assessment", [self._candidate("paper-a", "A")], {"assessments": ["paper-a"]}, "assessment object"),
+        )
+        for _, candidates, assessment_output, message in cases:
+            with self.subTest(message=message), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                candidate_path = self._write_json(
+                    root,
+                    "data/candidates/2026-07-11/arxiv_applied_domain.json",
+                    candidates,
+                )
+                assessment_path = self._write_json(
+                    root,
+                    "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/robotics-0001.json",
+                    assessment_output,
+                )
+
+                with self.assertRaisesRegex(ValueError, message):
+                    build_applied_candidate_pool(
+                        root,
+                        candidate_path,
+                        [assessment_path],
+                        run_date="2026-07-11",
+                    )
+
+    def test_pool_invalid_candidate_or_assessment_identity_and_outcome_are_rejected(self):
+        cases = (
+            ([{**self._candidate("paper-a", "A"), "paper_id": "   "}], [], "Candidate paper_id"),
+            ([self._candidate("paper-a", "A")], [{"paper_id": "", "outcome": "advance"}], "Assessment paper_id"),
+            (
+                [self._candidate("paper-a", "A")],
+                [self._assessment("paper-a", "maybe")],
+                "invalid outcome",
+            ),
+        )
+        for candidates, assessments, message in cases:
+            with self.subTest(message=message), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                candidate_path = self._write_json(
+                    root,
+                    "data/candidates/2026-07-11/arxiv_applied_domain.json",
+                    candidates,
+                )
+                assessment_path = self._write_json(
+                    root,
+                    "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/robotics-0001.json",
+                    {"assessments": assessments},
+                )
+
+                with self.assertRaisesRegex(ValueError, message):
+                    build_applied_candidate_pool(
+                        root,
+                        candidate_path,
+                        [assessment_path],
+                        run_date="2026-07-11",
+                    )
+
+    def test_pool_all_hold_and_drop_assessments_fail_without_creating_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            candidate_path = self._write_json(
+                root,
+                "data/candidates/2026-07-11/arxiv_applied_domain.json",
+                [self._candidate("paper-hold", "Hold"), self._candidate("paper-drop", "Drop")],
+            )
+            assessment_path = self._write_json(
+                root,
+                "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/robotics-0001.json",
+                {
+                    "assessments": [
+                        self._assessment("paper-hold", "hold"),
+                        self._assessment("paper-drop", "drop"),
+                    ]
+                },
+            )
+
+            with self.assertRaisesRegex(RuntimeError, "^Applied assessment produced no advance candidates$"):
+                build_applied_candidate_pool(
+                    root,
+                    candidate_path,
+                    [assessment_path],
+                    run_date="2026-07-11",
+                )
+
+            self.assertFalse(self._pool_path(root).exists())
+
+    def test_pool_identical_second_build_preserves_bytes_and_mtime(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            candidate_path = self._write_json(
+                root,
+                "data/candidates/2026-07-11/arxiv_applied_domain.json",
+                [self._candidate("paper-a", "A")],
+            )
+            assessment_path = self._write_json(
+                root,
+                "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/robotics-0001.json",
+                {"assessments": [self._assessment("paper-a", "advance")]},
+            )
+            first_summary = build_applied_candidate_pool(
+                root,
+                candidate_path,
+                [assessment_path],
+                run_date="2026-07-11",
+            )
+            first_bytes = first_summary.pool_path.read_bytes()
+            stable_timestamp_ns = 1_000_000_000
+            os.utime(first_summary.pool_path, ns=(stable_timestamp_ns, stable_timestamp_ns))
+
+            second_summary = build_applied_candidate_pool(
+                root,
+                candidate_path,
+                [assessment_path],
+                run_date="2026-07-11",
+            )
+
+            self.assertEqual(second_summary, first_summary)
+            self.assertEqual(second_summary.pool_path.read_bytes(), first_bytes)
+            self.assertEqual(second_summary.pool_path.stat().st_mtime_ns, stable_timestamp_ns)
+
+    def test_pool_enrichment_survives_an_unchanged_build(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            candidate_path = self._write_json(
+                root,
+                "data/candidates/2026-07-11/arxiv_applied_domain.json",
+                [self._candidate("paper-a", "A")],
+            )
+            assessment_path = self._write_json(
+                root,
+                "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/robotics-0001.json",
+                {"assessments": [self._assessment("paper-a", "advance")]},
+            )
+            summary = build_applied_candidate_pool(
+                root,
+                candidate_path,
+                [assessment_path],
+                run_date="2026-07-11",
+            )
+            pool = json.loads(summary.pool_path.read_text(encoding="utf-8"))
+            pool[0]["affiliation_source"] = "html"
+            pool[0]["trusted_orgs"] = ["Trusted Robotics Lab"]
+            summary.pool_path.write_text(json.dumps(pool, indent=2) + "\n", encoding="utf-8")
+            enriched_bytes = summary.pool_path.read_bytes()
+
+            repeated_summary = build_applied_candidate_pool(
+                root,
+                candidate_path,
+                [assessment_path],
+                run_date="2026-07-11",
+            )
+
+            self.assertEqual(repeated_summary.pool_path.read_bytes(), enriched_bytes)
+
+    def test_pool_assessment_hold_to_drop_rebuild_removes_candidate(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            candidate_path = self._write_json(
+                root,
+                "data/candidates/2026-07-11/arxiv_applied_domain.json",
+                [self._candidate("paper-advance", "Advance"), self._candidate("paper-hold", "Hold")],
+            )
+            assessment_relative_path = (
+                "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/robotics-0001.json"
+            )
+            assessment_path = self._write_json(
+                root,
+                assessment_relative_path,
+                {
+                    "assessments": [
+                        self._assessment("paper-advance", "advance"),
+                        self._assessment("paper-hold", "hold"),
+                    ]
+                },
+            )
+            build_applied_candidate_pool(
+                root,
+                candidate_path,
+                [assessment_path],
+                run_date="2026-07-11",
+            )
+            self._write_json(
+                root,
+                assessment_relative_path,
+                {
+                    "assessments": [
+                        self._assessment("paper-advance", "advance"),
+                        self._assessment("paper-hold", "drop"),
+                    ]
+                },
+            )
+
+            summary = build_applied_candidate_pool(
+                root,
+                candidate_path,
+                [assessment_path],
+                run_date="2026-07-11",
+            )
+            rebuilt_pool = json.loads(summary.pool_path.read_text(encoding="utf-8"))
+
+            self.assertEqual([candidate["paper_id"] for candidate in rebuilt_pool], ["paper-advance"])
+            self.assertEqual(summary.counts, {"advance": 1, "hold": 0, "drop": 1})
+
+    def test_pool_assessment_content_change_rebuilds_nested_assessment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            candidate_path = self._write_json(
+                root,
+                "data/candidates/2026-07-11/arxiv_applied_domain.json",
+                [self._candidate("paper-a", "A")],
+            )
+            assessment_relative_path = (
+                "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/robotics-0001.json"
+            )
+            first_assessment = self._assessment("paper-a", "advance")
+            assessment_path = self._write_json(
+                root,
+                assessment_relative_path,
+                {"assessments": [first_assessment]},
+            )
+            build_applied_candidate_pool(
+                root,
+                candidate_path,
+                [assessment_path],
+                run_date="2026-07-11",
+            )
+            changed_assessment = {**first_assessment, "rationale": "Updated source-grounded rationale"}
+            self._write_json(
+                root,
+                assessment_relative_path,
+                {"assessments": [changed_assessment]},
+            )
+
+            summary = build_applied_candidate_pool(
+                root,
+                candidate_path,
+                [assessment_path],
+                run_date="2026-07-11",
+            )
+            rebuilt_pool = json.loads(summary.pool_path.read_text(encoding="utf-8"))
+
+            self.assertEqual(rebuilt_pool[0]["applied_assessment"], changed_assessment)
+
+    def test_pool_immutable_candidate_change_rebuilds_and_drops_stale_enrichment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            candidate_relative_path = "data/candidates/2026-07-11/arxiv_applied_domain.json"
+            candidate_path = self._write_json(
+                root,
+                candidate_relative_path,
+                [self._candidate("paper-a", "Original abstract")],
+            )
+            assessment_path = self._write_json(
+                root,
+                "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/robotics-0001.json",
+                {"assessments": [self._assessment("paper-a", "advance")]},
+            )
+            summary = build_applied_candidate_pool(
+                root,
+                candidate_path,
+                [assessment_path],
+                run_date="2026-07-11",
+            )
+            pool = json.loads(summary.pool_path.read_text(encoding="utf-8"))
+            pool[0]["trusted_orgs"] = ["Stale Lab"]
+            summary.pool_path.write_text(json.dumps(pool, indent=2) + "\n", encoding="utf-8")
+            self._write_json(
+                root,
+                candidate_relative_path,
+                [self._candidate("paper-a", "Updated abstract")],
+            )
+
+            build_applied_candidate_pool(
+                root,
+                candidate_path,
+                [assessment_path],
+                run_date="2026-07-11",
+            )
+            rebuilt_pool = json.loads(summary.pool_path.read_text(encoding="utf-8"))
+
+            self.assertEqual(rebuilt_pool[0]["abstract"], "Updated abstract")
+            self.assertNotIn("trusted_orgs", rebuilt_pool[0])
+
+    def test_pool_failed_stale_rebuilds_preserve_previous_bytes(self):
+        failing_outputs: tuple[object, ...] = (
+            {"assessments": [self._assessment("paper-a", "advance")]},
+            {
+                "assessments": [
+                    self._assessment("paper-a", "hold"),
+                    self._assessment("paper-b", "drop"),
+                ]
+            },
+            {"assessments": {}},
+        )
+        for failing_output in failing_outputs:
+            with self.subTest(failing_output=failing_output), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                candidate_relative_path = "data/candidates/2026-07-11/arxiv_applied_domain.json"
+                candidate_path = self._write_json(
+                    root,
+                    candidate_relative_path,
+                    [self._candidate("paper-a", "A"), self._candidate("paper-b", "B")],
+                )
+                assessment_relative_path = (
+                    "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/robotics-0001.json"
+                )
+                assessment_path = self._write_json(
+                    root,
+                    assessment_relative_path,
+                    {
+                        "assessments": [
+                            self._assessment("paper-a", "advance"),
+                            self._assessment("paper-b", "hold"),
+                        ]
+                    },
+                )
+                summary = build_applied_candidate_pool(
+                    root,
+                    candidate_path,
+                    [assessment_path],
+                    run_date="2026-07-11",
+                )
+                original_pool_bytes = summary.pool_path.read_bytes()
+                self._write_json(
+                    root,
+                    candidate_relative_path,
+                    [self._candidate("paper-a", "Stale A"), self._candidate("paper-b", "Stale B")],
+                )
+                self._write_json(root, assessment_relative_path, failing_output)
+
+                with self.assertRaises((ValueError, RuntimeError)):
+                    build_applied_candidate_pool(
+                        root,
+                        candidate_path,
+                        [assessment_path],
+                        run_date="2026-07-11",
+                    )
+
+                self.assertEqual(summary.pool_path.read_bytes(), original_pool_bytes)
 
 
 if __name__ == "__main__":

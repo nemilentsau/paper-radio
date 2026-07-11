@@ -5,10 +5,22 @@ from pathlib import Path
 from typing import Any
 
 from paper_radio.agents.contracts import manifest_path_for_kind
-from paper_radio.core.io import load_jsonl, read_json, write_jsonl
+from paper_radio.core.io import load_jsonl, read_json, write_json, write_jsonl
 from paper_radio.core.paths import project_relative, resolve_project_path
 
 APPLIED_ASSESSMENT_BATCH_SIZE = 40
+APPLIED_POOL_ENRICHMENT_FIELDS = frozenset(
+    {
+        "author_affiliations",
+        "affiliation_source",
+        "email_domains",
+        "trusted_orgs",
+        "venue_acceptance",
+        "hf_daily_date",
+        "hf_daily_upvotes",
+        "hf_github_stars",
+    }
+)
 
 
 @dataclass(frozen=True)
@@ -17,6 +29,34 @@ class AppliedAssessmentPlan:
     output_path: str
     primary_domain_lane: str
     paper_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class AppliedPoolSummary:
+    pool_path: Path
+    assessment_paths: tuple[str, ...]
+    counts: dict[str, int]
+
+
+def _pool_base_record(record: Mapping[str, object]) -> dict[str, object]:
+    return {
+        key: value
+        for key, value in record.items()
+        if key not in APPLIED_POOL_ENRICHMENT_FIELDS
+    }
+
+
+def _pool_base_matches(existing: object, expected: list[dict[str, object]]) -> bool:
+    if not isinstance(existing, list) or len(existing) != len(expected):
+        return False
+    for existing_record, expected_record in zip(existing, expected, strict=True):
+        if not isinstance(existing_record, Mapping):
+            return False
+        if existing_record.get("paper_id") != expected_record.get("paper_id"):
+            return False
+        if _pool_base_record(existing_record) != _pool_base_record(expected_record):
+            return False
+    return True
 
 
 def candidate_domain_lanes(candidate: Mapping[str, object]) -> tuple[str, ...]:
@@ -142,3 +182,118 @@ def write_applied_assessment_job_manifests(
     if manifest_path.exists() or jobs:
         write_jsonl(manifest_path, [*unrelated_rows, *jobs])
     return plans
+
+
+def build_applied_candidate_pool(
+    root: Path,
+    candidate_path: Path,
+    assessment_paths: list[Path],
+    *,
+    run_date: str,
+) -> AppliedPoolSummary:
+    resolved_candidate_path = resolve_project_path(root, candidate_path)
+    loaded_candidates = read_json(resolved_candidate_path)
+    if not isinstance(loaded_candidates, list):
+        raise ValueError(f"Expected candidate list in {resolved_candidate_path}")
+
+    candidates: list[Mapping[str, object]] = []
+    candidate_ids: set[str] = set()
+    for candidate in loaded_candidates:
+        if not isinstance(candidate, Mapping):
+            raise ValueError(f"Expected candidate object in {resolved_candidate_path}")
+        paper_id = candidate.get("paper_id")
+        if not isinstance(paper_id, str) or not paper_id.strip():
+            raise ValueError(f"Candidate paper_id must be a nonempty string in {resolved_candidate_path}")
+        if paper_id in candidate_ids:
+            raise ValueError(f"Duplicate candidate paper_id {paper_id!r} in {resolved_candidate_path}")
+        candidates.append(candidate)
+        candidate_ids.add(paper_id)
+
+    resolved_assessment_paths = [
+        resolve_project_path(root, path) for path in assessment_paths
+    ]
+    if len({path.resolve() for path in resolved_assessment_paths}) != len(resolved_assessment_paths):
+        raise ValueError("Duplicate assessment path after project-path resolution")
+    relative_assessment_paths = tuple(
+        project_relative(root, path) for path in resolved_assessment_paths
+    )
+
+    assessments_by_id: dict[str, tuple[dict[str, object], str]] = {}
+    counts = {"advance": 0, "hold": 0, "drop": 0}
+    for assessment_path, relative_assessment_path in zip(
+        resolved_assessment_paths,
+        relative_assessment_paths,
+        strict=True,
+    ):
+        assessment_output = read_json(assessment_path)
+        if not isinstance(assessment_output, Mapping):
+            raise ValueError(f"Expected assessment output object in {assessment_path}")
+        assessments = assessment_output.get("assessments")
+        if not isinstance(assessments, list):
+            raise ValueError(f"Expected assessments list in {assessment_path}")
+        for assessment in assessments:
+            if not isinstance(assessment, Mapping):
+                raise ValueError(f"Expected assessment object in {assessment_path}")
+            paper_id = assessment.get("paper_id")
+            if not isinstance(paper_id, str) or not paper_id.strip():
+                raise ValueError(f"Assessment paper_id must be a nonempty string in {assessment_path}")
+            if paper_id in assessments_by_id:
+                raise ValueError(f"Duplicate assessment paper_id {paper_id!r} across assessment files")
+            outcome = assessment.get("outcome")
+            if not isinstance(outcome, str) or outcome not in counts:
+                raise ValueError(f"Assessment for {paper_id!r} has invalid outcome {outcome!r}")
+            assessments_by_id[paper_id] = (dict(assessment), relative_assessment_path)
+            counts[outcome] += 1
+
+    assessment_ids = set(assessments_by_id)
+    missing_ids = sorted(candidate_ids - assessment_ids)
+    unknown_ids = sorted(assessment_ids - candidate_ids)
+    if missing_ids or unknown_ids:
+        missing_text = ", ".join(missing_ids) if missing_ids else "<none>"
+        unknown_text = ", ".join(unknown_ids) if unknown_ids else "<none>"
+        raise ValueError(
+            "Applied assessment coverage mismatch; "
+            f"missing IDs: {missing_text}; unknown IDs: {unknown_text}"
+        )
+    if counts["advance"] == 0:
+        raise RuntimeError("Applied assessment produced no advance candidates")
+
+    pool: list[dict[str, object]] = []
+    for candidate in candidates:
+        paper_id = candidate["paper_id"]
+        if not isinstance(paper_id, str):
+            raise AssertionError("Candidate paper_id was validated as a string")
+        assessment, relative_assessment_path = assessments_by_id[paper_id]
+        if assessment["outcome"] == "drop":
+            continue
+        pool.append(
+            {
+                **candidate,
+                "applied_assessment_path": relative_assessment_path,
+                "applied_assessment": assessment,
+            }
+        )
+
+    pool_path = (
+        root
+        / "data"
+        / "triage"
+        / "applied-pools"
+        / run_date
+        / f"{resolved_candidate_path.stem}.json"
+    )
+    summary = AppliedPoolSummary(
+        pool_path=pool_path,
+        assessment_paths=relative_assessment_paths,
+        counts=counts,
+    )
+    if pool_path.exists():
+        try:
+            existing_pool = read_json(pool_path)
+        except (OSError, UnicodeError, ValueError):
+            existing_pool = None
+        if _pool_base_matches(existing_pool, pool):
+            return summary
+
+    write_json(pool_path, pool)
+    return summary
