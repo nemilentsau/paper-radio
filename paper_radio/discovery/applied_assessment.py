@@ -1,7 +1,10 @@
+import os
 import re
+import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from types import MappingProxyType
 from typing import Any
 
 from paper_radio.agents.contracts import manifest_path_for_kind
@@ -35,7 +38,10 @@ class AppliedAssessmentPlan:
 class AppliedPoolSummary:
     pool_path: Path
     assessment_paths: tuple[str, ...]
-    counts: dict[str, int]
+    counts: Mapping[str, int]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "counts", MappingProxyType(dict(self.counts)))
 
 
 def _pool_base_record(record: Mapping[str, object]) -> dict[str, object]:
@@ -57,6 +63,32 @@ def _pool_base_matches(existing: object, expected: list[dict[str, object]]) -> b
         if _pool_base_record(existing_record) != _pool_base_record(expected_record):
             return False
     return True
+
+
+def _resolved_project_input(root: Path, path: Path, label: str) -> tuple[Path, str]:
+    resolved_root = root.resolve()
+    resolved_path = resolve_project_path(resolved_root, path).resolve()
+    try:
+        relative_path = project_relative(resolved_root, resolved_path)
+    except ValueError as error:
+        raise ValueError(f"{label} resolves outside project root: {path}") from error
+    return resolved_path, relative_path
+
+
+def _write_json_atomic(path: Path, data: object) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary_name = tempfile.mkstemp(
+        dir=path.parent,
+        prefix=f".{path.name}.",
+        suffix=".tmp",
+    )
+    temporary_path = Path(temporary_name)
+    try:
+        os.close(descriptor)
+        write_json(temporary_path, data)
+        os.replace(temporary_path, path)
+    finally:
+        temporary_path.unlink(missing_ok=True)
 
 
 def candidate_domain_lanes(candidate: Mapping[str, object]) -> tuple[str, ...]:
@@ -209,14 +241,14 @@ def build_applied_candidate_pool(
         candidates.append(candidate)
         candidate_ids.add(paper_id)
 
-    resolved_assessment_paths = [
-        resolve_project_path(root, path) for path in assessment_paths
+    resolved_assessment_inputs = [
+        _resolved_project_input(root, path, f"assessment_paths[{index}]")
+        for index, path in enumerate(assessment_paths)
     ]
-    if len({path.resolve() for path in resolved_assessment_paths}) != len(resolved_assessment_paths):
+    resolved_assessment_paths = tuple(path for path, _ in resolved_assessment_inputs)
+    if len(set(resolved_assessment_paths)) != len(resolved_assessment_paths):
         raise ValueError("Duplicate assessment path after project-path resolution")
-    relative_assessment_paths = tuple(
-        project_relative(root, path) for path in resolved_assessment_paths
-    )
+    relative_assessment_paths = tuple(relative for _, relative in resolved_assessment_inputs)
 
     assessments_by_id: dict[str, tuple[dict[str, object], str]] = {}
     counts = {"advance": 0, "hold": 0, "drop": 0}
@@ -295,5 +327,5 @@ def build_applied_candidate_pool(
         if _pool_base_matches(existing_pool, pool):
             return summary
 
-    write_json(pool_path, pool)
+    _write_json_atomic(pool_path, pool)
     return summary
