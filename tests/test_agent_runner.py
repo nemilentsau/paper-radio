@@ -167,6 +167,87 @@ def write_review_job(
     return manifest_path, job
 
 
+def substantive_applied_assessment() -> dict[str, object]:
+    return {
+        "candidate_path": "data/candidates/2026-07-11/arxiv_applied_domain.json",
+        "domain_lane": "bio_medicine",
+        "paper_ids": ["paper-a", "paper-b"],
+        "assessments": [
+            {
+                "paper_id": "paper-a",
+                "domain_lanes": ["bio_medicine", "scientific_discovery"],
+                "ai_role": "central",
+                "domain_workflow": "Clinical teams use the model to prioritize pathology cases for review.",
+                "affected_decision_or_step": "The model changes which pathology cases a specialist reviews first.",
+                "visible_domain_baseline": "The abstract compares against specialist-guided risk ranking.",
+                "validation_settings": ["retrospective", "human_adjudicated"],
+                "practical_stakes": "Incorrect rankings could delay review of high-risk patient samples.",
+                "risk_flags": ["Evaluation comes from a single hospital cohort."],
+                "research_score_estimate": 7.0,
+                "podcast_score_estimate": 8.0,
+                "outcome": "advance",
+                "confidence": "high",
+                "rationale": "AI directly changes a clinical workflow and is evaluated against a visible baseline.",
+            },
+            {
+                "paper_id": "paper-b",
+                "domain_lanes": ["bio_medicine"],
+                "ai_role": "supporting",
+                "domain_workflow": "Researchers use the system to annotate candidate molecular interactions.",
+                "affected_decision_or_step": (
+                    "The annotations guide which molecular interactions receive follow-up assays."
+                ),
+                "visible_domain_baseline": "The abstract reports comparison with manual annotation by domain experts.",
+                "validation_settings": ["prospective"],
+                "practical_stakes": "Weak annotations could waste scarce laboratory validation capacity.",
+                "risk_flags": [],
+                "research_score_estimate": 6.5,
+                "podcast_score_estimate": 6.0,
+                "outcome": "hold",
+                "confidence": "medium",
+                "rationale": "The applied workflow is credible, but the abstract leaves deployment evidence uncertain.",
+            },
+        ],
+        "citations": ["data/candidates/2026-07-11/arxiv_applied_domain.json"],
+        "missing_inputs": [],
+    }
+
+
+def write_applied_assessment_case(
+    root: Path,
+    *,
+    record: dict[str, object] | None = None,
+    candidates: object | None = None,
+    write_output: bool = True,
+) -> tuple[dict[str, object], Path, Path]:
+    candidate_relpath = "data/candidates/2026-07-11/arxiv_applied_domain.json"
+    output_relpath = "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/bio_medicine-0001.json"
+    candidate_path = root / candidate_relpath
+    output_path = root / output_relpath
+    candidate_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    if candidates is None:
+        candidates = [
+            {
+                "paper_id": "paper-a",
+                "candidate_queries": ["bio_medicine", "scientific_discovery"],
+            },
+            {"paper_id": "paper-b", "candidate_queries": ["bio_medicine"]},
+        ]
+    candidate_path.write_text(json.dumps(candidates), encoding="utf-8")
+    if write_output:
+        output_record = record if record is not None else substantive_applied_assessment()
+        output_path.write_text(json.dumps(output_record), encoding="utf-8")
+    job: dict[str, object] = {
+        "kind": "applied_candidate_assessment",
+        "candidate_path": candidate_relpath,
+        "domain_lane": "bio_medicine",
+        "paper_ids": ["paper-a", "paper-b"],
+        "output_path": output_relpath,
+    }
+    return job, candidate_path, output_path
+
+
 class AgentRunnerTest(unittest.TestCase):
     def setUp(self):
         self.codex_user_home = tempfile.TemporaryDirectory()
@@ -887,6 +968,328 @@ class AgentRunnerTest(unittest.TestCase):
 
             with self.assertRaisesRegex(UnsupportedJobKindError, "Unsupported job kind"):
                 validate_job_output(root, {"kind": "source_dossier ", "output_path": "missing.json"})
+
+    def test_validate_job_output_accepts_substantive_applied_assessment(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            job, _, output_path = write_applied_assessment_case(root)
+
+            validate_job_output(root, job)
+
+            self.assertTrue(output_path.exists())
+            self.assertEqual(json.loads(output_path.read_text(encoding="utf-8")), substantive_applied_assessment())
+
+    def test_applied_assessment_rejects_missing_assessment_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record = substantive_applied_assessment()
+            record["assessments"] = record["assessments"][:1]  # type: ignore[index]
+            job, _, _ = write_applied_assessment_case(root, record=record)
+
+            with self.assertRaisesRegex(OutputValidationError, "missing assessment.*paper-b"):
+                validate_job_output(root, job)
+
+    def test_applied_assessment_rejects_unknown_assessment_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record = substantive_applied_assessment()
+            record["assessments"][1]["paper_id"] = "paper-unknown"  # type: ignore[index]
+            job, _, _ = write_applied_assessment_case(root, record=record)
+
+            with self.assertRaisesRegex(OutputValidationError, "unknown paper_id 'paper-unknown'"):
+                validate_job_output(root, job)
+
+    def test_applied_assessment_rejects_duplicate_assessment_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record = substantive_applied_assessment()
+            record["assessments"][1]["paper_id"] = "paper-a"  # type: ignore[index]
+            job, _, _ = write_applied_assessment_case(root, record=record)
+
+            with self.assertRaisesRegex(OutputValidationError, "repeats paper_id 'paper-a'"):
+                validate_job_output(root, job)
+
+    def test_applied_assessment_rejects_duplicate_source_candidate_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            candidates = [
+                {"paper_id": "paper-a", "candidate_queries": ["bio_medicine"]},
+                {"paper_id": "paper-a", "candidate_queries": ["bio_medicine"]},
+            ]
+            job, _, _ = write_applied_assessment_case(root, candidates=candidates)
+
+            with self.assertRaisesRegex(OutputValidationError, "duplicate candidate paper_id 'paper-a'"):
+                validate_job_output(root, job)
+
+    def test_applied_assessment_rejects_domain_lane_drift(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record = substantive_applied_assessment()
+            record["assessments"][0]["domain_lanes"] = [  # type: ignore[index]
+                "scientific_discovery",
+                "bio_medicine",
+            ]
+            job, _, _ = write_applied_assessment_case(root, record=record)
+
+            with self.assertRaisesRegex(OutputValidationError, "domain_lanes must exactly match"):
+                validate_job_output(root, job)
+
+    def test_applied_assessment_rejects_missing_root_field(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record = substantive_applied_assessment()
+            del record["citations"]
+            job, _, _ = write_applied_assessment_case(root, record=record)
+
+            with self.assertRaisesRegex(OutputValidationError, "missing fields: citations"):
+                validate_job_output(root, job)
+
+    def test_applied_assessment_rejects_extra_root_field(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record = substantive_applied_assessment()
+            record["summary"] = "unexpected"
+            job, _, _ = write_applied_assessment_case(root, record=record)
+
+            with self.assertRaisesRegex(OutputValidationError, "unexpected fields: summary"):
+                validate_job_output(root, job)
+
+    def test_applied_assessment_rejects_missing_item_field(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record = substantive_applied_assessment()
+            del record["assessments"][0]["rationale"]  # type: ignore[index]
+            job, _, _ = write_applied_assessment_case(root, record=record)
+
+            with self.assertRaisesRegex(OutputValidationError, "missing fields: rationale"):
+                validate_job_output(root, job)
+
+    def test_applied_assessment_rejects_extra_item_field(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record = substantive_applied_assessment()
+            record["assessments"][0]["notes"] = "unexpected"  # type: ignore[index]
+            job, _, _ = write_applied_assessment_case(root, record=record)
+
+            with self.assertRaisesRegex(OutputValidationError, "unexpected fields: notes"):
+                validate_job_output(root, job)
+
+    def test_applied_assessment_rejects_placeholder_and_too_short_required_text(self):
+        cases = (
+            ("domain_workflow", "This placeholder was emitted for the workflow.", "placeholder"),
+            ("practical_stakes", "brief", "too-short"),
+        )
+        for field, value, expected in cases:
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                record = substantive_applied_assessment()
+                record["assessments"][0][field] = value  # type: ignore[index]
+                job, _, _ = write_applied_assessment_case(root, record=record)
+
+                with self.assertRaisesRegex(OutputValidationError, rf"{expected} field `{field}`"):
+                    validate_job_output(root, job)
+
+    def test_applied_assessment_rejects_advance_with_incidental_ai(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record = substantive_applied_assessment()
+            record["assessments"][0]["ai_role"] = "incidental"  # type: ignore[index]
+            job, _, _ = write_applied_assessment_case(root, record=record)
+
+            with self.assertRaisesRegex(OutputValidationError, "advance outcome requires ai_role"):
+                validate_job_output(root, job)
+
+    def test_applied_assessment_rejects_hold_with_no_ai_role(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record = substantive_applied_assessment()
+            record["assessments"][1]["ai_role"] = "none"  # type: ignore[index]
+            job, _, _ = write_applied_assessment_case(root, record=record)
+
+            with self.assertRaisesRegex(OutputValidationError, "hold outcome requires ai_role"):
+                validate_job_output(root, job)
+
+    def test_applied_assessment_accepts_drop_with_central_ai(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record = substantive_applied_assessment()
+            record["assessments"][0]["outcome"] = "drop"  # type: ignore[index]
+            job, _, _ = write_applied_assessment_case(root, record=record)
+
+            validate_job_output(root, job)
+
+    def test_applied_assessment_accepts_score_boundaries(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record = substantive_applied_assessment()
+            record["assessments"][0]["research_score_estimate"] = 0  # type: ignore[index]
+            record["assessments"][0]["podcast_score_estimate"] = 10  # type: ignore[index]
+            job, _, _ = write_applied_assessment_case(root, record=record)
+
+            validate_job_output(root, job)
+
+    def test_applied_assessment_rejects_invalid_scores(self):
+        cases = (
+            ("research_score_estimate", -0.1),
+            ("podcast_score_estimate", 10.1),
+            ("research_score_estimate", True),
+        )
+        for field, value in cases:
+            with self.subTest(field=field, value=value), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                record = substantive_applied_assessment()
+                record["assessments"][0][field] = value  # type: ignore[index]
+                job, _, _ = write_applied_assessment_case(root, record=record)
+
+                with self.assertRaisesRegex(OutputValidationError, rf"invalid 0-10 score `{field}`"):
+                    validate_job_output(root, job)
+
+    def test_applied_assessment_rejects_empty_or_unknown_validation_settings(self):
+        for settings, expected in (([], "empty field"), (["laboratory"], "invalid item in")):
+            with self.subTest(settings=settings), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                record = substantive_applied_assessment()
+                record["assessments"][0]["validation_settings"] = settings  # type: ignore[index]
+                job, _, _ = write_applied_assessment_case(root, record=record)
+
+                with self.assertRaisesRegex(OutputValidationError, rf"{expected} `validation_settings`"):
+                    validate_job_output(root, job)
+
+    def test_applied_assessment_accepts_empty_risk_flags(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record = substantive_applied_assessment()
+            record["assessments"][0]["risk_flags"] = []  # type: ignore[index]
+            job, _, _ = write_applied_assessment_case(root, record=record)
+
+            validate_job_output(root, job)
+
+    def test_applied_assessment_rejects_placeholder_risk_flag(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record = substantive_applied_assessment()
+            record["assessments"][0]["risk_flags"] = ["todo"]  # type: ignore[index]
+            job, _, _ = write_applied_assessment_case(root, record=record)
+
+            with self.assertRaisesRegex(OutputValidationError, "placeholder item in `risk_flags`"):
+                validate_job_output(root, job)
+
+    def test_applied_assessment_rejects_nonempty_missing_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record = substantive_applied_assessment()
+            record["missing_inputs"] = ["full text"]
+            job, _, _ = write_applied_assessment_case(root, record=record)
+
+            with self.assertRaisesRegex(OutputValidationError, "missing_inputs must equal"):
+                validate_job_output(root, job)
+
+    def test_applied_assessment_rejects_missing_candidate_citation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record = substantive_applied_assessment()
+            record["citations"] = ["data/other.json"]
+            job, _, _ = write_applied_assessment_case(root, record=record)
+
+            with self.assertRaisesRegex(OutputValidationError, "citations must include"):
+                validate_job_output(root, job)
+
+    def test_applied_assessment_rejects_record_job_identity_drift(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record = substantive_applied_assessment()
+            record["domain_lane"] = "robotics"
+            job, _, _ = write_applied_assessment_case(root, record=record)
+
+            with self.assertRaisesRegex(OutputValidationError, "domain_lane.*expected 'bio_medicine'"):
+                validate_job_output(root, job)
+
+    def test_applied_assessment_rejects_candidate_path_and_ordered_paper_id_drift(self):
+        cases = (
+            ("candidate_path", "data/candidates/other.json", "candidate_path"),
+            ("paper_ids", ["paper-b", "paper-a"], "ordered job paper_ids"),
+        )
+        for field, value, expected in cases:
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                record = substantive_applied_assessment()
+                record[field] = value
+                job, _, _ = write_applied_assessment_case(root, record=record)
+
+                with self.assertRaisesRegex(OutputValidationError, expected):
+                    validate_job_output(root, job)
+
+    def test_applied_assessment_rejects_non_list_assessments(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record = substantive_applied_assessment()
+            record["assessments"] = {}
+            job, _, _ = write_applied_assessment_case(root, record=record)
+
+            with self.assertRaisesRegex(OutputValidationError, "field `assessments` must be a list"):
+                validate_job_output(root, job)
+
+    def test_applied_assessment_rejects_invalid_role_outcome_and_confidence_enums(self):
+        cases = (("ai_role", "primary"), ("outcome", "review"), ("confidence", "certain"))
+        for field, value in cases:
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                record = substantive_applied_assessment()
+                record["assessments"][0][field] = value  # type: ignore[index]
+                job, _, _ = write_applied_assessment_case(root, record=record)
+
+                with self.assertRaisesRegex(OutputValidationError, rf"invalid {field}"):
+                    validate_job_output(root, job)
+
+    def test_applied_assessment_rejects_non_string_validation_setting_without_crashing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            record = substantive_applied_assessment()
+            record["assessments"][0]["validation_settings"] = [["benchmark"]]  # type: ignore[index]
+            job, _, _ = write_applied_assessment_case(root, record=record)
+
+            with self.assertRaisesRegex(OutputValidationError, "invalid item in `validation_settings`"):
+                validate_job_output(root, job)
+
+    def test_applied_assessment_rejects_missing_output_file(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            job, _, _ = write_applied_assessment_case(root, write_output=False)
+
+            with self.assertRaisesRegex(OutputValidationError, "is missing"):
+                validate_job_output(root, job)
+
+    def test_applied_assessment_rejects_malformed_output_json(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            job, _, output_path = write_applied_assessment_case(root)
+            output_path.write_text("{broken", encoding="utf-8")
+
+            with self.assertRaisesRegex(OutputValidationError, "not valid JSON"):
+                validate_job_output(root, job)
+
+    def test_applied_assessment_rejects_non_object_output(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            job, _, output_path = write_applied_assessment_case(root)
+            output_path.write_text("[]", encoding="utf-8")
+
+            with self.assertRaisesRegex(OutputValidationError, "output must be an object"):
+                validate_job_output(root, job)
+
+    def test_applied_assessment_rejects_unreadable_candidate_source(self):
+        cases = ((None, "is missing"), ("{broken", "not valid JSON"), ("{}", "must contain a list"))
+        for source, expected in cases:
+            with self.subTest(source=source), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                job, candidate_path, _ = write_applied_assessment_case(root)
+                if source is None:
+                    candidate_path.unlink()
+                else:
+                    candidate_path.write_text(source, encoding="utf-8")
+
+                with self.assertRaisesRegex(OutputValidationError, expected):
+                    validate_job_output(root, job)
 
     def test_validate_job_output_accepts_candidate_shortlist_record(self):
         with tempfile.TemporaryDirectory() as tmp:

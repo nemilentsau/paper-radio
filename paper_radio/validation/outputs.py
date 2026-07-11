@@ -38,6 +38,43 @@ REVIEW_SCORE_FIELDS = (
     "replication_interest",
 )
 REVIEW_FIELDS = {"paper_id", *REVIEW_STRING_FIELDS, *REVIEW_LIST_FIELDS, *REVIEW_SCORE_FIELDS}
+APPLIED_CANDIDATE_ASSESSMENT_FIELDS = {
+    "candidate_path",
+    "domain_lane",
+    "paper_ids",
+    "assessments",
+    "citations",
+    "missing_inputs",
+}
+APPLIED_CANDIDATE_ASSESSMENT_ITEM_FIELDS = {
+    "paper_id",
+    "domain_lanes",
+    "ai_role",
+    "domain_workflow",
+    "affected_decision_or_step",
+    "visible_domain_baseline",
+    "validation_settings",
+    "practical_stakes",
+    "risk_flags",
+    "research_score_estimate",
+    "podcast_score_estimate",
+    "outcome",
+    "confidence",
+    "rationale",
+}
+APPLIED_CANDIDATE_ASSESSMENT_ROLES = {"central", "supporting", "incidental", "none", "unclear"}
+APPLIED_CANDIDATE_ASSESSMENT_SETTINGS = {
+    "prospective",
+    "retrospective",
+    "field",
+    "human_adjudicated",
+    "simulation",
+    "benchmark",
+    "mixed",
+    "unclear",
+}
+APPLIED_CANDIDATE_ASSESSMENT_OUTCOMES = {"advance", "hold", "drop"}
+APPLIED_CANDIDATE_ASSESSMENT_CONFIDENCE = {"low", "medium", "high"}
 CANDIDATE_SHORTLIST_FIELDS = {
     "candidate_path",
     "max_selected",
@@ -258,6 +295,200 @@ def validate_review_record(record: Mapping[str, Any], expected_paper_id: str, la
             errors.append(f"{label} has invalid 0-10 score `{field}`")
     if errors:
         raise OutputValidationError("Review output is not production-ready:\n- " + "\n- ".join(errors))
+
+
+def validate_applied_candidate_assessment_record(
+    job: Mapping[str, object], record: Mapping[str, Any], root: Path
+) -> None:
+    label = "Applied assessment output"
+    errors: list[str] = []
+    missing = APPLIED_CANDIDATE_ASSESSMENT_FIELDS - set(record)
+    extra = set(record) - APPLIED_CANDIDATE_ASSESSMENT_FIELDS
+    if missing:
+        errors.append(f"{label} is missing fields: {', '.join(sorted(missing))}")
+    if extra:
+        errors.append(f"{label} has unexpected fields: {', '.join(sorted(extra))}")
+
+    candidate_path = str(job.get("candidate_path", ""))
+    domain_lane = job.get("domain_lane")
+    raw_job_paper_ids = job.get("paper_ids")
+    job_paper_ids = list(raw_job_paper_ids) if isinstance(raw_job_paper_ids, list) else []
+    if record.get("candidate_path") != candidate_path:
+        errors.append(
+            f"{label} has candidate_path {record.get('candidate_path')!r}, expected {candidate_path!r}"
+        )
+    if record.get("domain_lane") != domain_lane:
+        errors.append(f"{label} has domain_lane {record.get('domain_lane')!r}, expected {domain_lane!r}")
+    if record.get("paper_ids") != job_paper_ids:
+        errors.append(f"{label} paper_ids must exactly match the ordered job paper_ids")
+
+    candidate_queries_by_id: dict[str, list[str]] = {}
+    candidate_source_path = resolve_project_path(root, candidate_path)
+    if not candidate_source_path.exists():
+        errors.append(f"candidate source {display_path(candidate_source_path, root)} is missing")
+        candidates: object = []
+    else:
+        try:
+            candidates = read_json(candidate_source_path)
+        except json.JSONDecodeError as error:
+            errors.append(
+                f"candidate source {display_path(candidate_source_path, root)} is not valid JSON: {error}"
+            )
+            candidates = []
+    if not isinstance(candidates, list):
+        errors.append(f"candidate source {display_path(candidate_source_path, root)} must contain a list")
+        candidates = []
+    for index, candidate in enumerate(candidates):
+        source_label = f"candidate source item[{index}]"
+        if not isinstance(candidate, Mapping):
+            errors.append(f"{source_label} must be an object")
+            continue
+        paper_id = candidate.get("paper_id")
+        if not isinstance(paper_id, str) or not paper_id:
+            errors.append(f"{source_label} has invalid paper_id")
+            continue
+        if paper_id in candidate_queries_by_id:
+            errors.append(f"candidate source has duplicate candidate paper_id {paper_id!r}")
+            continue
+        candidate_queries = candidate.get("candidate_queries")
+        if not isinstance(candidate_queries, list) or not all(
+            isinstance(query, str) and bool(query) for query in candidate_queries
+        ):
+            errors.append(f"{source_label} has invalid candidate_queries")
+            continue
+        candidate_queries_by_id[paper_id] = list(candidate_queries)
+
+    for paper_id in job_paper_ids:
+        if not isinstance(paper_id, str) or paper_id not in candidate_queries_by_id:
+            errors.append(f"job paper_id {paper_id!r} is missing from the candidate source")
+
+    assessments = record.get("assessments")
+    if not isinstance(assessments, list):
+        errors.append(f"{label} field `assessments` must be a list")
+        assessments = []
+    seen_paper_ids: set[str] = set()
+    for index, assessment in enumerate(assessments):
+        item_label = f"assessments[{index}]"
+        if not isinstance(assessment, Mapping):
+            errors.append(f"{label} {item_label} must be an object")
+            continue
+        item_missing = APPLIED_CANDIDATE_ASSESSMENT_ITEM_FIELDS - set(assessment)
+        item_extra = set(assessment) - APPLIED_CANDIDATE_ASSESSMENT_ITEM_FIELDS
+        if item_missing:
+            errors.append(f"{label} {item_label} is missing fields: {', '.join(sorted(item_missing))}")
+        if item_extra:
+            errors.append(f"{label} {item_label} has unexpected fields: {', '.join(sorted(item_extra))}")
+
+        paper_id = assessment.get("paper_id")
+        if not isinstance(paper_id, str):
+            errors.append(f"{label} {item_label} has invalid paper_id {paper_id!r}")
+        else:
+            if paper_id not in job_paper_ids:
+                errors.append(f"{label} {item_label} has unknown paper_id {paper_id!r}")
+            if paper_id in seen_paper_ids:
+                errors.append(f"{label} repeats paper_id {paper_id!r}")
+            seen_paper_ids.add(paper_id)
+            expected_domain_lanes = candidate_queries_by_id.get(paper_id)
+            if expected_domain_lanes is not None and assessment.get("domain_lanes") != expected_domain_lanes:
+                errors.append(
+                    f"{label} {item_label} domain_lanes must exactly match source candidate_queries"
+                )
+
+        for field in (
+            "domain_workflow",
+            "affected_decision_or_step",
+            "visible_domain_baseline",
+            "practical_stakes",
+            "rationale",
+        ):
+            value = assessment.get(field)
+            if not isinstance(value, str) or len(value.strip()) < MIN_SHORTLIST_TEXT_CHARS:
+                errors.append(f"{label} {item_label} has too-short field `{field}`")
+                continue
+            if _is_placeholder(value):
+                errors.append(f"{label} {item_label} has placeholder field `{field}`")
+
+        validation_settings = assessment.get("validation_settings")
+        if not isinstance(validation_settings, list) or not validation_settings:
+            errors.append(f"{label} {item_label} has empty field `validation_settings`")
+        else:
+            invalid_settings = [
+                setting
+                for setting in validation_settings
+                if not isinstance(setting, str) or setting not in APPLIED_CANDIDATE_ASSESSMENT_SETTINGS
+            ]
+            if invalid_settings:
+                errors.append(
+                    f"{label} {item_label} has invalid item in `validation_settings`: {invalid_settings[0]!r}"
+                )
+
+        risk_flags = assessment.get("risk_flags")
+        if not isinstance(risk_flags, list):
+            errors.append(f"{label} {item_label} field `risk_flags` must be a list")
+        else:
+            for risk_flag in risk_flags:
+                if not isinstance(risk_flag, str) or len(risk_flag.strip()) < MIN_TRIAGE_LIST_ITEM_CHARS:
+                    errors.append(f"{label} {item_label} has too-short item in `risk_flags`")
+                    break
+                if _is_placeholder(risk_flag):
+                    errors.append(f"{label} {item_label} has placeholder item in `risk_flags`")
+                    break
+
+        for field in ("research_score_estimate", "podcast_score_estimate"):
+            value = assessment.get(field)
+            if isinstance(value, bool) or not isinstance(value, int | float) or not 0 <= value <= 10:
+                errors.append(f"{label} {item_label} has invalid 0-10 score `{field}`")
+
+        ai_role = assessment.get("ai_role")
+        outcome = assessment.get("outcome")
+        confidence = assessment.get("confidence")
+        if not isinstance(ai_role, str) or ai_role not in APPLIED_CANDIDATE_ASSESSMENT_ROLES:
+            errors.append(f"{label} {item_label} has invalid ai_role {ai_role!r}")
+        if not isinstance(outcome, str) or outcome not in APPLIED_CANDIDATE_ASSESSMENT_OUTCOMES:
+            errors.append(f"{label} {item_label} has invalid outcome {outcome!r}")
+        if not isinstance(confidence, str) or confidence not in APPLIED_CANDIDATE_ASSESSMENT_CONFIDENCE:
+            errors.append(f"{label} {item_label} has invalid confidence {confidence!r}")
+        if outcome == "advance" and (
+            not isinstance(ai_role, str) or ai_role not in {"central", "supporting"}
+        ):
+            errors.append(f"{label} {item_label} advance outcome requires ai_role central or supporting")
+        if outcome == "hold" and (
+            not isinstance(ai_role, str) or ai_role not in {"central", "supporting", "unclear"}
+        ):
+            errors.append(f"{label} {item_label} hold outcome requires ai_role central, supporting, or unclear")
+
+    missing_assessment_ids = [paper_id for paper_id in job_paper_ids if paper_id not in seen_paper_ids]
+    if missing_assessment_ids:
+        errors.append(f"{label} is missing assessment paper_ids: {', '.join(map(str, missing_assessment_ids))}")
+
+    if record.get("missing_inputs") != []:
+        errors.append(f"{label} missing_inputs must equal []")
+    citations = record.get("citations")
+    if not isinstance(citations, list):
+        errors.append(f"{label} field `citations` must be a list")
+    elif candidate_path not in citations:
+        errors.append(f"{label} citations must include {candidate_path}")
+
+    if errors:
+        raise OutputValidationError("Applied assessment output is not production-ready:\n- " + "\n- ".join(errors))
+
+
+def validate_applied_candidate_assessment_file(root: Path, job: Mapping[str, object]) -> None:
+    output_path = resolve_project_path(root, job["output_path"])
+    if not output_path.exists():
+        raise OutputValidationError(
+            f"Applied assessment output is not production-ready:\n- {display_path(output_path, root)} is missing"
+        )
+    try:
+        record = read_json(output_path)
+    except json.JSONDecodeError as error:
+        raise OutputValidationError(
+            "Applied assessment output is not production-ready:\n"
+            f"- {display_path(output_path, root)} is not valid JSON: {error}"
+        ) from error
+    if not isinstance(record, Mapping):
+        raise OutputValidationError("Applied assessment output is not production-ready:\n- output must be an object")
+    validate_applied_candidate_assessment_record(job, record, root)
 
 
 def validate_candidate_shortlist_record(job: Mapping[str, object], record: Mapping[str, Any], root: Path) -> None:
@@ -847,7 +1078,9 @@ def validate_research_ideas_files(root: Path, job: Mapping[str, object]) -> None
 
 def validate_job_output(root: Path, job: Mapping[str, object]) -> None:
     kind = str(job.get("kind", ""))
-    if kind == "candidate_shortlist":
+    if kind == "applied_candidate_assessment":
+        validate_applied_candidate_assessment_file(root, job)
+    elif kind == "candidate_shortlist":
         validate_candidate_shortlist_file(root, job)
     elif kind == "episode_selection":
         validate_episode_selection_file(root, job)
