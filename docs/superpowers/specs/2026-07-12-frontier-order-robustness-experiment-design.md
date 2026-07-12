@@ -299,15 +299,24 @@ The control is not already inconclusive, and at least one is true:
 
 - shortlist overlap is below 8 of 10;
 - final episode overlap is below 6 of 7;
+- median absolute research-score delta for shared reviews exceeds 0.5;
+- median absolute podcast-score delta for shared reviews exceeds 0.5;
 - multiple shared papers move by more than 1.0 on either score; or
-- human review finds multiple major recommendation reversals.
+- human review finds a major recommendation reversal.
 
 ### Inconclusive
 
 The original-order control itself differs materially from the historical run,
 or an isolation/source/accounting validity check fails. Inconclusive does not
 mean the pipeline is stable; it means this two-arm experiment cannot attribute
-the observed difference to ordering.
+the observed difference to ordering. Control-versus-history materiality uses
+the same shortlist, final-episode, median-score, and human-verdict thresholds
+where historical fields exist.
+
+Classification precedence is invalid, inconclusive, exact recovery,
+operationally stable, then materially order-sensitive. A valid experiment that
+is neither exact nor operationally stable is therefore materially
+order-sensitive; there is no unclassified middle state.
 
 ## Failure handling and resumption
 
