@@ -15,6 +15,7 @@ from paper_radio.discovery.arxiv import (
     build_arxiv_query_url,
     build_arxiv_search_query_url,
     build_submitted_date_search_query,
+    build_submitted_interval_filtered_search_query,
     fetch_arxiv_records,
     fetch_arxiv_records_until_exhausted,
     fetch_text,
@@ -100,6 +101,67 @@ class ArxivTest(unittest.TestCase):
             search_query,
             "(cat:cs.LG OR cat:cs.CL OR cat:cs.AI) AND submittedDate:[202605240000 TO 202605242359]",
         )
+
+    def test_build_submitted_interval_query_uses_exact_announcement_bounds(self):
+        search_query = build_submitted_interval_filtered_search_query(
+            "cat:cs.LG OR cat:cs.CL OR cat:cs.AI",
+            "202607081800",
+            "202607091759",
+        )
+
+        self.assertEqual(
+            search_query,
+            "(cat:cs.LG OR cat:cs.CL OR cat:cs.AI) AND submittedDate:[202607081800 TO 202607091759]",
+        )
+
+    def test_build_submitted_interval_query_accepts_equal_bounds(self):
+        search_query = build_submitted_interval_filtered_search_query(
+            "cat:cs.LG",
+            "202607081800",
+            "202607081800",
+        )
+
+        self.assertEqual(search_query, "(cat:cs.LG) AND submittedDate:[202607081800 TO 202607081800]")
+
+    def test_build_submitted_interval_query_rejects_inverted_bounds(self):
+        with self.assertRaisesRegex(ValueError, "start must not exceed end"):
+            build_submitted_interval_filtered_search_query(
+                "cat:cs.LG",
+                "202607091759",
+                "202607081800",
+            )
+
+    def test_build_submitted_interval_query_rejects_malformed_start(self):
+        with self.assertRaisesRegex(ValueError, "^submitted-date bounds must be 12 digits$"):
+            build_submitted_interval_filtered_search_query(
+                "cat:cs.LG",
+                "20260708180",
+                "202607091759",
+            )
+
+    def test_build_submitted_interval_query_rejects_malformed_end(self):
+        with self.assertRaisesRegex(ValueError, "^submitted-date bounds must be 12 digits$"):
+            build_submitted_interval_filtered_search_query(
+                "cat:cs.LG",
+                "202607081800",
+                "20260709175x",
+            )
+
+    def test_build_submitted_interval_query_rejects_blank_search_query(self):
+        with self.assertRaisesRegex(ValueError, "^search_query is required$"):
+            build_submitted_interval_filtered_search_query(
+                " \t",
+                "202607081800",
+                "202607091759",
+            )
+
+    def test_build_submitted_interval_query_rejects_non_ascii_digits(self):
+        with self.assertRaisesRegex(ValueError, "^submitted-date bounds must be 12 digits$"):
+            build_submitted_interval_filtered_search_query(
+                "cat:cs.LG",
+                "２０２６０７０８１８００",
+                "202607091759",
+            )
 
     def test_parse_arxiv_atom_returns_paper_records(self):
         papers = parse_arxiv_atom(SAMPLE_ATOM, source_type="arxiv_recent")

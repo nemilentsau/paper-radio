@@ -1,5 +1,6 @@
 import fcntl
 import os
+import re
 import tempfile
 import time
 from collections.abc import Callable, Iterator
@@ -26,6 +27,7 @@ ARXIV_USER_AGENT = "paper-radio/0.1 (mailto:local@example.invalid)"
 ARXIV_MIN_REQUEST_INTERVAL_SECONDS = 3.0
 ARXIV_THROTTLE_STATUS = 429
 ARXIV_SUBMITTED_DATE_PAGE_SIZE = 100
+ARXIV_DATE_BOUND_RE = re.compile(r"[0-9]{12}")
 
 
 def _positive_float_from_env(name: str, default: float) -> float:
@@ -102,9 +104,17 @@ def build_submitted_date_search_query(categories: list[str], submitted_date: str
 
 
 def build_submitted_date_filtered_search_query(search_query: str, submitted_date: str) -> str:
+    start, end = submitted_date_window(submitted_date)
+    return build_submitted_interval_filtered_search_query(search_query, start, end)
+
+
+def build_submitted_interval_filtered_search_query(search_query: str, start: str, end: str) -> str:
     if not search_query.strip():
         raise ValueError("search_query is required")
-    start, end = submitted_date_window(submitted_date)
+    if ARXIV_DATE_BOUND_RE.fullmatch(start) is None or ARXIV_DATE_BOUND_RE.fullmatch(end) is None:
+        raise ValueError("submitted-date bounds must be 12 digits")
+    if start > end:
+        raise ValueError("submitted-date start must not exceed end")
     return f"({search_query}) AND submittedDate:[{start} TO {end}]"
 
 
