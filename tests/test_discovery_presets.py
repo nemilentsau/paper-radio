@@ -1,3 +1,4 @@
+import hashlib
 import json
 import tempfile
 import unittest
@@ -5,6 +6,7 @@ from pathlib import Path
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
+from paper_radio.discovery.announcement_batches import AnnouncementBatch
 from paper_radio.discovery.presets import (
     DiscoveryPreset,
     DiscoveryQuery,
@@ -13,6 +15,7 @@ from paper_radio.discovery.presets import (
     fetch_candidates_for_preset,
     load_discovery_presets,
 )
+from paper_radio.records.candidates import CandidatePaths
 
 EMPTY_ATOM = """<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
@@ -35,6 +38,42 @@ def atom_with_categories(source_id: str, updated: str, categories: list[str]) ->
   </entry>
 </feed>
 """
+
+
+def atom_with_entries(entries: list[tuple[str, list[str]]]) -> str:
+    rendered_entries = []
+    for source_id, categories in entries:
+        category_tags = "\n".join(f'    <category term="{category}" />' for category in categories)
+        rendered_entries.append(
+            f"""  <entry>
+    <id>http://arxiv.org/abs/{source_id}v1</id>
+    <updated>2026-07-09T12:00:00Z</updated>
+    <published>2026-07-09T12:00:00Z</published>
+    <title>Preset Candidate {source_id}</title>
+    <summary>Representative category candidate for a preset-driven candidate shortlist.</summary>
+    <author><name>Example Author</name></author>
+{category_tags}
+  </entry>"""
+        )
+    return "\n".join(
+        [
+            '<?xml version="1.0" encoding="UTF-8"?>',
+            '<feed xmlns="http://www.w3.org/2005/Atom">',
+            *rendered_entries,
+            "</feed>",
+            "",
+        ]
+    )
+
+
+def announcement_batch() -> AnnouncementBatch:
+    return AnnouncementBatch(
+        listing_date="2026-07-10",
+        submitted_at_start="2026-07-08T18:00:00Z",
+        submitted_at_end="2026-07-09T17:59:59Z",
+        timezone="America/New_York",
+        schedule_kind="normal",
+    )
 
 
 def small_preset(*, min_candidates: int = 1) -> DiscoveryPreset:
@@ -78,7 +117,36 @@ def overlapping_preset() -> DiscoveryPreset:
     )
 
 
+def overlapping_batch_preset() -> DiscoveryPreset:
+    preset = overlapping_preset()
+    return DiscoveryPreset(
+        name=preset.name,
+        output_name=preset.output_name,
+        default_episode_slug=preset.default_episode_slug,
+        default_episode_type=preset.default_episode_type,
+        default_title_template=preset.default_title_template,
+        min_candidates=preset.min_candidates,
+        queries=(
+            DiscoveryQuery(
+                name="bio_medicine",
+                label="Bio, medicine, and clinical workflows",
+                category_groups=(("q-bio.QM",),),
+            ),
+            DiscoveryQuery(
+                name="scientific_discovery",
+                label="Scientific literature and discovery workflows",
+                category_groups=(("cs.CL",),),
+            ),
+        ),
+    )
+
+
 class DiscoveryPresetsTest(unittest.TestCase):
+    def test_candidate_paths_retains_backwards_compatible_universe_default(self):
+        paths = CandidatePaths(Path("candidates.json"), Path("candidates.md"))
+
+        self.assertIsNone(paths.universe_path)
+
     def test_config_exposes_two_top_level_discovery_presets(self):
         presets = load_discovery_presets(Path.cwd())
 
@@ -352,6 +420,164 @@ class DiscoveryPresetsTest(unittest.TestCase):
 
         self.assertEqual(len(queries), 2)
         self.assertTrue(all("submittedDate:[202605210000 TO 202605212359]" in query for query in queries))
+
+    def test_candidate_date_and_announcement_batch_are_mutually_exclusive(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(ValueError, "candidate_date and announcement_batch"):
+                fetch_candidates_for_preset(
+                    Path(tmp),
+                    small_preset(),
+                    run_date="2026-07-12",
+                    candidate_date="2026-07-09",
+                    announcement_batch=announcement_batch(),
+                    processed_paper_ids=set(),
+                )
+
+    def test_announcement_batch_captures_complete_stable_universe_before_prior_use_exclusion(self):
+        preset = overlapping_batch_preset()
+        query_entries = {
+            "bio_medicine": [
+                ("2607.00002", ["q-bio.QM", "cs.CL"]),
+                ("2607.00001", ["q-bio.QM", "cs.CL"]),
+            ],
+            "scientific_discovery": [
+                ("2607.00003", ["q-bio.QM", "cs.CL"]),
+                ("2607.00001", ["q-bio.QM", "cs.CL"]),
+            ],
+        }
+        query_searches = {
+            query.name: " AND ".join(
+                "(" + " OR ".join(f"cat:{category}" for category in group) + ")"
+                for group in query.category_groups
+            )
+            for query in preset.queries
+        }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fetched_pages: list[tuple[str, int, int, str]] = []
+
+            def fake_fetch_text(url: str, **_kwargs) -> str:
+                parameters = parse_qs(urlparse(url).query)
+                search_query = parameters["search_query"][0]
+                start = int(parameters["start"][0])
+                max_results = int(parameters["max_results"][0])
+                query_name = next(name for name, text in query_searches.items() if f"({text}) AND" in search_query)
+                fetched_pages.append((query_name, start, max_results, search_query))
+                page = query_entries[query_name][start : start + max_results]
+                return atom_with_entries(page)
+
+            with patch("paper_radio.discovery.arxiv.fetch_text", side_effect=fake_fetch_text):
+                first_paths = fetch_candidates_for_preset(
+                    root,
+                    preset,
+                    run_date="2026-07-12",
+                    candidate_date=None,
+                    announcement_batch=announcement_batch(),
+                    page_size=1,
+                    max_candidates_per_query=1,
+                    processed_paper_ids={"arxiv-2607.00002"},
+                )
+                first_universe_path = first_paths.universe_path
+                self.assertIsNotNone(first_universe_path)
+                assert first_universe_path is not None
+                first_receipt_bytes = first_universe_path.read_bytes()
+                first_receipt = json.loads(first_receipt_bytes)
+                first_candidates = json.loads(first_paths.json_path.read_text(encoding="utf-8"))
+                first_pages = list(fetched_pages)
+                fetched_pages.clear()
+
+                second_paths = fetch_candidates_for_preset(
+                    root,
+                    preset,
+                    run_date="2026-07-12",
+                    candidate_date=None,
+                    announcement_batch=announcement_batch(),
+                    page_size=2,
+                    processed_paper_ids={"arxiv-2607.00002"},
+                )
+                second_universe_path = second_paths.universe_path
+                self.assertIsNotNone(second_universe_path)
+                assert second_universe_path is not None
+                second_receipt_bytes = second_universe_path.read_bytes()
+                second_candidates = json.loads(second_paths.json_path.read_text(encoding="utf-8"))
+                second_pages = list(fetched_pages)
+
+        expected_bounds = "submittedDate:[202607081800 TO 202607091759]"
+        self.assertEqual(first_universe_path.name, "arxiv_applied_domain.universe.json")
+        self.assertEqual(
+            first_universe_path,
+            root / "data" / "candidates" / "2026-07-10" / "arxiv_applied_domain.universe.json",
+        )
+        self.assertEqual(first_receipt_bytes, second_receipt_bytes)
+        self.assertEqual(first_receipt["schema_version"], 1)
+        self.assertEqual(first_receipt["listing_date"], "2026-07-10")
+        self.assertEqual(first_receipt["submitted_at_start"], "2026-07-08T18:00:00Z")
+        self.assertEqual(first_receipt["submitted_at_end"], "2026-07-09T17:59:59Z")
+        self.assertEqual(first_receipt["schedule_kind"], "normal")
+        self.assertEqual(first_receipt["timezone"], "America/New_York")
+        self.assertEqual(first_receipt["preset"]["name"], "applied")
+        self.assertEqual(first_receipt["preset"]["source"], "arxiv_applied_domain")
+        self.assertRegex(first_receipt["preset"]["config_sha256"], r"^[0-9a-f]{64}$")
+        self.assertEqual(
+            [(query["name"], query["raw_count"]) for query in first_receipt["queries"]],
+            [("bio_medicine", 2), ("scientific_discovery", 2)],
+        )
+        self.assertTrue(
+            all(len(query["query_text_sha256"]) == 64 for query in first_receipt["queries"])
+        )
+        self.assertEqual(first_receipt["deduplicated_count"], 3)
+        self.assertEqual(first_receipt["eligible_count"], 2)
+        self.assertEqual(
+            first_receipt["papers"],
+            [
+                {
+                    "paper_id": "arxiv-2607.00001",
+                    "query_memberships": ["bio_medicine", "scientific_discovery"],
+                    "exclusion_reason": None,
+                },
+                {
+                    "paper_id": "arxiv-2607.00002",
+                    "query_memberships": ["bio_medicine"],
+                    "exclusion_reason": "prior_episode_use",
+                },
+                {
+                    "paper_id": "arxiv-2607.00003",
+                    "query_memberships": ["scientific_discovery"],
+                    "exclusion_reason": None,
+                },
+            ],
+        )
+        canonical_rows = json.dumps(
+            first_receipt["papers"], sort_keys=True, separators=(",", ":"), ensure_ascii=False
+        ).encode("utf-8")
+        self.assertEqual(first_receipt["candidate_id_rows_sha256"], hashlib.sha256(canonical_rows).hexdigest())
+        self.assertEqual(
+            [candidate["paper_id"] for candidate in first_candidates],
+            ["arxiv-2607.00003", "arxiv-2607.00001"],
+        )
+        self.assertEqual(first_candidates, second_candidates)
+        self.assertEqual(
+            [(name, start, size) for name, start, size, _query in first_pages],
+            [
+                ("bio_medicine", 0, 1),
+                ("bio_medicine", 1, 1),
+                ("bio_medicine", 2, 1),
+                ("scientific_discovery", 0, 1),
+                ("scientific_discovery", 1, 1),
+                ("scientific_discovery", 2, 1),
+            ],
+        )
+        self.assertEqual(
+            [(name, start, size) for name, start, size, _query in second_pages],
+            [
+                ("bio_medicine", 0, 2),
+                ("bio_medicine", 2, 2),
+                ("scientific_discovery", 0, 2),
+                ("scientific_discovery", 2, 2),
+            ],
+        )
+        self.assertTrue(all(expected_bounds in query for *_page, query in [*first_pages, *second_pages]))
 
 
 if __name__ == "__main__":

@@ -1,3 +1,5 @@
+import hashlib
+import json
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -7,10 +9,12 @@ from typing import Any
 import yaml
 
 from paper_radio.core.config import PROJECT_ROOT
+from paper_radio.discovery.announcement_batches import AnnouncementBatch
 from paper_radio.discovery.arxiv import (
     ARXIV_REQUEST_TIMEOUT_SECONDS,
     ARXIV_SUBMITTED_DATE_PAGE_SIZE,
     build_submitted_date_filtered_search_query,
+    build_submitted_interval_filtered_search_query,
     fetch_arxiv_records_until_exhausted,
     submitted_date_window,
 )
@@ -25,6 +29,7 @@ DEFAULT_DISCOVERY_LOOKBACK_DAYS = 3
 DEFAULT_DISCOVERY_PAGE_SIZE = ARXIV_SUBMITTED_DATE_PAGE_SIZE
 DEFAULT_MAX_CANDIDATES_PER_QUERY: int | None = None
 DEFAULT_DISCOVERY_REQUEST_TIMEOUT_SECONDS = ARXIV_REQUEST_TIMEOUT_SECONDS
+UNIVERSE_SCHEMA_VERSION = 1
 
 
 @dataclass(frozen=True)
@@ -250,12 +255,208 @@ def _metadata_for_query(
     return metadata, lines
 
 
+def _metadata_for_announcement_query(
+    *,
+    preset: DiscoveryPreset,
+    query: DiscoveryQuery,
+    run_date: str,
+    announcement_batch: AnnouncementBatch,
+) -> tuple[dict[str, Any], tuple[str, ...]]:
+    submitted_date_start, submitted_date_end = announcement_batch.arxiv_bounds()
+    categories = [category for group in query.category_groups for category in group]
+    metadata = {
+        "candidate_run_date": run_date,
+        "candidate_listing_date": announcement_batch.listing_date,
+        "candidate_submitted_date_window": {"start": submitted_date_start, "end": submitted_date_end},
+        "candidate_submitted_at_start": announcement_batch.submitted_at_start,
+        "candidate_submitted_at_end": announcement_batch.submitted_at_end,
+        "candidate_preset": preset.name,
+        "candidate_queries": [query.name],
+        "candidate_query_labels": [query.label],
+        "source_query_categories": categories,
+        "source_query_category_groups": [list(group) for group in query.category_groups],
+    }
+    lines = (
+        f"- Candidate preset: {preset.name}",
+        f"- Candidate query: {query.name}",
+        f"- Candidate query label: {query.label}",
+        f"- Source query categories: {', '.join(categories)}",
+        f"- arXiv submitted-date window: {submitted_date_start} TO {submitted_date_end}",
+    )
+    return metadata, lines
+
+
+def _canonical_sha256(value: object) -> str:
+    canonical = json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _preset_discovery_config(preset: DiscoveryPreset) -> dict[str, Any]:
+    return {
+        "name": preset.name,
+        "source": preset.output_name,
+        "min_candidates": preset.min_candidates,
+        "queries": [
+            {
+                "name": query.name,
+                "label": query.label,
+                "category_groups": [list(group) for group in query.category_groups],
+            }
+            for query in preset.queries
+        ],
+    }
+
+
+def _write_universe_receipt(
+    root: Path,
+    *,
+    preset: DiscoveryPreset,
+    announcement_batch: AnnouncementBatch,
+    query_receipts: list[dict[str, Any]],
+    memberships_by_paper_id: Mapping[str, Sequence[str]],
+    processed_ids: set[str],
+) -> Path:
+    papers = [
+        {
+            "paper_id": paper_id,
+            "query_memberships": list(memberships_by_paper_id[paper_id]),
+            "exclusion_reason": "prior_episode_use" if paper_id in processed_ids else None,
+        }
+        for paper_id in sorted(memberships_by_paper_id)
+    ]
+    receipt = {
+        "schema_version": UNIVERSE_SCHEMA_VERSION,
+        "listing_date": announcement_batch.listing_date,
+        "submitted_at_start": announcement_batch.submitted_at_start,
+        "submitted_at_end": announcement_batch.submitted_at_end,
+        "schedule_kind": announcement_batch.schedule_kind,
+        "timezone": announcement_batch.timezone,
+        "preset": {
+            "name": preset.name,
+            "source": preset.output_name,
+            "config_sha256": _canonical_sha256(_preset_discovery_config(preset)),
+        },
+        "queries": query_receipts,
+        "deduplicated_count": len(papers),
+        "eligible_count": sum(row["exclusion_reason"] is None for row in papers),
+        "papers": papers,
+        "candidate_id_rows_sha256": _canonical_sha256(papers),
+    }
+    universe_path = (
+        root
+        / "data"
+        / "candidates"
+        / announcement_batch.listing_date
+        / f"{preset.output_name}.universe.json"
+    )
+    universe_path.parent.mkdir(parents=True, exist_ok=True)
+    universe_path.write_text(
+        json.dumps(receipt, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
+        encoding="utf-8",
+    )
+    return universe_path
+
+
+def _fetch_candidates_for_announcement_batch(
+    root: Path,
+    preset: DiscoveryPreset,
+    *,
+    run_date: str,
+    announcement_batch: AnnouncementBatch,
+    page_size: int,
+    request_timeout_seconds: float,
+    page_delay_seconds: float,
+    sleep: Callable[[float], None],
+    processed_ids: set[str],
+) -> CandidatePaths:
+    submitted_date_start, submitted_date_end = announcement_batch.arxiv_bounds()
+    trusted_orgs = load_trusted_orgs(root)
+    records: list[tuple[PaperRecord, dict[str, Any], tuple[str, ...]]] = []
+    memberships_by_paper_id: dict[str, list[str]] = {}
+    query_receipts: list[dict[str, Any]] = []
+
+    for query in preset.queries:
+        search_query = build_submitted_interval_filtered_search_query(
+            _query_search(query),
+            submitted_date_start,
+            submitted_date_end,
+        )
+        query_papers = fetch_arxiv_records_until_exhausted(
+            search_query,
+            source_type=preset.output_name,
+            page_size=page_size,
+            max_records=None,
+            page_delay_seconds=page_delay_seconds,
+            sleep=sleep,
+            request_timeout_seconds=request_timeout_seconds,
+        )
+        query_receipts.append(
+            {
+                "name": query.name,
+                "query_text_sha256": hashlib.sha256(search_query.encode("utf-8")).hexdigest(),
+                "raw_count": len(query_papers),
+            }
+        )
+        metadata, metadata_lines = _metadata_for_announcement_query(
+            preset=preset,
+            query=query,
+            run_date=run_date,
+            announcement_batch=announcement_batch,
+        )
+        for paper in query_papers:
+            memberships = memberships_by_paper_id.setdefault(paper.paper_id, [])
+            if query.name not in memberships:
+                memberships.append(query.name)
+            records.append((annotate_trusted_orgs(paper, trusted_orgs), metadata, metadata_lines))
+
+    selected_records = [
+        record for record in _sort_records(records) if record[0].paper_id not in processed_ids
+    ]
+    selected_papers = [paper for paper, _metadata, _metadata_lines in selected_records]
+    metadata_by_paper_id = {paper.paper_id: metadata for paper, metadata, _metadata_lines in selected_records}
+    metadata_lines_by_paper_id = {
+        paper.paper_id: metadata_lines for paper, _metadata, metadata_lines in selected_records
+    }
+    batch_metadata_lines = [
+        f"- Run date: {run_date}",
+        f"- Listing date: {announcement_batch.listing_date}",
+        "- arXiv query mode: announcement batch",
+        f"- arXiv submitted-date window: {submitted_date_start} TO {submitted_date_end}",
+        f"- arXiv page size: {page_size}",
+        f"- arXiv request timeout seconds: {request_timeout_seconds}",
+    ]
+    candidate_paths = write_candidate_batch(
+        root,
+        run_date=run_date,
+        source=preset.output_name,
+        papers=selected_papers,
+        metadata_by_paper_id=metadata_by_paper_id,
+        metadata_lines_by_paper_id=metadata_lines_by_paper_id,
+        batch_metadata_lines=batch_metadata_lines,
+        filter_processed=False,
+    )
+    universe_path = _write_universe_receipt(
+        root,
+        preset=preset,
+        announcement_batch=announcement_batch,
+        query_receipts=query_receipts,
+        memberships_by_paper_id=memberships_by_paper_id,
+        processed_ids=processed_ids,
+    )
+    return CandidatePaths(
+        json_path=candidate_paths.json_path,
+        markdown_path=candidate_paths.markdown_path,
+        universe_path=universe_path,
+    )
+
+
 def fetch_candidates_for_preset(
     root: Path,
     preset: DiscoveryPreset,
     *,
     run_date: str,
-    candidate_date: str | None,
+    candidate_date: str | None = None,
+    announcement_batch: AnnouncementBatch | None = None,
     page_size: int = DEFAULT_DISCOVERY_PAGE_SIZE,
     max_candidates_per_query: int | None = DEFAULT_MAX_CANDIDATES_PER_QUERY,
     request_timeout_seconds: float = DEFAULT_DISCOVERY_REQUEST_TIMEOUT_SECONDS,
@@ -265,6 +466,8 @@ def fetch_candidates_for_preset(
 ) -> CandidatePaths:
     import time
 
+    if candidate_date is not None and announcement_batch is not None:
+        raise ValueError("candidate_date and announcement_batch are mutually exclusive")
     if page_size <= 0:
         raise ValueError("page_size must be positive")
     if max_candidates_per_query is not None and max_candidates_per_query <= 0:
@@ -276,6 +479,18 @@ def fetch_candidates_for_preset(
     processed_ids = set(
         processed_paper_ids if processed_paper_ids is not None else previously_processed_paper_ids(root)
     )
+    if announcement_batch is not None:
+        return _fetch_candidates_for_announcement_batch(
+            root,
+            preset,
+            run_date=run_date,
+            announcement_batch=announcement_batch,
+            page_size=page_size,
+            request_timeout_seconds=request_timeout_seconds,
+            page_delay_seconds=page_delay_seconds,
+            sleep=sleep_fn,
+            processed_ids=processed_ids,
+        )
     submitted_dates = [candidate_date] if candidate_date else default_candidate_dates_for_run(run_date)
     records: list[tuple[PaperRecord, dict[str, Any], tuple[str, ...]]] = []
     batch_metadata_lines = [

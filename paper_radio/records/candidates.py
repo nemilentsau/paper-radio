@@ -12,6 +12,7 @@ from paper_radio.records.papers import PaperRecord
 class CandidatePaths:
     json_path: Path
     markdown_path: Path
+    universe_path: Path | None = None
 
 
 def _candidate_record(paper: PaperRecord, metadata: Mapping[str, Any] | None = None) -> dict[str, Any]:
