@@ -587,7 +587,6 @@ def _ensure_episode_selection(
 def run_daily(
     root: Path = PROJECT_ROOT,
     run_date: str = "",
-    listing_date: str | None = None,
     page_size: int = DEFAULT_DAILY_PAGE_SIZE,
     max_candidates_per_query: int | None = DEFAULT_DAILY_MAX_CANDIDATES_PER_QUERY,
     request_timeout_seconds: float = DEFAULT_DAILY_REQUEST_TIMEOUT_SECONDS,
@@ -601,6 +600,7 @@ def run_daily(
     candidate_date: str | None = None,
     episode_paper_limit: int | None = None,
     skip_enrichment: bool = False,
+    listing_date: str | None = None,
 ) -> DailyRunReport:
     run_date = validate_run_date(run_date)
     if listing_date is not None and candidate_date is not None:
@@ -716,7 +716,7 @@ def run_daily(
             selected_episode_type,
             agent,
             fresh,
-            identity_date=listing_date,
+            identity_date=identity_date,
         )
     else:
         pool = None
@@ -736,7 +736,7 @@ def run_daily(
             selected_episode_type,
             agent,
             fresh,
-            identity_date=listing_date,
+            identity_date=identity_date,
         )
 
     candidate_shortlist_job_id, candidate_shortlist_path, candidate_shortlist_job_run, shortlisted_paper_ids = (

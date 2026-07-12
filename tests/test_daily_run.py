@@ -49,6 +49,185 @@ def make_paper(paper_id: str) -> PaperRecord:
 
 
 class DailyRunTest(unittest.TestCase):
+    def test_positional_page_size_compatibility_is_preserved(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            candidate_path = self.write_candidates(
+                root,
+                "2026-07-10",
+                [f"arxiv-2607.900{index:02d}" for index in range(10)],
+            )
+
+            with (
+                patch(
+                    "paper_radio.episodes.daily.load_discovery_preset",
+                    side_effect=RuntimeError("positional page size reached preset loading"),
+                ),
+                self.assertRaisesRegex(RuntimeError, "positional page size reached"),
+            ):
+                run_daily(root, "2026-07-12", 7, candidate_path=candidate_path)
+
+    def test_mismatched_frontier_and_applied_fixtures_use_run_date_identity(self):
+        for preset_name, source, episode_slug in (
+            ("frontier", "arxiv", "01_frontier_ml_roundup"),
+            (
+                "applied",
+                "arxiv_applied_domain",
+                "02_applied_domain_ml_roundup",
+            ),
+        ):
+            with self.subTest(preset=preset_name), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                run_date = "2026-07-12"
+                fixture_date = "2026-07-10"
+                paper_ids = [f"arxiv-2607.800{index:02d}" for index in range(10)]
+                candidate_path = self.write_candidates(
+                    root,
+                    fixture_date,
+                    paper_ids,
+                    source=source,
+                )
+                shortlist_path = root / f"data/triage/shortlists/{run_date}/{source}.json"
+                shortlist_job_id = (
+                    f"applied-candidate-shortlist-{run_date}-{source}"
+                    if preset_name == "applied"
+                    else f"candidate-shortlist-{run_date}-{source}"
+                )
+                episode_selection_job_id = (
+                    f"episode-{run_date}-{episode_slug.replace('_', '-')}-selection"
+                )
+
+                def fake_frontier_shortlist(
+                    root: Path,
+                    candidate_path: Path,
+                    episode_type: str,
+                    agent: str,
+                    fresh: bool,
+                    *,
+                    identity_date: str | None,
+                    expected_run_date: str = run_date,
+                    expected_job_id: str = shortlist_job_id,
+                    expected_path: Path = shortlist_path,
+                    expected_paper_ids: list[str] = paper_ids,
+                ):
+                    self.assertEqual(identity_date, expected_run_date)
+                    return expected_job_id, expected_path, False, expected_paper_ids
+
+                def fake_applied_pool(
+                    root: Path,
+                    candidate_path: Path,
+                    actual_run_date: str,
+                    agent: str,
+                    fresh: bool,
+                    expected_run_date: str = run_date,
+                    expected_source: str = source,
+                ):
+                    self.assertEqual(actual_run_date, expected_run_date)
+                    pool_path = (
+                        root
+                        / f"data/triage/applied-pools/{expected_run_date}/{expected_source}.json"
+                    )
+                    pool_path.parent.mkdir(parents=True, exist_ok=True)
+                    pool_path.write_bytes(candidate_path.read_bytes())
+                    return (
+                        AppliedPoolSummary(
+                            pool_path=pool_path,
+                            assessment_paths=(),
+                            counts={"advance": 10, "hold": 0, "drop": 0},
+                        ),
+                        [],
+                        0,
+                    )
+
+                def fake_applied_shortlist(
+                    root: Path,
+                    pool,
+                    episode_type: str,
+                    agent: str,
+                    fresh: bool,
+                    *,
+                    identity_date: str | None,
+                    expected_run_date: str = run_date,
+                    expected_job_id: str = shortlist_job_id,
+                    expected_path: Path = shortlist_path,
+                    expected_paper_ids: list[str] = paper_ids,
+                ):
+                    self.assertEqual(identity_date, expected_run_date)
+                    self.assertEqual(pool.pool_path.parent.name, expected_run_date)
+                    return expected_job_id, expected_path, False, expected_paper_ids
+
+                def fake_episode_selection(
+                    expected_run_date: str = run_date,
+                    expected_slug: str = episode_slug,
+                    expected_job_id: str = episode_selection_job_id,
+                    expected_root: Path = root,
+                    expected_paper_ids: list[str] = paper_ids,
+                    **kwargs,
+                ):
+                    self.assertEqual(
+                        kwargs["episode_path"],
+                        Path("episodes") / expected_run_date / expected_slug,
+                    )
+                    self.assertEqual(
+                        kwargs["episode_id"],
+                        f"episode-{expected_run_date}-{expected_slug.replace('_', '-')}",
+                    )
+                    return (
+                        expected_job_id,
+                        expected_root
+                        / f"episodes/{expected_run_date}/{expected_slug}/episode_selection.json",
+                        False,
+                        expected_paper_ids[:1],
+                    )
+
+                with (
+                    patch(
+                        "paper_radio.episodes.daily._ensure_candidate_shortlist",
+                        side_effect=fake_frontier_shortlist,
+                    ),
+                    patch(
+                        "paper_radio.episodes.daily._ensure_applied_pool",
+                        side_effect=fake_applied_pool,
+                    ),
+                    patch(
+                        "paper_radio.episodes.daily._ensure_applied_shortlist",
+                        side_effect=fake_applied_shortlist,
+                    ),
+                    patch("paper_radio.episodes.daily._ensure_sources", return_value=[]),
+                    patch("paper_radio.episodes.daily.write_review_job_manifest"),
+                    patch("paper_radio.episodes.daily._ensure_reviews"),
+                    patch("paper_radio.episodes.daily.validate_reviews_ready"),
+                    patch(
+                        "paper_radio.episodes.daily._ensure_episode_selection",
+                        side_effect=fake_episode_selection,
+                    ),
+                    patch("paper_radio.episodes.daily.create_episode_manifest"),
+                    patch("paper_radio.episodes.daily.write_episode_job_manifests") as plan_episode,
+                    patch("paper_radio.episodes.daily.run_episode", return_value=[]),
+                ):
+                    plan_episode.return_value = EpisodeJobPlan(
+                        review_job_ids=[f"review-{paper_ids[0]}"],
+                        source_dossier_job_id=(
+                            f"episode-{run_date}-{episode_slug.replace('_', '-')}-dossier"
+                        ),
+                    )
+                    report = run_daily(
+                        root=root,
+                        run_date=run_date,
+                        candidate_path=candidate_path,
+                        preset_name=preset_name,
+                        skip_enrichment=True,
+                    )
+
+                self.assertEqual(report.candidate_shortlist_job_id, shortlist_job_id)
+                self.assertEqual(report.candidate_shortlist_path, shortlist_path)
+                self.assertEqual(report.episode_selection_job_id, episode_selection_job_id)
+                self.assertEqual(report.episode_path.parent.name, run_date)
+                if preset_name == "applied":
+                    self.assertIsNotNone(report.applied_pool_path)
+                    assert report.applied_pool_path is not None
+                    self.assertEqual(report.applied_pool_path.parent.name, run_date)
+
     def test_run_daily_requires_listing_date_without_candidate_fixture(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1289,7 +1468,7 @@ class DailyRunTest(unittest.TestCase):
                 *,
                 identity_date: str | None,
             ) -> None:
-                self.assertIsNone(identity_date)
+                self.assertEqual(identity_date, run_date)
                 candidates = json.loads(candidate_path.read_text(encoding="utf-8"))
                 self.assertEqual(candidates[0]["affiliation_source"], "html")
                 events.append("shortlist")

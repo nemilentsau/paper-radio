@@ -418,6 +418,27 @@ class CliTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "listing_date.*candidate_date"):
             args.func(args)
 
+    def test_candidate_preset_rejects_listing_date_with_ignored_run_date(self):
+        parser = build_parser()
+        args = parser.parse_args(
+            [
+                "candidate-preset",
+                "--listing-date",
+                "2026-07-10",
+                "--run-date",
+                "2026-07-12",
+            ]
+        )
+
+        with (
+            patch(
+                "paper_radio.cli.fetch_candidates_for_preset",
+                side_effect=AssertionError("must reject ignored run_date before fetch"),
+            ),
+            self.assertRaisesRegex(ValueError, "listing_date.*run_date"),
+        ):
+            args.func(args)
+
     def test_candidate_preset_listing_mode_rejects_candidate_cap_before_fetch(self):
         parser = build_parser()
         args = parser.parse_args(
@@ -604,7 +625,7 @@ class CliTest(unittest.TestCase):
         self.assertEqual(args.preset, "applied")
         self.assertEqual(args.candidate_path, "data/candidates/2026-05-13/arxiv_applied_domain.json")
         self.assertEqual(args.page_size, 10)
-        self.assertIsNone(args.max_candidates_per_query)
+        self.assertFalse(hasattr(args, "max_candidates_per_query"))
         self.assertEqual(args.request_timeout_seconds, 90.0)
         self.assertEqual(args.episode_slug, "01_frontier_ml_roundup")
         self.assertEqual(args.title, "Daily frontier ML")
@@ -666,28 +687,33 @@ class CliTest(unittest.TestCase):
         ):
             args.func(args)
 
-    def test_daily_run_listing_mode_rejects_candidate_cap_before_fetch(self):
+    def test_daily_run_parser_rejects_candidate_cap_in_all_modes(self):
         parser = build_parser()
-        args = parser.parse_args(
-            [
-                "daily-run",
-                "--listing-date",
-                "2026-07-10",
-                "--max-candidates-per-query",
-                "1",
-                "--agent",
-                "codex",
-            ]
-        )
 
-        with (
-            patch(
-                "paper_radio.cli._start_agent_usage",
-                side_effect=AssertionError("must reject before starting production"),
-            ),
-            self.assertRaisesRegex(ValueError, "max_candidates_per_query.*listing_date"),
+        for source_args in (
+            ["--listing-date", "2026-07-10"],
+            ["--candidate-path", "data/candidates/2026-07-10/arxiv.json"],
         ):
-            args.func(args)
+            with self.subTest(source_args=source_args), self.assertRaises(SystemExit):
+                parser.parse_args(
+                    [
+                        "daily-run",
+                        *source_args,
+                        "--max-candidates-per-query",
+                        "1",
+                        "--agent",
+                        "codex",
+                    ]
+                )
+
+    def test_daily_run_fresh_help_names_listing_identity(self):
+        parser = build_parser()
+        output = StringIO()
+
+        with redirect_stdout(output), self.assertRaises(SystemExit):
+            parser.parse_args(["daily-run", "--help"])
+
+        self.assertIn("episode/listing-date artifacts", output.getvalue())
 
     def test_parser_accepts_enrich_candidates_command(self):
         parser = build_parser()
@@ -741,7 +767,7 @@ class CliTest(unittest.TestCase):
 
         self.assertEqual(args.command, "daily-run")
         self.assertEqual(args.page_size, 100)
-        self.assertIsNone(args.max_candidates_per_query)
+        self.assertFalse(hasattr(args, "max_candidates_per_query"))
         self.assertEqual(args.request_timeout_seconds, 30.0)
         self.assertFalse(args.skip_enrichment)
 

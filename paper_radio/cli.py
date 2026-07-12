@@ -29,7 +29,6 @@ from paper_radio.editorial.records import save_episode_review, save_paper_decisi
 from paper_radio.episodes.audio_review import write_audio_review_template
 from paper_radio.episodes.audit import audit_episodes, validate_episode_artifacts
 from paper_radio.episodes.daily import (
-    DEFAULT_DAILY_MAX_CANDIDATES_PER_QUERY,
     DEFAULT_DAILY_PAGE_SIZE,
     DEFAULT_DAILY_REQUEST_TIMEOUT_SECONDS,
     default_daily_title,
@@ -83,6 +82,8 @@ def cmd_run_job(args: argparse.Namespace) -> None:
 def cmd_candidate_preset(args: argparse.Namespace) -> None:
     if args.listing_date is not None and args.candidate_date is not None:
         raise ValueError("listing_date and candidate_date are mutually exclusive")
+    if args.listing_date is not None and args.run_date is not None:
+        raise ValueError("listing_date and run_date are mutually exclusive")
     if args.listing_date is not None and args.max_candidates_per_query is not None:
         raise ValueError("max_candidates_per_query is diagnostic-only and cannot be used with listing_date")
     if args.listing_date is None and args.candidate_date is None:
@@ -224,8 +225,6 @@ def cmd_run_episode(args: argparse.Namespace) -> None:
 def cmd_daily_run(args: argparse.Namespace) -> None:
     if args.listing_date is None and args.candidate_path is None:
         raise ValueError("daily-run requires listing_date unless candidate_path is supplied")
-    if args.listing_date is not None and args.max_candidates_per_query is not None:
-        raise ValueError("max_candidates_per_query is diagnostic-only and cannot be used with listing_date")
 
     recorder = _start_agent_usage()
     with activate_agent_usage(recorder):
@@ -234,7 +233,6 @@ def cmd_daily_run(args: argparse.Namespace) -> None:
             run_date=args.run_date or date.today().isoformat(),
             listing_date=args.listing_date,
             page_size=args.page_size,
-            max_candidates_per_query=args.max_candidates_per_query,
             request_timeout_seconds=args.request_timeout_seconds,
             episode_slug=args.episode_slug,
             title=args.title,
@@ -505,12 +503,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="Page size for submitted-date arXiv metadata pulls",
     )
     daily_run_parser.add_argument(
-        "--max-candidates-per-query",
-        type=int,
-        default=DEFAULT_DAILY_MAX_CANDIDATES_PER_QUERY,
-        help="Diagnostic/testing-only cap for explicit --candidate-path fixtures; defaults to unbounded",
-    )
-    daily_run_parser.add_argument(
         "--request-timeout-seconds",
         type=float,
         default=DEFAULT_DAILY_REQUEST_TIMEOUT_SECONDS,
@@ -527,7 +519,7 @@ def build_parser() -> argparse.ArgumentParser:
     daily_run_parser.add_argument(
         "--fresh",
         action="store_true",
-        help="Delete run-date candidates, episode folder, and candidate-derived artifacts before running",
+        help="Delete episode/listing-date artifacts before running",
     )
     daily_run_parser.add_argument(
         "--episode-paper-limit",
