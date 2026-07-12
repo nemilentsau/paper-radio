@@ -226,6 +226,34 @@ uv run python -m paper_radio.cli plan-episode \
 Use `run-job` only for low-level debugging or comparison. Do not use it as the
 normal production path for a whole episode.
 
+### Agent usage accounting
+
+Every non-dry `daily-run`, `run-episode`, and `run-job` creates a local run
+directory at `logs/agent-runs/<run-id>/` and reports its aggregate under
+`agent_usage` in the command's JSON output. `run-job` and `run-episode` report
+compact execution metadata under `result`, including the executed command
+count, without serializing agent argv or prompts. `daily-run` preserves its
+report fields at the top level. At startup, each command also prints the run ID
+and summary path to stderr so the durable record remains discoverable if
+production fails before the final JSON is printed. The directory contains:
+
+- `usage.jsonl`: one structured record for each executed attempt or reused job;
+- `summary.json`: current call counts, elapsed time, token totals, and per-stage
+  aggregates;
+- `events/`: the raw stdout and stderr captured for each executed agent job.
+
+Codex records have `usage_status: captured` when a valid structured usage event
+was returned and `missing` when the job ran without one. Other agents are
+reported as `not_available`. Resume paths record valid existing outputs as
+`reused`, without pretending they consumed tokens in the current run. Repeated
+execution attempts remain separate records, while the same reused job is
+counted once per production run.
+
+Token counters are aggregated exactly as Codex reports them. In particular,
+cached input tokens are reported independently and are not added again to
+`total_tokens`. These accounting files live under the ignored `logs/` tree and
+are local operational artifacts; do not commit them.
+
 Audit finished episode artifacts:
 
 ```bash

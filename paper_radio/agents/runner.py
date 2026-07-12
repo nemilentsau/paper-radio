@@ -1,5 +1,6 @@
 import json
 import subprocess
+import time
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -8,6 +9,7 @@ from paper_radio.agents.codex_home import run_codex_command
 from paper_radio.agents.contracts import job_contract
 from paper_radio.agents.jobs import find_job
 from paper_radio.agents.review_workspace import isolated_review_workspace
+from paper_radio.agents.usage import active_agent_usage
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.core.io import write_json
 from paper_radio.core.paths import resolve_project_path
@@ -53,6 +55,7 @@ def build_codex_command(job: Mapping[str, object], prompt: str) -> list[str]:
         "exec",
         "--ephemeral",
         "--ignore-user-config",
+        "--json",
     ]
     if job.get("kind") == "review":
         command.append("--skip-git-repo-check")
@@ -269,23 +272,148 @@ def _apply_valid_job_side_effects(job: Mapping[str, object], root: Path) -> None
         apply_memory_update_file(root, job)
 
 
+def _captured_text(value: object) -> str:
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return value
+    if isinstance(value, bytes):
+        return value.decode("utf-8", errors="replace")
+    return str(value)
+
+
+def _record_agent_attempt(
+    *,
+    job: Mapping[str, object],
+    manifest_path: Path,
+    agent: str,
+    model: str | None,
+    stdout: object,
+    stderr: object,
+    returncode: int,
+    elapsed_seconds: float,
+) -> None:
+    recorder = active_agent_usage()
+    if recorder is None:
+        return
+    recorder.record_executed_job(
+        job=job,
+        manifest_path=manifest_path,
+        agent=agent,
+        model=model,
+        stdout=_captured_text(stdout),
+        stderr=_captured_text(stderr),
+        returncode=returncode,
+        elapsed_seconds=elapsed_seconds,
+    )
+
+
+def _run_codex_and_record(
+    *,
+    job: Mapping[str, object],
+    manifest_path: Path,
+    command: list[str],
+    cwd: Path,
+) -> subprocess.CompletedProcess[Any]:
+    started = time.perf_counter()
+    try:
+        result = run_codex_command(
+            command,
+            cwd=cwd,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+    except subprocess.CalledProcessError as error:
+        _record_agent_attempt(
+            job=job,
+            manifest_path=manifest_path,
+            agent="codex",
+            model=job_contract(job["kind"]).codex_model,
+            stdout=error.stdout,
+            stderr=error.stderr,
+            returncode=error.returncode,
+            elapsed_seconds=time.perf_counter() - started,
+        )
+        raise
+    _record_agent_attempt(
+        job=job,
+        manifest_path=manifest_path,
+        agent="codex",
+        model=job_contract(job["kind"]).codex_model,
+        stdout=result.stdout,
+        stderr=result.stderr,
+        returncode=result.returncode,
+        elapsed_seconds=time.perf_counter() - started,
+    )
+    result.check_returncode()
+    return result
+
+
+def _run_claude_and_record(
+    *,
+    job: Mapping[str, object],
+    manifest_path: Path,
+    command: list[str],
+    cwd: Path,
+) -> subprocess.CompletedProcess[Any]:
+    started = time.perf_counter()
+    try:
+        result = subprocess.run(
+            command,
+            cwd=cwd,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+    except subprocess.CalledProcessError as error:
+        _record_agent_attempt(
+            job=job,
+            manifest_path=manifest_path,
+            agent="claude",
+            model=None,
+            stdout=error.stdout,
+            stderr=error.stderr,
+            returncode=error.returncode,
+            elapsed_seconds=time.perf_counter() - started,
+        )
+        raise
+    _record_agent_attempt(
+        job=job,
+        manifest_path=manifest_path,
+        agent="claude",
+        model=None,
+        stdout=result.stdout,
+        stderr=result.stderr,
+        returncode=result.returncode,
+        elapsed_seconds=time.perf_counter() - started,
+    )
+    result.check_returncode()
+    return result
+
+
 def _run_isolated_review_job(
     job: Mapping[str, object],
+    manifest_path: Path,
     agent: str,
     command: list[str],
     root: Path,
 ) -> None:
     with isolated_review_workspace(root, job) as workspace:
         if agent == "codex":
-            run_codex_command(command, cwd=workspace.root)
+            _run_codex_and_record(
+                job=job,
+                manifest_path=manifest_path,
+                command=command,
+                cwd=workspace.root,
+            )
             _write_codex_sidecar_outputs(job, workspace.root)
         else:
-            result = subprocess.run(
-                command,
+            result = _run_claude_and_record(
+                job=job,
+                manifest_path=manifest_path,
+                command=command,
                 cwd=workspace.root,
-                text=True,
-                capture_output=True,
-                check=True,
             )
             output = _extract_claude_output(result.stdout)
             output = _normalize_job_output(job, output)
@@ -330,18 +458,28 @@ def run_job(
         return command
 
     if job.get("kind") == "review":
-        _run_isolated_review_job(job, agent, command, root)
+        _run_isolated_review_job(job, manifest_path, agent, command, root)
         return command
 
     resolve_project_path(root, job["output_path"]).parent.mkdir(parents=True, exist_ok=True)
 
     if agent == "codex":
-        run_codex_command(command, cwd=root)
+        _run_codex_and_record(
+            job=job,
+            manifest_path=manifest_path,
+            command=command,
+            cwd=root,
+        )
         _write_codex_sidecar_outputs(job, root)
         _validate_written_job_output(job, root)
         _apply_valid_job_side_effects(job, root)
     else:
-        result = subprocess.run(command, cwd=root, text=True, capture_output=True, check=True)
+        result = _run_claude_and_record(
+            job=job,
+            manifest_path=manifest_path,
+            command=command,
+            cwd=root,
+        )
         output = _extract_claude_output(result.stdout)
         output = _normalize_job_output(job, output)
         if job.get("kind") == "source_dossier" and isinstance(output, Mapping):

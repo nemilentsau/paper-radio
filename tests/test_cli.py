@@ -1,14 +1,324 @@
 import json
+import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
+from paper_radio.agents.usage import active_agent_usage
 from paper_radio.cli import build_parser
 
 
 class CliTest(unittest.TestCase):
+    def test_production_commands_report_agent_usage(self):
+        parser = build_parser()
+        summary_fields = {
+            "run_id",
+            "usage_log_path",
+            "summary_path",
+            "call_count",
+            "executed_call_count",
+            "failed_call_count",
+            "reused_call_count",
+            "captured_usage_call_count",
+            "missing_usage_call_count",
+            "token_usage_totals",
+            "token_usage_by_stage",
+            "elapsed_seconds_total",
+            "elapsed_seconds_by_stage",
+        }
+
+        def record_sample_usage(root: Path) -> None:
+            recorder = active_agent_usage()
+            self.assertIsNotNone(recorder)
+            assert recorder is not None
+            recorder.record_executed_job(
+                job={
+                    "job_id": "sample-job",
+                    "kind": "paper-review",
+                    "stage": "review",
+                    "output_path": "data/reviews/sample.json",
+                },
+                manifest_path=root / "agent_jobs" / "manifests" / "sample.jsonl",
+                agent="codex",
+                model="gpt-5.6-sol",
+                stdout=json.dumps(
+                    {
+                        "type": "turn.completed",
+                        "usage": {
+                            "input_tokens": 12,
+                            "cached_input_tokens": 5,
+                            "output_tokens": 2,
+                            "total_tokens": 14,
+                        },
+                    }
+                ),
+                stderr="",
+                returncode=0,
+                elapsed_seconds=1.25,
+            )
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            command_cases = (
+                (
+                    [
+                        "run-job",
+                        "--manifest",
+                        "agent_jobs/manifests/sample.jsonl",
+                        "--job-id",
+                        "sample-job",
+                        "--agent",
+                        "codex",
+                    ],
+                    "paper_radio.cli.run_job",
+                    lambda *args, **kwargs: (
+                        record_sample_usage(root),
+                        ["codex", "exec", "DO NOT SERIALIZE JOB PROMPT"],
+                    )[1],
+                    {
+                        "result": {
+                            "job_id": "sample-job",
+                            "agent": "codex",
+                            "executed_command_count": 1,
+                        }
+                    },
+                ),
+                (
+                    [
+                        "run-episode",
+                        "--episode-path",
+                        "episodes/2026-07-11/01_sample",
+                        "--agent",
+                        "codex",
+                    ],
+                    "paper_radio.cli.run_episode",
+                    lambda *args, **kwargs: (
+                        record_sample_usage(root),
+                        [["codex", "exec", "DO NOT SERIALIZE EPISODE PROMPT"]],
+                    )[1],
+                    {"result": {"agent": "codex", "executed_command_count": 1}},
+                ),
+                (
+                    ["daily-run", "--run-date", "2026-07-11", "--agent", "codex"],
+                    "paper_radio.cli.run_daily",
+                    lambda *args, **kwargs: (
+                        record_sample_usage(root),
+                        SimpleNamespace(to_dict=lambda: {"run_date": "2026-07-11"}),
+                    )[1],
+                    {"run_date": "2026-07-11"},
+                ),
+            )
+
+            for argv, runner_path, runner_side_effect, expected_result in command_cases:
+                with self.subTest(command=argv[0]):
+                    output = StringIO()
+                    error_output = StringIO()
+                    args = parser.parse_args(argv)
+                    with (
+                        patch("paper_radio.cli.PROJECT_ROOT", root),
+                        patch(runner_path, side_effect=runner_side_effect),
+                        redirect_stdout(output),
+                        redirect_stderr(error_output),
+                    ):
+                        args.func(args)
+
+                    result = json.loads(output.getvalue())
+                    self.assertNotIn("DO NOT SERIALIZE", output.getvalue())
+                    self.assertEqual(
+                        {key: value for key, value in result.items() if key != "agent_usage"},
+                        expected_result,
+                    )
+                    agent_usage = result["agent_usage"]
+                    self.assertEqual(set(agent_usage), summary_fields)
+                    self.assertEqual(agent_usage["call_count"], 1)
+                    self.assertEqual(agent_usage["captured_usage_call_count"], 1)
+                    self.assertEqual(
+                        agent_usage["token_usage_totals"],
+                        {
+                            "cached_input_tokens": 5,
+                            "input_tokens": 12,
+                            "output_tokens": 2,
+                            "total_tokens": 14,
+                        },
+                    )
+                    self.assertEqual(
+                        agent_usage["token_usage_by_stage"]["review"]["total_tokens"],
+                        14,
+                    )
+                    self.assertTrue((root / agent_usage["usage_log_path"]).is_file())
+                    self.assertTrue((root / agent_usage["summary_path"]).is_file())
+                    self.assertEqual(
+                        error_output.getvalue(),
+                        (
+                            f"Agent usage: run_id={agent_usage['run_id']} "
+                            f"summary_path={agent_usage['summary_path']}\n"
+                        ),
+                    )
+
+    def test_failed_production_commands_report_usage_locator_before_reraising(self):
+        parser = build_parser()
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            command_cases = (
+                (
+                    [
+                        "run-job",
+                        "--manifest",
+                        "agent_jobs/manifests/sample.jsonl",
+                        "--job-id",
+                        "sample-job",
+                        "--agent",
+                        "codex",
+                    ],
+                    "paper_radio.cli.run_job",
+                ),
+                (
+                    [
+                        "run-episode",
+                        "--episode-path",
+                        "episodes/2026-07-11/01_sample",
+                        "--agent",
+                        "codex",
+                    ],
+                    "paper_radio.cli.run_episode",
+                ),
+                (
+                    ["daily-run", "--run-date", "2026-07-11", "--agent", "codex"],
+                    "paper_radio.cli.run_daily",
+                ),
+            )
+
+            for argv, runner_path in command_cases:
+                with self.subTest(command=argv[0]):
+                    error_output = StringIO()
+                    args = parser.parse_args(argv)
+                    with (
+                        patch("paper_radio.cli.PROJECT_ROOT", root),
+                        patch(runner_path, side_effect=RuntimeError("production failed")),
+                        redirect_stderr(error_output),
+                    ):
+                        with self.assertRaisesRegex(RuntimeError, "production failed"):
+                            args.func(args)
+
+                    locator = error_output.getvalue().strip()
+                    self.assertTrue(locator.startswith("Agent usage: run_id="))
+                    run_id, summary_path = locator.removeprefix("Agent usage: run_id=").split(
+                        " summary_path="
+                    )
+                    self.assertTrue(run_id)
+                    summary = json.loads((root / summary_path).read_text(encoding="utf-8"))
+                    self.assertEqual(summary["run_id"], run_id)
+                    self.assertEqual(summary["call_count"], 0)
+
+    def test_failed_command_keeps_recorded_attempt_and_clears_usage_context(self):
+        parser = build_parser()
+        args = parser.parse_args(
+            [
+                "run-job",
+                "--manifest",
+                "agent_jobs/manifests/sample.jsonl",
+                "--job-id",
+                "sample-job",
+                "--agent",
+                "codex",
+            ]
+        )
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            error_output = StringIO()
+
+            def record_then_fail(*runner_args, **runner_kwargs):
+                recorder = active_agent_usage()
+                self.assertIsNotNone(recorder)
+                assert recorder is not None
+                recorder.record_executed_job(
+                    job={
+                        "job_id": "sample-job",
+                        "kind": "review",
+                        "output_path": "data/reviews/sample.json",
+                    },
+                    manifest_path=root / "agent_jobs" / "manifests" / "sample.jsonl",
+                    agent="codex",
+                    model="gpt-5.6-sol",
+                    stdout="",
+                    stderr="agent failed\n",
+                    returncode=9,
+                    elapsed_seconds=0.5,
+                )
+                raise RuntimeError("production failed after attempt")
+
+            with (
+                patch("paper_radio.cli.PROJECT_ROOT", root),
+                patch("paper_radio.cli.run_job", side_effect=record_then_fail),
+                redirect_stderr(error_output),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "failed after attempt"):
+                    args.func(args)
+
+            self.assertIsNone(active_agent_usage())
+            _, summary_path = error_output.getvalue().strip().split(" summary_path=")
+            summary = json.loads((root / summary_path).read_text(encoding="utf-8"))
+            self.assertEqual(summary["call_count"], 1)
+            self.assertEqual(summary["executed_call_count"], 1)
+            self.assertEqual(summary["failed_call_count"], 1)
+
+    def test_dry_run_output_is_unchanged_and_creates_no_usage_logs(self):
+        parser = build_parser()
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            cases = (
+                (
+                    [
+                        "run-job",
+                        "--manifest",
+                        "agent_jobs/manifests/sample.jsonl",
+                        "--job-id",
+                        "sample-job",
+                        "--agent",
+                        "codex",
+                        "--dry-run",
+                    ],
+                    "paper_radio.cli.run_job",
+                    ["codex", "exec", "sample"],
+                ),
+                (
+                    [
+                        "run-episode",
+                        "--episode-path",
+                        "episodes/2026-07-11/01_sample",
+                        "--agent",
+                        "codex",
+                        "--dry-run",
+                    ],
+                    "paper_radio.cli.run_episode",
+                    ["review-sample", "source-dossier"],
+                ),
+            )
+
+            for argv, runner_path, dry_result in cases:
+                with self.subTest(command=argv[0]):
+                    output = StringIO()
+                    error_output = StringIO()
+                    args = parser.parse_args(argv)
+                    with (
+                        patch("paper_radio.cli.PROJECT_ROOT", root),
+                        patch(runner_path, return_value=dry_result),
+                        redirect_stdout(output),
+                        redirect_stderr(error_output),
+                    ):
+                        args.func(args)
+
+                    self.assertEqual(output.getvalue(), json.dumps(dry_result, indent=2) + "\n")
+                    self.assertEqual(error_output.getvalue(), "")
+
+            self.assertFalse((root / "logs" / "agent-runs").exists())
+
     def test_parser_accepts_plan_episode_command(self):
         parser = build_parser()
 

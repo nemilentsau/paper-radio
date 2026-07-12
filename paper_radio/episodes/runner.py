@@ -12,6 +12,7 @@ from paper_radio.agents.jobs import (
     source_dossier_job_id,
 )
 from paper_radio.agents.runner import run_job
+from paper_radio.agents.usage import record_reused_job
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.core.io import load_jsonl, read_json
 from paper_radio.core.paths import resolve_project_path
@@ -319,6 +320,7 @@ def run_episode(
     for paper_id in paper_ids:
         try:
             validate_review_file(root, paper_id)
+            record_reused_job(root, review_manifest, review_job_id(paper_id), agent)
             continue
         except OutputValidationError:
             pass
@@ -330,27 +332,45 @@ def run_episode(
     memory_selection_manifest = _memory_card_selection_manifest_path(root)
     memory_selection_job_id = _memory_card_selection_job_id(manifest)
     memory_selection_output_changed = False
-    if review_outputs_changed or not _job_output_is_current(root, memory_selection_manifest, memory_selection_job_id):
+    memory_selection_is_current = not review_outputs_changed and _job_output_is_current(
+        root, memory_selection_manifest, memory_selection_job_id
+    )
+    if not memory_selection_is_current:
         commands.append(run_job(memory_selection_manifest, memory_selection_job_id, agent, root=root))
         memory_selection_output_changed = True
+    else:
+        record_reused_job(root, memory_selection_manifest, memory_selection_job_id, agent)
     source_manifest = _source_dossier_manifest_path(root)
     source_job_id = _source_dossier_job_id(manifest)
     source_output_changed = False
-    if (
-        review_outputs_changed
-        or memory_selection_output_changed
-        or not _job_output_is_current(root, source_manifest, source_job_id)
-    ):
+    source_is_current = (
+        not review_outputs_changed
+        and not memory_selection_output_changed
+        and _job_output_is_current(root, source_manifest, source_job_id)
+    )
+    if not source_is_current:
         commands.append(run_job(source_manifest, source_job_id, agent, root=root))
         source_output_changed = True
+    else:
+        record_reused_job(root, source_manifest, source_job_id, agent)
     if dossier_only:
         return commands
     research_ideas_manifest = _research_ideas_manifest_path(root)
     research_ideas_job_id_value = research_ideas_job_id(episode_id)
-    if source_output_changed or not _job_output_is_current(root, research_ideas_manifest, research_ideas_job_id_value):
+    research_ideas_is_current = not source_output_changed and _job_output_is_current(
+        root, research_ideas_manifest, research_ideas_job_id_value
+    )
+    if not research_ideas_is_current:
         commands.append(run_job(research_ideas_manifest, research_ideas_job_id_value, agent, root=root))
+    else:
+        record_reused_job(root, research_ideas_manifest, research_ideas_job_id_value, agent)
     memory_manifest = _memory_update_manifest_path(root)
     memory_job_id = promote_memory_job_id(episode_id)
-    if source_output_changed or not _job_output_is_current(root, memory_manifest, memory_job_id):
+    memory_is_current = not source_output_changed and _job_output_is_current(
+        root, memory_manifest, memory_job_id
+    )
+    if not memory_is_current:
         commands.append(run_job(memory_manifest, memory_job_id, agent, root=root))
+    else:
+        record_reused_job(root, memory_manifest, memory_job_id, agent)
     return commands
