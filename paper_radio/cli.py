@@ -6,6 +6,7 @@ from pathlib import Path
 from paper_radio.agents.contracts import AGENT_CHOICES
 from paper_radio.agents.jobs import write_agent_job_artifacts
 from paper_radio.agents.runner import run_job
+from paper_radio.agents.usage import AgentUsageRecorder, activate_agent_usage
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.discovery.arxiv import ArxivApiError, ArxivThrottleError, ingest_arxiv_ids
 from paper_radio.discovery.enrichment import enrich_candidate_batch
@@ -47,9 +48,14 @@ def cmd_run_job(args: argparse.Namespace) -> None:
     manifest = Path(args.manifest)
     if not manifest.is_absolute():
         manifest = PROJECT_ROOT / manifest
-    command = run_job(manifest, args.job_id, args.agent, dry_run=args.dry_run)
     if args.dry_run:
+        command = run_job(manifest, args.job_id, args.agent, dry_run=True)
         print(json.dumps(command, indent=2))
+        return
+    recorder = AgentUsageRecorder(PROJECT_ROOT)
+    with activate_agent_usage(recorder):
+        run_job(manifest, args.job_id, args.agent, dry_run=False)
+    print(json.dumps({"agent_usage": recorder.summary.to_dict()}, indent=2))
 
 
 def cmd_candidate_preset(args: argparse.Namespace) -> None:
@@ -158,30 +164,39 @@ def cmd_plan_episode(args: argparse.Namespace) -> None:
 
 
 def cmd_run_episode(args: argparse.Namespace) -> None:
-    result = run_episode(args.episode_path, args.agent, dry_run=args.dry_run, dossier_only=args.dossier_only)
     if args.dry_run:
+        result = run_episode(args.episode_path, args.agent, dry_run=True, dossier_only=args.dossier_only)
         print(json.dumps(result, indent=2))
+        return
+    recorder = AgentUsageRecorder(PROJECT_ROOT)
+    with activate_agent_usage(recorder):
+        run_episode(args.episode_path, args.agent, dry_run=False, dossier_only=args.dossier_only)
+    print(json.dumps({"agent_usage": recorder.summary.to_dict()}, indent=2))
 
 
 def cmd_daily_run(args: argparse.Namespace) -> None:
-    report = run_daily(
-        root=PROJECT_ROOT,
-        run_date=args.run_date or date.today().isoformat(),
-        page_size=args.page_size,
-        max_candidates_per_query=args.max_candidates_per_query,
-        request_timeout_seconds=args.request_timeout_seconds,
-        episode_slug=args.episode_slug,
-        title=args.title,
-        episode_type=args.episode_type,
-        agent=args.agent,
-        fresh=args.fresh,
-        preset_name=args.preset,
-        candidate_path=Path(args.candidate_path) if args.candidate_path else None,
-        candidate_date=args.candidate_date,
-        episode_paper_limit=args.episode_paper_limit,
-        skip_enrichment=args.skip_enrichment,
-    )
-    print(json.dumps(report.to_dict(), indent=2))
+    recorder = AgentUsageRecorder(PROJECT_ROOT)
+    with activate_agent_usage(recorder):
+        report = run_daily(
+            root=PROJECT_ROOT,
+            run_date=args.run_date or date.today().isoformat(),
+            page_size=args.page_size,
+            max_candidates_per_query=args.max_candidates_per_query,
+            request_timeout_seconds=args.request_timeout_seconds,
+            episode_slug=args.episode_slug,
+            title=args.title,
+            episode_type=args.episode_type,
+            agent=args.agent,
+            fresh=args.fresh,
+            preset_name=args.preset,
+            candidate_path=Path(args.candidate_path) if args.candidate_path else None,
+            candidate_date=args.candidate_date,
+            episode_paper_limit=args.episode_paper_limit,
+            skip_enrichment=args.skip_enrichment,
+        )
+    result = report.to_dict()
+    result["agent_usage"] = recorder.summary.to_dict()
+    print(json.dumps(result, indent=2))
 
 
 def cmd_validate_episode(args: argparse.Namespace) -> None:
