@@ -1,17 +1,26 @@
+import io
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
 from paper_radio.experiments.order_harness import (
     PREEXISTING_OUTPUT_PATHS,
+    ArmExecutionResult,
     ExperimentConfig,
     ExperimentPreflightError,
+    PreparedArm,
+    PreparedExperiment,
+    daily_run_command,
     prepare_experiment_arms,
+    run_prepared_experiment,
+    run_streamed_process,
 )
-from paper_radio.experiments.order_inputs import candidate_fingerprint
+from paper_radio.experiments.order_inputs import CandidateFingerprint, candidate_fingerprint
 
 
 class OrderHarnessPreparationTest(unittest.TestCase):
@@ -275,6 +284,213 @@ class OrderHarnessPreparationTest(unittest.TestCase):
             capture_output=True,
             check=True,
         )
+
+
+class OrderHarnessExecutionTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.temporary_directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temporary_directory.cleanup)
+        self.root = Path(self.temporary_directory.name).resolve()
+        repository_root = self.root / "repo"
+        harness_root = self.root / "harness"
+        historical_root = self.root / "historical"
+        for path in (repository_root, harness_root, historical_root):
+            path.mkdir()
+        candidate_source = self.root / "source.json"
+        candidate_source.write_text('[{"paper_id":"paper-a"}]\n', encoding="utf-8")
+        self.config = ExperimentConfig(
+            repository_root=repository_root,
+            harness_root=harness_root,
+            harness_commit="harness-commit",
+            historical_root=historical_root,
+            candidate_source=candidate_source,
+            experiment_id="execution",
+        )
+        self.experiment_root = self.config.experiment_root
+        self.experiment_root.mkdir(parents=True)
+        fingerprint = CandidateFingerprint(
+            count=1,
+            source_sha256="source",
+            canonical_hash="canonical",
+            ordered_id_hash="ordered",
+            first_paper_ids=("paper-a",),
+        )
+        self.control = self._arm("control", self.root / "control", fingerprint)
+        self.treatment = self._arm("treatment", self.root / "treatment", fingerprint)
+        self.prepared = PreparedExperiment(
+            config=self.config,
+            experiment_root=self.experiment_root,
+            control=self.control,
+            treatment=self.treatment,
+        )
+        (self.experiment_root / "experiment.json").write_text(
+            json.dumps(
+                {
+                    "experiment_id": "execution",
+                    "status": "prepared",
+                    "commands": [],
+                    "arms": {
+                        "control": {"status": "prepared", "root": str(self.control.root)},
+                        "treatment": {"status": "prepared", "root": str(self.treatment.root)},
+                    },
+                },
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
+
+    def _arm(self, name: str, root: Path, fingerprint: CandidateFingerprint) -> PreparedArm:
+        root.mkdir()
+        candidate_path = root / "data/candidates/2026-07-10/arxiv.json"
+        candidate_path.parent.mkdir(parents=True)
+        candidate_path.write_text('[{"paper_id":"paper-a"}]\n', encoding="utf-8")
+        return PreparedArm(
+            name=name,
+            root=root,
+            candidate_path=candidate_path,
+            candidate=fingerprint,
+            context_hash="context",
+        )
+
+    def _successful_process(
+        self,
+        command: list[str],
+        *,
+        cwd: Path,
+        stdout_path: Path,
+        stderr_path: Path,
+    ) -> int:
+        arm_name = "control" if cwd == self.control.root else "treatment"
+        order_log = self.experiment_root / "execution-order.log"
+        with order_log.open("a", encoding="utf-8") as handle:
+            handle.write(arm_name + "\n")
+        (cwd / "recorded-command.json").write_text(json.dumps(command), encoding="utf-8")
+        stdout_path.parent.mkdir(parents=True, exist_ok=True)
+        stdout_path.write_text(
+            json.dumps(
+                {
+                    "episode_path": "episodes/2026-07-10/01_frontier_ml_roundup",
+                    "agent_usage": {
+                        "run_id": f"run-{arm_name}",
+                        "summary_path": f"logs/agent-runs/run-{arm_name}/summary.json",
+                    },
+                }
+            ),
+            encoding="utf-8",
+        )
+        stderr_path.write_text(
+            f"Agent usage: run_id=run-{arm_name} summary_path=logs/agent-runs/run-{arm_name}/summary.json\n",
+            encoding="utf-8",
+        )
+        return 0
+
+    def test_arms_run_serially_with_exact_uncapped_production_command(self) -> None:
+        result = run_prepared_experiment(self.prepared, run_process=self._successful_process)
+
+        self.assertEqual(result.status, "completed")
+        self.assertEqual((self.experiment_root / "execution-order.log").read_text(), "control\ntreatment\n")
+        for arm in (self.control, self.treatment):
+            command = json.loads((arm.root / "recorded-command.json").read_text(encoding="utf-8"))
+            self.assertEqual(command, daily_run_command(arm))
+            self.assertIn("--skip-enrichment", command)
+            self.assertNotIn("--fresh", command)
+            self.assertNotIn("--max-candidates-per-query", command)
+        state = json.loads((self.experiment_root / "experiment.json").read_text(encoding="utf-8"))
+        self.assertEqual(state["status"], "completed")
+        self.assertEqual(state["arms"]["control"]["usage_run_id"], "run-control")
+        self.assertEqual(state["arms"]["treatment"]["usage_run_id"], "run-treatment")
+
+    def test_control_failure_is_durable_and_prevents_treatment(self) -> None:
+        def fail_control(
+            command: list[str],
+            *,
+            cwd: Path,
+            stdout_path: Path,
+            stderr_path: Path,
+        ) -> int:
+            stdout_path.parent.mkdir(parents=True, exist_ok=True)
+            stdout_path.write_text("partial output\n", encoding="utf-8")
+            stderr_path.write_text("control failed\n", encoding="utf-8")
+            return 9
+
+        result = run_prepared_experiment(self.prepared, run_process=fail_control)
+
+        self.assertEqual(result.status, "control_failed")
+        self.assertIsInstance(result.control, ArmExecutionResult)
+        self.assertIsNone(result.treatment)
+        state = json.loads((self.experiment_root / "experiment.json").read_text(encoding="utf-8"))
+        self.assertEqual(state["arms"]["control"]["returncode"], 9)
+        self.assertEqual(state["arms"]["treatment"]["status"], "not_started")
+        self.assertEqual((self.experiment_root / "control/stderr.log").read_text(), "control failed\n")
+        self.assertFalse((self.experiment_root / "treatment").exists())
+
+    def test_missing_agent_usage_is_invalid_and_prevents_treatment(self) -> None:
+        def missing_usage(
+            command: list[str],
+            *,
+            cwd: Path,
+            stdout_path: Path,
+            stderr_path: Path,
+        ) -> int:
+            stdout_path.parent.mkdir(parents=True, exist_ok=True)
+            stdout_path.write_text('{"episode_path":"episode"}\n', encoding="utf-8")
+            stderr_path.write_text("no locator\n", encoding="utf-8")
+            return 0
+
+        result = run_prepared_experiment(self.prepared, run_process=missing_usage)
+
+        self.assertEqual(result.status, "control_failed")
+        state = json.loads((self.experiment_root / "experiment.json").read_text(encoding="utf-8"))
+        self.assertEqual(state["arms"]["control"]["status"], "invalid_result")
+        self.assertIn("agent_usage", state["arms"]["control"]["error"])
+
+    def test_process_exception_is_durable_and_context_is_not_reused(self) -> None:
+        def explode(
+            command: list[str],
+            *,
+            cwd: Path,
+            stdout_path: Path,
+            stderr_path: Path,
+        ) -> int:
+            stdout_path.parent.mkdir(parents=True, exist_ok=True)
+            stdout_path.write_text("", encoding="utf-8")
+            stderr_path.write_text("before exception\n", encoding="utf-8")
+            raise OSError("process unavailable")
+
+        result = run_prepared_experiment(self.prepared, run_process=explode)
+        self.assertEqual(result.status, "control_failed")
+        state = json.loads((self.experiment_root / "experiment.json").read_text(encoding="utf-8"))
+        self.assertEqual(state["arms"]["control"]["status"], "process_exception")
+        self.assertIn("process unavailable", state["arms"]["control"]["error"])
+
+        with self.assertRaisesRegex(ExperimentPreflightError, "prepared experiment status"):
+            run_prepared_experiment(self.prepared, run_process=self._successful_process)
+
+    def test_streamed_process_tees_both_streams_to_terminal_and_files(self) -> None:
+        child = self.root / "child.py"
+        child.write_text(
+            "import sys\nprint('stdout-line', flush=True)\nprint('stderr-line', file=sys.stderr, flush=True)\n",
+            encoding="utf-8",
+        )
+        stdout_path = self.root / "logs/stdout.log"
+        stderr_path = self.root / "logs/stderr.log"
+        mirrored_stdout = io.StringIO()
+        mirrored_stderr = io.StringIO()
+
+        with redirect_stdout(mirrored_stdout), redirect_stderr(mirrored_stderr):
+            returncode = run_streamed_process(
+                [sys.executable, str(child)],
+                cwd=self.root,
+                stdout_path=stdout_path,
+                stderr_path=stderr_path,
+            )
+
+        self.assertEqual(returncode, 0)
+        self.assertEqual(stdout_path.read_text(), "stdout-line\n")
+        self.assertEqual(stderr_path.read_text(), "stderr-line\n")
+        self.assertEqual(mirrored_stdout.getvalue(), "stdout-line\n")
+        self.assertEqual(mirrored_stderr.getvalue(), "stderr-line\n")
 
 
 if __name__ == "__main__":

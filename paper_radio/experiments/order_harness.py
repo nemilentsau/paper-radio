@@ -1,11 +1,13 @@
 import json
 import os
 import re
+import selectors
 import subprocess
+import sys
 import tempfile
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, TextIO, cast
 
 from paper_radio.experiments.order_inputs import (
     EXPECTED_PYTHON_VERSION,
@@ -39,6 +41,17 @@ class CommandRunner(Protocol):
         *,
         cwd: Path,
     ) -> subprocess.CompletedProcess[str]: ...
+
+
+class ProcessRunner(Protocol):
+    def __call__(
+        self,
+        command: list[str],
+        *,
+        cwd: Path,
+        stdout_path: Path,
+        stderr_path: Path,
+    ) -> int: ...
 
 
 @dataclass(frozen=True)
@@ -88,6 +101,23 @@ class PreparedExperiment:
     experiment_root: Path
     control: PreparedArm
     treatment: PreparedArm
+
+
+@dataclass(frozen=True)
+class ArmExecutionResult:
+    name: str
+    status: str
+    returncode: int
+    stdout_path: Path
+    stderr_path: Path
+    cli_result: dict[str, object] | None
+
+
+@dataclass(frozen=True)
+class ExperimentExecutionResult:
+    status: str
+    control: ArmExecutionResult
+    treatment: ArmExecutionResult | None
 
 
 class ExperimentPreflightError(RuntimeError):
@@ -414,3 +444,236 @@ def prepare_experiment_arms(
         if isinstance(error, ExperimentPreflightError):
             raise
         raise ExperimentPreflightError(str(error)) from error
+
+
+def daily_run_command(arm: PreparedArm) -> list[str]:
+    candidate_path = arm.candidate_path.relative_to(arm.root).as_posix()
+    return [
+        "uv",
+        "run",
+        "python",
+        "-m",
+        "paper_radio.cli",
+        "daily-run",
+        "--run-date",
+        RUN_DATE,
+        "--preset",
+        "frontier",
+        "--candidate-path",
+        candidate_path,
+        "--episode-slug",
+        "01_frontier_ml_roundup",
+        "--title",
+        "Frontier ML roundup for 2026-07-10",
+        "--episode-type",
+        "frontier_ml_roundup",
+        "--agent",
+        "codex",
+        "--skip-enrichment",
+    ]
+
+
+def run_streamed_process(
+    command: list[str],
+    *,
+    cwd: Path,
+    stdout_path: Path,
+    stderr_path: Path,
+) -> int:
+    stdout_path.parent.mkdir(parents=True, exist_ok=True)
+    stderr_path.parent.mkdir(parents=True, exist_ok=True)
+    with (
+        stdout_path.open("w", encoding="utf-8") as stdout_log,
+        stderr_path.open("w", encoding="utf-8") as stderr_log,
+    ):
+        process = subprocess.Popen(
+            command,
+            cwd=cwd,
+            text=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            bufsize=1,
+        )
+        if process.stdout is None or process.stderr is None:
+            process.kill()
+            process.wait()
+            raise RuntimeError("streamed subprocess did not expose stdout and stderr pipes")
+        selector = selectors.DefaultSelector()
+        selector.register(process.stdout, selectors.EVENT_READ, (stdout_log, sys.stdout))
+        selector.register(process.stderr, selectors.EVENT_READ, (stderr_log, sys.stderr))
+        try:
+            while selector.get_map():
+                for key, _ in selector.select():
+                    stream = cast(TextIO, key.fileobj)
+                    line = stream.readline()
+                    if not line:
+                        selector.unregister(key.fileobj)
+                        continue
+                    log_file, mirror = key.data
+                    log_file.write(line)
+                    log_file.flush()
+                    mirror.write(line)
+                    mirror.flush()
+        finally:
+            selector.close()
+            process.stdout.close()
+            process.stderr.close()
+        return process.wait()
+
+
+def _load_experiment_state(path: Path) -> dict[str, object]:
+    loaded = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(loaded, dict):
+        raise ExperimentPreflightError("experiment state must be a JSON object")
+    return loaded
+
+
+def _arm_state(state: dict[str, object], name: str) -> dict[str, object]:
+    arms = state.get("arms")
+    if not isinstance(arms, dict) or not isinstance(arms.get(name), dict):
+        raise ExperimentPreflightError(f"experiment state is missing arm {name!r}")
+    arm_state = arms[name]
+    assert isinstance(arm_state, dict)
+    return arm_state
+
+
+def _parse_cli_result(stdout_path: Path) -> dict[str, object]:
+    try:
+        loaded = json.loads(stdout_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as error:
+        raise ValueError(f"production stdout is not one JSON object: {error}") from error
+    if not isinstance(loaded, dict):
+        raise ValueError("production stdout must be a JSON object")
+    usage = loaded.get("agent_usage")
+    if not isinstance(usage, dict):
+        raise ValueError("production result is missing agent_usage")
+    for field in ("run_id", "summary_path"):
+        if not isinstance(usage.get(field), str) or not str(usage[field]).strip():
+            raise ValueError(f"production agent_usage is missing {field}")
+    return loaded
+
+
+def _execute_arm(
+    prepared: PreparedExperiment,
+    arm: PreparedArm,
+    state: dict[str, object],
+    *,
+    run_process: ProcessRunner,
+) -> ArmExecutionResult:
+    state_path = prepared.experiment_root / "experiment.json"
+    arm_state = _arm_state(state, arm.name)
+    log_root = prepared.experiment_root / arm.name
+    stdout_path = log_root / "stdout.log"
+    stderr_path = log_root / "stderr.log"
+    command = daily_run_command(arm)
+    arm_state.update(
+        {
+            "status": "running",
+            "production_command": command,
+            "stdout_path": str(stdout_path),
+            "stderr_path": str(stderr_path),
+        }
+    )
+    _write_json_atomic(state_path, state)
+    try:
+        returncode = run_process(
+            command,
+            cwd=arm.root,
+            stdout_path=stdout_path,
+            stderr_path=stderr_path,
+        )
+    except Exception as error:
+        arm_state.update(
+            {
+                "status": "process_exception",
+                "returncode": -1,
+                "error": str(error),
+            }
+        )
+        _write_json_atomic(state_path, state)
+        return ArmExecutionResult(
+            name=arm.name,
+            status="process_exception",
+            returncode=-1,
+            stdout_path=stdout_path,
+            stderr_path=stderr_path,
+            cli_result=None,
+        )
+
+    arm_state["returncode"] = returncode
+    if returncode != 0:
+        arm_state["status"] = "subprocess_failed"
+        _write_json_atomic(state_path, state)
+        return ArmExecutionResult(
+            name=arm.name,
+            status="subprocess_failed",
+            returncode=returncode,
+            stdout_path=stdout_path,
+            stderr_path=stderr_path,
+            cli_result=None,
+        )
+    try:
+        cli_result = _parse_cli_result(stdout_path)
+    except ValueError as error:
+        arm_state.update({"status": "invalid_result", "error": str(error)})
+        _write_json_atomic(state_path, state)
+        return ArmExecutionResult(
+            name=arm.name,
+            status="invalid_result",
+            returncode=returncode,
+            stdout_path=stdout_path,
+            stderr_path=stderr_path,
+            cli_result=None,
+        )
+
+    usage = cli_result["agent_usage"]
+    assert isinstance(usage, dict)
+    arm_state.update(
+        {
+            "status": "completed",
+            "usage_run_id": usage["run_id"],
+            "usage_summary_path": usage["summary_path"],
+        }
+    )
+    _write_json_atomic(state_path, state)
+    return ArmExecutionResult(
+        name=arm.name,
+        status="completed",
+        returncode=returncode,
+        stdout_path=stdout_path,
+        stderr_path=stderr_path,
+        cli_result=cli_result,
+    )
+
+
+def run_prepared_experiment(
+    prepared: PreparedExperiment,
+    *,
+    run_process: ProcessRunner = run_streamed_process,
+) -> ExperimentExecutionResult:
+    state_path = prepared.experiment_root / "experiment.json"
+    state = _load_experiment_state(state_path)
+    if state.get("status") != "prepared":
+        raise ExperimentPreflightError(
+            f"prepared experiment status must be 'prepared', got {state.get('status')!r}"
+        )
+    state["status"] = "running"
+    _arm_state(state, "control")["status"] = "not_started"
+    _arm_state(state, "treatment")["status"] = "not_started"
+    _write_json_atomic(state_path, state)
+
+    control = _execute_arm(prepared, prepared.control, state, run_process=run_process)
+    if control.status != "completed":
+        state["status"] = "control_failed"
+        _write_json_atomic(state_path, state)
+        return ExperimentExecutionResult(status="control_failed", control=control, treatment=None)
+
+    treatment = _execute_arm(prepared, prepared.treatment, state, run_process=run_process)
+    if treatment.status != "completed":
+        state["status"] = "treatment_failed"
+        _write_json_atomic(state_path, state)
+        return ExperimentExecutionResult(status="treatment_failed", control=control, treatment=treatment)
+
+    state["status"] = "completed"
+    _write_json_atomic(state_path, state)
+    return ExperimentExecutionResult(status="completed", control=control, treatment=treatment)
