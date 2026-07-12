@@ -18,6 +18,7 @@ from paper_radio.experiments.order_inputs import (
     EXPECTED_PYTHON_VERSION,
     SHUFFLE_SEED,
     CandidateFingerprint,
+    candidate_fingerprint,
     hash_context_tree,
     prepare_candidate_arms,
     validate_frozen_source,
@@ -488,6 +489,16 @@ def daily_run_command(arm: PreparedArm) -> list[str]:
     ]
 
 
+def validate_arm_start(arm: PreparedArm) -> None:
+    current_candidate = candidate_fingerprint(arm.candidate_path)
+    if current_candidate != arm.candidate:
+        raise ExperimentPreflightError(f"{arm.name} candidate fingerprint changed after preparation")
+    current_context_hash = hash_context_tree(arm.root)
+    if current_context_hash != arm.context_hash:
+        raise ExperimentPreflightError(f"{arm.name} context hash changed after preparation")
+    _validate_no_generated_outputs(arm.root)
+
+
 def run_streamed_process(
     command: list[str],
     *,
@@ -582,6 +593,25 @@ def _execute_arm(
     stdout_path = log_root / "stdout.log"
     stderr_path = log_root / "stderr.log"
     command = daily_run_command(arm)
+    try:
+        validate_arm_start(arm)
+    except (OSError, ValueError, ExperimentPreflightError) as error:
+        arm_state.update(
+            {
+                "status": "input_drift",
+                "returncode": -1,
+                "error": str(error),
+            }
+        )
+        _write_json_atomic(state_path, state)
+        return ArmExecutionResult(
+            name=arm.name,
+            status="input_drift",
+            returncode=-1,
+            stdout_path=stdout_path,
+            stderr_path=stderr_path,
+            cli_result=None,
+        )
     arm_state.update(
         {
             "status": "running",

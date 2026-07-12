@@ -8,6 +8,7 @@ from paper_radio.experiments.order_artifacts import (
     REQUIRED_EPISODE_ARTIFACTS,
     build_artifact_index,
     load_artifact_index,
+    validate_artifact_index_files,
     write_artifact_index,
 )
 
@@ -98,6 +99,7 @@ class OrderArtifactsTest(unittest.TestCase):
                 "output_tokens": 20,
                 "total_tokens": 120,
             },
+            "elapsed_seconds": 1.25,
             "raw_stdout_path": str(raw_stdout.relative_to(self.root)),
             "raw_stderr_path": str(raw_stderr.relative_to(self.root)),
         }
@@ -136,6 +138,11 @@ class OrderArtifactsTest(unittest.TestCase):
         self.assertIsInstance(totals, dict)
         assert isinstance(totals, dict)
         self.assertEqual(totals["cached_input_tokens"], 80)
+        jobs = first.usage["jobs"]
+        self.assertIsInstance(jobs, list)
+        assert isinstance(jobs, list)
+        self.assertEqual(jobs[0]["agent"], "codex")
+        self.assertEqual(jobs[0]["model"], "gpt-5.6-sol")
 
         output = self.root / "artifact-index.json"
         write_artifact_index(output, first)
@@ -166,6 +173,22 @@ class OrderArtifactsTest(unittest.TestCase):
         self.assertNotEqual(first.file_hashes[relative_review], second.file_hashes[relative_review])
         self.assertEqual(first.shortlist_paper_ids, second.shortlist_paper_ids)
 
+    def test_loaded_index_rejects_path_escape_and_stale_file_hashes(self) -> None:
+        index = build_artifact_index("control", self.root, cli_result=self.cli_result)
+        output = self.root / "artifact-index.json"
+        write_artifact_index(output, index)
+        record = json.loads(output.read_text(encoding="utf-8"))
+        record["review_paths"]["paper-a"] = "../outside.json"
+        self._write_json(output, record)
+
+        with self.assertRaisesRegex(ValueError, "review_paths.paper-a"):
+            validate_artifact_index_files(load_artifact_index(output))
+
+        write_artifact_index(output, index)
+        (self.root / "data/reviews/paper-a.json").write_text('{}\n', encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "hash changed"):
+            validate_artifact_index_files(load_artifact_index(output))
+
     def test_usage_summary_failures_reuse_or_missing_usage_invalidate_arm(self) -> None:
         summary_path = self.root / "logs/agent-runs/run-control/summary.json"
         for field in ("failed_call_count", "reused_call_count", "missing_usage_call_count"):
@@ -180,6 +203,43 @@ class OrderArtifactsTest(unittest.TestCase):
 
                 self.assertFalse(index.valid)
                 self.assertTrue(any(field in reason for reason in index.invalid_reasons))
+
+    def test_usage_stage_elapsed_and_run_identity_mismatches_invalidate_arm(self) -> None:
+        summary_path = self.root / "logs/agent-runs/run-control/summary.json"
+        usage_path = self.root / "logs/agent-runs/run-control/usage.jsonl"
+        mutations = (
+            ("row run_id", lambda summary, row: row.update({"run_id": "another-run"})),
+            (
+                "token_usage_by_stage",
+                lambda summary, row: summary.update(
+                    {"token_usage_by_stage": {"review": {"total_tokens": 999}}}
+                ),
+            ),
+            (
+                "elapsed_seconds_total",
+                lambda summary, row: summary.update({"elapsed_seconds_total": 99.0}),
+            ),
+            (
+                "elapsed_seconds_by_stage",
+                lambda summary, row: summary.update(
+                    {"elapsed_seconds_by_stage": {"review": 99.0}}
+                ),
+            ),
+        )
+        for label, mutate in mutations:
+            with self.subTest(label=label):
+                self._write_complete_arm()
+                summary = json.loads(summary_path.read_text(encoding="utf-8"))
+                row = json.loads(usage_path.read_text(encoding="utf-8"))
+                mutate(summary, row)
+                self._write_json(summary_path, summary)
+                usage_path.write_text(json.dumps(row) + "\n", encoding="utf-8")
+                self.cli_result["agent_usage"] = summary
+
+                index = build_artifact_index("control", self.root, cli_result=self.cli_result)
+
+                self.assertFalse(index.valid)
+                self.assertTrue(any(label in reason for reason in index.invalid_reasons))
 
     def test_wrong_model_or_missing_raw_log_invalidates_arm(self) -> None:
         usage_path = self.root / "logs/agent-runs/run-control/usage.jsonl"

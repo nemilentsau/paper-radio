@@ -1,19 +1,22 @@
 import argparse
 import json
-import os
 import re
 import subprocess
-import tempfile
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from paper_radio.experiments.order_artifacts import ArmArtifactIndex, load_artifact_index
+from paper_radio.experiments.order_artifacts import (
+    ArmArtifactIndex,
+    load_artifact_index,
+    validate_artifact_index_files,
+)
 from paper_radio.experiments.order_comparison import (
     build_comparison,
     classify_experiment,
     load_adjudication,
     write_comparison_outputs,
+    write_output_pair_atomic,
 )
 from paper_radio.experiments.order_harness import (
     EXPERIMENT_ID,
@@ -106,27 +109,6 @@ def discover_harness_commit(harness_root: Path) -> str:
     return _git_output(harness_root, "rev-parse", "HEAD")
 
 
-def _copy_exact_atomic(source: Path, destination: Path) -> None:
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    temporary_path: Path | None = None
-    try:
-        with tempfile.NamedTemporaryFile(
-            mode="wb",
-            dir=destination.parent,
-            prefix=f".{destination.name}.",
-            suffix=".tmp",
-            delete=False,
-        ) as handle:
-            handle.write(source.read_bytes())
-            handle.flush()
-            os.fsync(handle.fileno())
-            temporary_path = Path(handle.name)
-        temporary_path.replace(destination)
-    finally:
-        if temporary_path is not None:
-            temporary_path.unlink(missing_ok=True)
-
-
 def _publish_comparison(
     experiment_root: Path,
     report_dir: Path,
@@ -140,8 +122,13 @@ def _publish_comparison(
     )
     report_json = report_dir / "comparison.json"
     report_markdown = report_dir / "comparison.md"
-    _copy_exact_atomic(canonical_json, report_json)
-    _copy_exact_atomic(canonical_markdown, report_markdown)
+    write_output_pair_atomic(
+        report_dir,
+        {
+            "comparison.json": canonical_json.read_bytes(),
+            "comparison.md": canonical_markdown.read_bytes(),
+        },
+    )
     return classify_experiment(comparison, adjudication), report_json, report_markdown
 
 
@@ -224,6 +211,8 @@ def run_order_experiment(
         expected_name="treatment",
         expected_root=config.treatment_root,
     )
+    validate_artifact_index_files(control_index)
+    validate_artifact_index_files(treatment_index)
     control_root = Path(control_index.arm_root)
     treatment_root = Path(treatment_index.arm_root)
     comparison = build_comparison(

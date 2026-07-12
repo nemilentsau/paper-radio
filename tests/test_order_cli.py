@@ -56,6 +56,12 @@ class OrderCliTest(unittest.TestCase):
 
     def _write_episode(self, root: Path, *, angle: str, score: float) -> None:
         self._write_json(root / "data/reviews/paper-a.json", self._review("paper-a", score))
+        pdf = root / "data/papers/pdfs/paper-a.pdf"
+        fulltext = root / "data/papers/fulltext/paper-a.txt"
+        pdf.parent.mkdir(parents=True, exist_ok=True)
+        fulltext.parent.mkdir(parents=True, exist_ok=True)
+        pdf.write_bytes(b"pdf-a")
+        fulltext.write_text("text-a", encoding="utf-8")
         episode = root / "episodes/2026-07-10/01_frontier_ml_roundup"
         self._write_json(
             episode / "episode_selection.json",
@@ -94,6 +100,7 @@ class OrderCliTest(unittest.TestCase):
 
     def _index(self, name: str, root: Path, *, score: float) -> ArmArtifactIndex:
         self._write_episode(root, angle=f"{name} angle", score=score)
+        review_path = root / "data/reviews/paper-a.json"
         return ArmArtifactIndex(
             arm_name=name,
             arm_root=str(root),
@@ -102,7 +109,11 @@ class OrderCliTest(unittest.TestCase):
             shortlist_paper_ids=("paper-a",),
             reviewed_paper_ids=("paper-a",),
             episode_paper_ids=("paper-a",),
-            file_hashes={},
+            file_hashes={
+                "data/reviews/paper-a.json": hashlib.sha256(review_path.read_bytes()).hexdigest(),
+                "data/papers/pdfs/paper-a.pdf": self._digest("pdf-a"),
+                "data/papers/fulltext/paper-a.txt": self._digest("text-a"),
+            },
             source_hashes={
                 "paper-a": {"pdf": self._digest("pdf-a"), "fulltext": self._digest("text-a")}
             },

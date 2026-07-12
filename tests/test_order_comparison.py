@@ -13,6 +13,7 @@ from paper_radio.experiments.order_comparison import (
     position_metrics,
     set_metrics,
     write_comparison_outputs,
+    write_output_pair_atomic,
 )
 
 
@@ -119,6 +120,37 @@ class OrderComparisonMetricsTest(unittest.TestCase):
     def test_confounds_or_human_reversals_prevent_a_stability_claim(self) -> None:
         self.assertEqual(
             classify_experiment(self._comparison(confounds=["source mismatch"]), self._adjudication()),
+            "inconclusive",
+        )
+
+    def test_multiple_large_shared_paper_score_moves_are_material(self) -> None:
+        comparison = self._comparison()
+        reviews = comparison["reviews"]
+        assert isinstance(reviews, dict)
+        large_moves = [
+            {
+                "paper_id": "paper-a",
+                "scores": {"research_score": {"absolute_delta": 1.1}},
+            },
+            {
+                "paper_id": "paper-b",
+                "scores": {"podcast_score": {"absolute_delta": 1.2}},
+            },
+        ]
+        control_treatment = reviews["control_vs_treatment"]
+        assert isinstance(control_treatment, dict)
+        control_treatment["papers"] = large_moves
+        self.assertEqual(
+            classify_experiment(comparison, self._adjudication()),
+            "materially_order_sensitive",
+        )
+
+        control_treatment["papers"] = []
+        control_history = reviews["control_vs_historical"]
+        assert isinstance(control_history, dict)
+        control_history["papers"] = large_moves
+        self.assertEqual(
+            classify_experiment(comparison, self._adjudication()),
             "inconclusive",
         )
         self.assertEqual(
@@ -250,6 +282,32 @@ class OrderComparisonArtifactTest(unittest.TestCase):
                 "elapsed_seconds_by_stage": {"review": 1.0},
             },
         )
+
+    def test_output_pair_failure_restores_previous_complete_pair(self) -> None:
+        parent = self.root / "atomic-output"
+        output = parent / "comparison"
+        output.mkdir(parents=True)
+        (output / "comparison.json").write_bytes(b"old-json")
+        (output / "comparison.md").write_bytes(b"old-markdown")
+        calls = 0
+
+        def fail_new_directory(source: Path, destination: Path) -> None:
+            nonlocal calls
+            calls += 1
+            if calls == 2:
+                raise OSError("simulated publish failure")
+            source.replace(destination)
+
+        with self.assertRaisesRegex(OSError, "simulated publish failure"):
+            write_output_pair_atomic(
+                output,
+                {"comparison.json": b"new-json", "comparison.md": b"new-markdown"},
+                replace=fail_new_directory,
+            )
+
+        self.assertEqual((output / "comparison.json").read_bytes(), b"old-json")
+        self.assertEqual((output / "comparison.md").read_bytes(), b"old-markdown")
+        self.assertEqual([path.name for path in parent.iterdir()], ["comparison"])
 
     def test_comparison_excludes_source_confounded_scores_and_preserves_usage_maps(self) -> None:
         comparison = build_comparison(

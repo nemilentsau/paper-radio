@@ -1,7 +1,9 @@
 import hashlib
 import json
 import os
+import shutil
 import tempfile
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from statistics import median
@@ -544,8 +546,29 @@ def _stable_pair(comparison: dict[str, object], pairing: str, reversals: tuple[s
         and isinstance(podcast_delta, int | float)
         and not isinstance(podcast_delta, bool)
         and float(podcast_delta) <= 0.5
+        and not _has_multiple_large_score_moves(reviews)
         and not reversals
     )
+
+
+def _has_multiple_large_score_moves(reviews: dict[str, Any]) -> bool:
+    moved_paper_ids: set[str] = set()
+    papers = reviews.get("papers")
+    if not isinstance(papers, list):
+        return False
+    for paper in papers:
+        if not isinstance(paper, dict) or not isinstance(paper.get("paper_id"), str):
+            continue
+        scores = paper.get("scores")
+        if not isinstance(scores, dict):
+            continue
+        for field in ("research_score", "podcast_score"):
+            score = scores.get(field)
+            delta = score.get("absolute_delta") if isinstance(score, dict) else None
+            if isinstance(delta, int | float) and not isinstance(delta, bool) and float(delta) > 1.0:
+                moved_paper_ids.add(str(paper["paper_id"]))
+                break
+    return len(moved_paper_ids) >= 2
 
 
 def classify_experiment(
@@ -675,26 +698,52 @@ def render_comparison_markdown(
     return "\n".join(lines)
 
 
-def _write_text_atomic(path: Path, text: str) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    temporary_path: Path | None = None
+def _replace_path(source: Path, destination: Path) -> None:
+    source.replace(destination)
+
+
+def write_output_pair_atomic(
+    output_dir: Path,
+    contents: Mapping[str, bytes],
+    *,
+    replace: Callable[[Path, Path], None] = _replace_path,
+) -> None:
+    required_names = {"comparison.json", "comparison.md"}
+    if set(contents) != required_names:
+        raise ValueError(f"comparison output names must exactly equal {sorted(required_names)}")
+    parent = output_dir.parent
+    parent.mkdir(parents=True, exist_ok=True)
+    if output_dir.is_symlink() or (output_dir.exists() and not output_dir.is_dir()):
+        raise ValueError("comparison output path must be a directory, not a file or symlink")
+    staging = Path(tempfile.mkdtemp(dir=parent, prefix=f".{output_dir.name}.staging-"))
+    backup = Path(tempfile.mkdtemp(dir=parent, prefix=f".{output_dir.name}.backup-"))
+    backup.rmdir()
+    moved_existing = False
     try:
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            dir=path.parent,
-            prefix=f".{path.name}.",
-            suffix=".tmp",
-            delete=False,
-        ) as handle:
-            handle.write(text)
-            handle.flush()
-            os.fsync(handle.fileno())
-            temporary_path = Path(handle.name)
-        temporary_path.replace(path)
+        for name in sorted(contents):
+            path = staging / name
+            with path.open("wb") as handle:
+                handle.write(contents[name])
+                handle.flush()
+                os.fsync(handle.fileno())
+        if output_dir.exists():
+            replace(output_dir, backup)
+            moved_existing = True
+        try:
+            replace(staging, output_dir)
+        except Exception:
+            if moved_existing:
+                replace(backup, output_dir)
+                moved_existing = False
+            raise
+        if moved_existing:
+            shutil.rmtree(backup)
+            moved_existing = False
     finally:
-        if temporary_path is not None:
-            temporary_path.unlink(missing_ok=True)
+        if staging.exists():
+            shutil.rmtree(staging)
+        if backup.exists() and not moved_existing:
+            shutil.rmtree(backup)
 
 
 def write_comparison_outputs(
@@ -706,8 +755,12 @@ def write_comparison_outputs(
     payload = json.loads(json.dumps(comparison))
     payload["classification"] = classification
     payload["adjudication"] = adjudication.to_dict() if adjudication is not None else None
-    json_path = output_dir / "comparison.json"
-    markdown_path = output_dir / "comparison.md"
-    _write_text_atomic(json_path, json.dumps(payload, indent=2, ensure_ascii=False, sort_keys=True) + "\n")
-    _write_text_atomic(markdown_path, render_comparison_markdown(comparison, adjudication))
-    return json_path, markdown_path
+    json_bytes = (
+        json.dumps(payload, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
+    ).encode()
+    markdown_bytes = render_comparison_markdown(comparison, adjudication).encode()
+    write_output_pair_atomic(
+        output_dir,
+        {"comparison.json": json_bytes, "comparison.md": markdown_bytes},
+    )
+    return output_dir / "comparison.json", output_dir / "comparison.md"

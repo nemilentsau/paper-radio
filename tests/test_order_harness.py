@@ -20,8 +20,13 @@ from paper_radio.experiments.order_harness import (
     prepare_experiment_arms,
     run_prepared_experiment,
     run_streamed_process,
+    validate_arm_start,
 )
-from paper_radio.experiments.order_inputs import CandidateFingerprint, candidate_fingerprint
+from paper_radio.experiments.order_inputs import (
+    CandidateFingerprint,
+    candidate_fingerprint,
+    hash_context_tree,
+)
 
 
 class OrderHarnessPreparationTest(unittest.TestCase):
@@ -346,12 +351,21 @@ class OrderHarnessExecutionTest(unittest.TestCase):
         candidate_path = root / "data/candidates/2026-07-10/arxiv.json"
         candidate_path.parent.mkdir(parents=True)
         candidate_path.write_text('[{"paper_id":"paper-a"}]\n', encoding="utf-8")
+        episode = root / "episodes/2026-07-09/01_frontier_ml_roundup"
+        episode.mkdir(parents=True)
+        (episode / "manifest.json").write_text('{}\n', encoding="utf-8")
+        memory = root / "data/memory"
+        memory.mkdir(parents=True)
+        (memory / "index.json").write_text('{}\n', encoding="utf-8")
+        series = root / "data/series"
+        series.mkdir(parents=True)
+        (series / "episode_angles.jsonl").write_text("", encoding="utf-8")
         return PreparedArm(
             name=name,
             root=root,
             candidate_path=candidate_path,
-            candidate=fingerprint,
-            context_hash="context",
+            candidate=candidate_fingerprint(candidate_path),
+            context_hash=hash_context_tree(root),
         )
 
     def _successful_process(
@@ -458,6 +472,53 @@ class OrderHarnessExecutionTest(unittest.TestCase):
         self.assertEqual(state["arms"]["treatment"]["status"], "not_started")
         self.assertEqual((self.experiment_root / "control/stderr.log").read_text(), "control failed\n")
         self.assertFalse((self.experiment_root / "treatment").exists())
+
+    def test_treatment_input_drift_after_control_prevents_treatment_launch(self) -> None:
+        calls: list[str] = []
+
+        def mutate_waiting_treatment(
+            command: list[str],
+            *,
+            cwd: Path,
+            stdout_path: Path,
+            stderr_path: Path,
+        ) -> int:
+            calls.append(cwd.name)
+            result = self._successful_process(
+                command,
+                cwd=cwd,
+                stdout_path=stdout_path,
+                stderr_path=stderr_path,
+            )
+            if cwd == self.control.root:
+                self.treatment.candidate_path.write_text(
+                    '[{"paper_id":"paper-b"}]\n', encoding="utf-8"
+                )
+            return result
+
+        result = run_prepared_experiment(
+            self.prepared,
+            run_process=mutate_waiting_treatment,
+            build_index=self._valid_index,
+        )
+
+        self.assertEqual(result.status, "treatment_failed")
+        self.assertEqual(calls, ["control"])
+        state = json.loads((self.experiment_root / "experiment.json").read_text(encoding="utf-8"))
+        self.assertEqual(state["arms"]["treatment"]["status"], "input_drift")
+        self.assertIn("candidate fingerprint", state["arms"]["treatment"]["error"])
+
+    def test_arm_start_validation_rejects_context_and_generated_output_drift(self) -> None:
+        validate_arm_start(self.control)
+        memory = self.control.root / "data/memory/index.json"
+        memory.write_text('{"changed":true}\n', encoding="utf-8")
+        with self.assertRaisesRegex(ExperimentPreflightError, "context hash"):
+            validate_arm_start(self.control)
+
+        memory.write_text('{}\n', encoding="utf-8")
+        (self.control.root / "data/reviews").mkdir(parents=True)
+        with self.assertRaisesRegex(ExperimentPreflightError, "preexisting generated output"):
+            validate_arm_start(self.control)
 
     def test_missing_agent_usage_is_invalid_and_prevents_treatment(self) -> None:
         def missing_usage(
