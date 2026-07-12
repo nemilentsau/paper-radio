@@ -70,10 +70,10 @@ class AnnouncementBatch:
             raise ValueError("schedule_kind must be normal or deferred")
         if self.schedule_kind == "normal" and self.deferred_reason != "":
             raise ValueError("normal batch must not have a deferred_reason")
-        if self.schedule_kind == "deferred" and (
-            not isinstance(self.deferred_reason, str) or not self.deferred_reason.strip()
-        ):
-            raise ValueError("deferred batch must have a non-empty deferred_reason")
+        if self.schedule_kind == "deferred":
+            if not isinstance(self.deferred_reason, str) or not self.deferred_reason.strip():
+                raise ValueError("deferred batch must have a non-empty deferred_reason")
+            object.__setattr__(self, "deferred_reason", self.deferred_reason.strip())
 
     def arxiv_bounds(self) -> tuple[str, str]:
         return (
