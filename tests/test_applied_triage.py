@@ -1417,6 +1417,26 @@ class AppliedShortlistPlanningTest(unittest.TestCase):
         )
         self.assertNotIn("schema_path", rows[1])
 
+    def test_explicit_identity_date_overrides_pool_directory(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pool_path, assessment_paths = self._valid_inputs(root)
+
+            plan = write_applied_shortlist_job_manifest(
+                root,
+                pool_path,
+                assessment_paths,
+                identity_date="2026-07-10",
+            )
+
+            self.assertEqual(
+                plan,
+                AppliedShortlistPlan(
+                    job_id="applied-candidate-shortlist-2026-07-10-arxiv_applied_domain",
+                    output_path="data/triage/shortlists/2026-07-10/arxiv_applied_domain.json",
+                ),
+            )
+
     def test_max_selected_accepts_both_boundaries(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

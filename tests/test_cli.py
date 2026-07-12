@@ -621,6 +621,38 @@ class CliTest(unittest.TestCase):
                 ["daily-run", "--candidate-date", "2026-07-10", "--agent", "codex"]
             )
 
+    def test_daily_run_dispatch_preserves_mismatched_listing_and_candidate_path(self):
+        parser = build_parser()
+        args = parser.parse_args(
+            [
+                "daily-run",
+                "--run-date",
+                "2026-07-12",
+                "--listing-date",
+                "2026-07-10",
+                "--candidate-path",
+                "data/candidates/2026-07-12/arxiv.json",
+                "--agent",
+                "codex",
+            ]
+        )
+        recorder = SimpleNamespace(summary=SimpleNamespace(to_dict=lambda: {}))
+        report = SimpleNamespace(to_dict=lambda: {"listing_date": "2026-07-10"})
+
+        with (
+            patch("paper_radio.cli._start_agent_usage", return_value=recorder),
+            patch("paper_radio.cli.run_daily", return_value=report) as run,
+            redirect_stdout(StringIO()),
+        ):
+            args.func(args)
+
+        self.assertEqual(run.call_args.kwargs["run_date"], "2026-07-12")
+        self.assertEqual(run.call_args.kwargs["listing_date"], "2026-07-10")
+        self.assertEqual(
+            run.call_args.kwargs["candidate_path"],
+            Path("data/candidates/2026-07-12/arxiv.json"),
+        )
+
     def test_daily_run_requires_listing_date_without_candidate_path(self):
         parser = build_parser()
         args = parser.parse_args(["daily-run", "--agent", "codex"])

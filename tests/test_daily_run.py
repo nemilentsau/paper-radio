@@ -437,13 +437,15 @@ class DailyRunTest(unittest.TestCase):
         paper_ids: list[str],
         *,
         episode_type: str,
+        candidate_run_date: str | None = None,
     ) -> Path:
+        candidate_run_date = candidate_run_date or run_date
         output_path = root / "data" / "triage" / "shortlists" / run_date / f"{source}.json"
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(
             json.dumps(
                 {
-                    "candidate_path": f"data/candidates/{run_date}/{source}.json",
+                    "candidate_path": f"data/candidates/{candidate_run_date}/{source}.json",
                     "max_selected": 10,
                     "selection_mode": "hybrid",
                     "prior_angle_use": "Prior angles are context for variety, not a forced reuse decision.",
@@ -461,7 +463,7 @@ class DailyRunTest(unittest.TestCase):
                     ],
                     "portfolio_rationale": f"The {episode_type} shortlist keeps reviewable, non-redundant papers.",
                     "notable_rejected_themes": [],
-                    "citations": [f"data/candidates/{run_date}/{source}.json"],
+                    "citations": [f"data/candidates/{candidate_run_date}/{source}.json"],
                     "missing_inputs": [],
                 }
             ),
@@ -576,7 +578,7 @@ class DailyRunTest(unittest.TestCase):
             title = "Frontier ML roundup for 2026-07-10"
             episode_type = "frontier_ml_roundup"
             paper_ids = [f"arxiv-2605.000{index:02d}" for index in range(1, 11)]
-            candidate_path = self.write_candidates(root, listing_date, paper_ids)
+            candidate_path = self.write_candidates(root, run_date, paper_ids)
             selected_ids = ["arxiv-2605.00002"]
 
             def fake_run_job(manifest_path: Path, job_id: str, agent: str, *, root: Path):
@@ -587,6 +589,7 @@ class DailyRunTest(unittest.TestCase):
                         "arxiv",
                         paper_ids,
                         episode_type=episode_type,
+                        candidate_run_date=run_date,
                     )
                     return []
                 if job_id.startswith("review-"):
@@ -625,6 +628,7 @@ class DailyRunTest(unittest.TestCase):
                     root=root,
                     run_date=run_date,
                     listing_date=listing_date,
+                    candidate_path=candidate_path,
                     page_size=2,
                     episode_slug=episode_slug,
                     episode_type=episode_type,
@@ -641,6 +645,18 @@ class DailyRunTest(unittest.TestCase):
             )
             self.assertEqual(report.to_dict()["run_date"], run_date)
             self.assertEqual(report.to_dict()["listing_date"], listing_date)
+            self.assertEqual(
+                report.candidate_shortlist_job_id,
+                "candidate-shortlist-2026-07-10-arxiv",
+            )
+            self.assertEqual(
+                report.candidate_shortlist_path,
+                root / "data/triage/shortlists/2026-07-10/arxiv.json",
+            )
+            self.assertEqual(
+                report.episode_selection_job_id,
+                "episode-2026-07-10-01-frontier-ml-roundup-selection",
+            )
             manifest = json.loads(
                 (root / report.episode_path / "manifest.json").read_text(encoding="utf-8")
             )
@@ -1179,7 +1195,16 @@ class DailyRunTest(unittest.TestCase):
                     0,
                 )
 
-            def fake_applied_shortlist(root: Path, pool, episode_type: str, agent: str, fresh: bool):
+            def fake_applied_shortlist(
+                root: Path,
+                pool,
+                episode_type: str,
+                agent: str,
+                fresh: bool,
+                *,
+                identity_date: str | None,
+            ):
+                self.assertEqual(identity_date, "2026-05-13")
                 paper_ids = [row["paper_id"] for row in json.loads(pool.pool_path.read_text(encoding="utf-8"))]
                 return (
                     "applied-candidate-shortlist-2026-05-13-arxiv_applied_domain",
@@ -1261,7 +1286,10 @@ class DailyRunTest(unittest.TestCase):
                 episode_type: str,
                 agent: str,
                 fresh: bool,
+                *,
+                identity_date: str | None,
             ) -> None:
+                self.assertIsNone(identity_date)
                 candidates = json.loads(candidate_path.read_text(encoding="utf-8"))
                 self.assertEqual(candidates[0]["affiliation_source"], "html")
                 events.append("shortlist")

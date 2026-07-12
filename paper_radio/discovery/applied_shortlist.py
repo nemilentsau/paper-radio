@@ -40,6 +40,7 @@ def write_applied_shortlist_job_manifest(
     *,
     max_selected: int = DEFAULT_SHORTLIST_LIMIT,
     episode_type: str = "applied_domain_ml_roundup",
+    identity_date: str | None = None,
 ) -> AppliedShortlistPlan:
     if (
         isinstance(max_selected, bool)
@@ -49,7 +50,9 @@ def write_applied_shortlist_job_manifest(
         raise ValueError(f"max_selected must be between 1 and {DEFAULT_SHORTLIST_LIMIT}")
 
     resolved_pool_path, relative_pool_path = _canonical_project_path(root, pool_path, "pool_path")
-    run_date = validate_run_date(resolved_pool_path.parent.name)
+    run_date = validate_run_date(
+        identity_date if identity_date is not None else resolved_pool_path.parent.name
+    )
     source = validate_safe_path_segment(resolved_pool_path.stem, "pool source stem")
     candidates = read_json(resolved_pool_path)
     if not isinstance(candidates, list) or not candidates:

@@ -420,12 +420,14 @@ def _ensure_candidate_shortlist(
     episode_type: str,
     agent: str,
     fresh: bool,
+    identity_date: str | None = None,
 ) -> tuple[str, Path, bool, list[str]]:
     plan = write_candidate_shortlist_job_manifest(
         root,
         candidate_path,
         max_selected=DEFAULT_SHORTLIST_LIMIT,
         episode_type=episode_type,
+        identity_date=identity_date,
     )
     output_path = resolve_project_path(root, plan.output_path)
     job_run = _ensure_agent_output(
@@ -483,12 +485,14 @@ def _ensure_applied_shortlist(
     episode_type: str,
     agent: str,
     fresh: bool,
+    identity_date: str | None = None,
 ) -> tuple[str, Path, bool, list[str]]:
     plan = write_applied_shortlist_job_manifest(
         root,
         pool.pool_path,
         list(pool.assessment_paths),
         episode_type=episode_type,
+        identity_date=identity_date,
     )
     output_path = resolve_project_path(root, plan.output_path)
     job_run = _ensure_agent_output(
@@ -712,6 +716,7 @@ def run_daily(
             selected_episode_type,
             agent,
             fresh,
+            identity_date=listing_date,
         )
     else:
         pool = None
@@ -731,6 +736,7 @@ def run_daily(
             selected_episode_type,
             agent,
             fresh,
+            identity_date=listing_date,
         )
 
     candidate_shortlist_job_id, candidate_shortlist_path, candidate_shortlist_job_run, shortlisted_paper_ids = (
