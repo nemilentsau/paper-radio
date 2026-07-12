@@ -1,0 +1,37 @@
+{
+  "episode_id": "episode-2026-07-11-02-applied-domain-ml-roundup",
+  "title": "Applied-domain ML roundup for 2026-07-11",
+  "episode_type": "applied_domain_ml_roundup",
+  "episode_path": "episodes/2026-07-11/02_applied_domain_ml_roundup",
+  "dossier_path": "episodes/2026-07-11/02_applied_domain_ml_roundup/notebooklm_bundle/research_dossier.md",
+  "lead_angle": "The domain arbiter is the missing baseline",
+  "brief_summary": "These seven papers put ML inside consequential clinical, industrial, security, social-science, robotics, policing, and chemistry workflows. Most show that a model or interface can change an intermediate result, but they omit the comparison or adjudicator that could establish whether the resulting domain decision was better. The episode asks who is qualified to say the system worked—and whether that arbiter appears in the evidence rather than only in the deployment story.",
+  "secondary_angles": [
+    "Real workflow movement versus domain-correct outcomes",
+    "The responsible conventional workflow as the relevant baseline",
+    "Human and deterministic scaffolding belongs inside the system claim",
+    "Enriched, adaptive, or same-trajectory evaluations can manufacture apparent readiness",
+    "Mean benchmark gains do not bound rare consequential failures",
+    "Attention, agreement, contact, and selectivity are evidence only for narrower claims"
+  ],
+  "angle_reuse_decision": "extend",
+  "prior_episode_ids": [
+    "episode-2026-05-26-02-applied-domain-ml-roundup",
+    "episode-2026-07-09-01-frontier-ml-roundup"
+  ],
+  "selection_rationale": "The earlier applied-roundup frame—“the workflow is the unit of proof”—still fits, but this batch sharpens it into a more actionable question. Across nearly every paper, the decisive omission is an arbiter or comparator at the consequential boundary: clinical adjudication, operator outcomes, competing security defenses, native expert coding, hardware safety measures, analyst decision accuracy, or an expert-only experimental campaign. A generic proxy critique would be accurate but less specific; a hidden-work frame captures three systems but not the whole batch. The domain-arbiter frame accommodates the unusually strong medical field experiment without denying its causal result: access changed real decisions, while appropriateness remains unjudged.",
+  "supporting_papers": [
+    "arxiv-2607.08706",
+    "arxiv-2607.08010",
+    "arxiv-2607.08147",
+    "arxiv-2607.08731",
+    "arxiv-2607.08742",
+    "arxiv-2607.08274",
+    "arxiv-2607.08003"
+  ],
+  "what_to_vary_next_time": [
+    "If a future batch includes externally adjudicated outcomes, make successful closure of the validation loop the positive lead rather than another missing-arbiter critique.",
+    "Separate absence of a practical baseline from absence of an outcome arbiter; they are related but distinct defects.",
+    "For live field studies, distinguish causal evidence of workflow change from clinical, operational, or welfare evidence about whether the change was beneficial."
+  ]
+}
