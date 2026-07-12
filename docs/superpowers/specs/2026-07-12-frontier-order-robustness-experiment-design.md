@@ -168,6 +168,7 @@ logs/experiments/2026-07-12-frontier-order-robustness/
     stdout.log
     stderr.log
     artifact-index.json
+  adjudication.json
   comparison.json
   comparison.md
 ```
@@ -196,6 +197,23 @@ harness worktree under
 `reports/experiments/2026-07-12-frontier-order-robustness/`. These two summary
 files may be committed after inspection because they contain comparisons and
 provenance, not paper full text or generated production records.
+
+`adjudication.json` is the explicit human-review boundary. It contains exactly:
+
+```json
+{
+  "control_vs_historical_major_reversal_paper_ids": [],
+  "control_vs_shuffled_major_reversal_paper_ids": [],
+  "control_vs_historical_same_dossier_argument": true,
+  "control_vs_shuffled_same_dossier_argument": true,
+  "notes": "Concise evidence-based adjudication."
+}
+```
+
+Before this file exists and validates, automated comparison output uses
+`pending_human_review` and makes no final stability claim. After adjudication,
+the renderer applies the interpretation precedence below and includes the
+human judgments and notes in both final comparison files.
 
 ## Measurements
 
@@ -316,7 +334,9 @@ where historical fields exist.
 Classification precedence is invalid, inconclusive, exact recovery,
 operationally stable, then materially order-sensitive. A valid experiment that
 is neither exact nor operationally stable is therefore materially
-order-sensitive; there is no unclassified middle state.
+order-sensitive; there is no unclassified middle state after human review.
+`pending_human_review` is a non-final workflow state, not an interpretation
+band.
 
 ## Failure handling and resumption
 
@@ -350,6 +370,8 @@ must cover:
 - artifact indexing and source-hash mismatch labeling;
 - shortlist, review, episode, editorial, and usage comparison metrics;
 - each interpretation band and invalid/inconclusive precedence;
+- pending-human-review output, strict adjudication validation, and final
+  rerendering after adjudication;
 - path containment for worktrees and experiment outputs;
 - idempotent comparison rendering; and
 - absence of paper full text or raw review records in the committable report.
@@ -401,4 +423,6 @@ The experiment is ready to run when:
 8. the comparison includes all shortlist, review, episode, editorial, and usage
    measurements defined above;
 9. invalidity and inconclusive precedence prevent overclaiming; and
-10. no prohibited raw artifact is staged or committed.
+10. final classification is withheld until strict human adjudication is
+    recorded; and
+11. no prohibited raw artifact is staged or committed.
