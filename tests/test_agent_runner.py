@@ -14,6 +14,7 @@ from paper_radio.agents.runner import (
     check_agent_available,
     run_job,
 )
+from paper_radio.agents.usage import AgentUsageRecorder, activate_agent_usage
 from paper_radio.validation.outputs import (
     GeneratedArtifactDriftError,
     OutputValidationError,
@@ -453,6 +454,12 @@ class AgentRunnerTest(unittest.TestCase):
         self.environment_patch.start()
         self.addCleanup(self.environment_patch.stop)
 
+    def _usage_records(self, recorder: AgentUsageRecorder) -> list[dict[str, object]]:
+        return [
+            json.loads(line)
+            for line in recorder.usage_log_path.read_text(encoding="utf-8").splitlines()
+        ]
+
     def assert_applied_assessment_rejected(
         self,
         record: dict[str, object],
@@ -513,7 +520,10 @@ class AgentRunnerTest(unittest.TestCase):
 
         command = build_codex_command(job, prompt)
 
-        self.assertEqual(command[:2], ["codex", "exec"])
+        self.assertEqual(
+            command[:5],
+            ["codex", "exec", "--ephemeral", "--ignore-user-config", "--json"],
+        )
         self.assertIn("--sandbox", command)
         self.assertIn("workspace-write", command)
         self.assertIn("--output-schema", command)
@@ -524,6 +534,190 @@ class AgentRunnerTest(unittest.TestCase):
         self.assertIn("--ephemeral", command)
         self.assertIn("--skip-git-repo-check", command)
         self.assertEqual(command[-1], prompt)
+
+    def test_codex_job_persists_structured_usage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            job, _, output_path = write_applied_assessment_case(root, write_output=False)
+            job["job_id"] = "assess-bio-medicine-0001"
+            manifest_path = root / "agent_jobs/manifests/applied-candidate-assessments.jsonl"
+            manifest_path.parent.mkdir(parents=True, exist_ok=True)
+            manifest_path.write_text(json.dumps(job) + "\n", encoding="utf-8")
+            recorder = AgentUsageRecorder(root)
+            usage = {"input_tokens": 31, "cached_input_tokens": 7, "output_tokens": 11}
+
+            def fake_codex(command, **kwargs):
+                self.assertEqual(kwargs["cwd"], root)
+                self.assertTrue(kwargs["text"])
+                self.assertTrue(kwargs["capture_output"])
+                self.assertFalse(kwargs["check"])
+                output_path.write_text(json.dumps(substantive_applied_assessment()), encoding="utf-8")
+                stdout = json.dumps({"type": "turn.completed", "usage": usage}) + "\n"
+                return subprocess.CompletedProcess(command, 0, stdout=stdout, stderr="codex warning\n")
+
+            with patch("paper_radio.agents.runner.check_agent_available"):
+                with patch(
+                    "paper_radio.agents.runner.run_codex_command",
+                    side_effect=fake_codex,
+                ):
+                    with activate_agent_usage(recorder):
+                        command = run_job(
+                            manifest_path,
+                            str(job["job_id"]),
+                            "codex",
+                            root=root,
+                        )
+
+            records = self._usage_records(recorder)
+            self.assertIn("--json", command)
+            self.assertEqual(len(records), 1)
+            self.assertEqual(records[0]["usage_status"], "captured")
+            self.assertEqual(records[0]["usage"], usage)
+            self.assertEqual(records[0]["returncode"], 0)
+            self.assertGreaterEqual(float(str(records[0]["elapsed_seconds"])), 0.0)
+            self.assertEqual(records[0]["model"], "gpt-5.6-sol")
+            self.assertEqual(recorder.summary.token_usage_totals, usage)
+            self.assertEqual(
+                (root / str(records[0]["raw_stderr_path"])).read_text(encoding="utf-8"),
+                "codex warning\n",
+            )
+
+    def test_isolated_review_persists_structured_usage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path, job = write_review_job(root)
+            recorder = AgentUsageRecorder(root)
+            usage = {"input_tokens": 43, "output_tokens": 13}
+            staged_roots: list[Path] = []
+
+            def fake_codex(command, **kwargs):
+                staged_root = Path(kwargs["cwd"])
+                staged_roots.append(staged_root)
+                self.assertNotEqual(staged_root, root)
+                self.assertTrue(kwargs["text"])
+                self.assertTrue(kwargs["capture_output"])
+                self.assertFalse(kwargs["check"])
+                output_path = staged_root / str(job["output_path"])
+                output_path.write_text(
+                    json.dumps(substantive_review(str(job["paper_id"]))),
+                    encoding="utf-8",
+                )
+                stdout = json.dumps({"type": "turn.completed", "usage": usage}) + "\n"
+                return subprocess.CompletedProcess(command, 0, stdout=stdout, stderr=None)
+
+            with patch("paper_radio.agents.runner.check_agent_available"):
+                with patch(
+                    "paper_radio.agents.runner.run_codex_command",
+                    side_effect=fake_codex,
+                ):
+                    with activate_agent_usage(recorder):
+                        run_job(manifest_path, str(job["job_id"]), "codex", root=root)
+
+            records = self._usage_records(recorder)
+            self.assertEqual(len(records), 1)
+            self.assertEqual(records[0]["usage"], usage)
+            self.assertEqual(records[0]["manifest_path"], manifest_path.relative_to(root).as_posix())
+            self.assertTrue((root / str(records[0]["raw_stdout_path"])).is_file())
+            self.assertEqual(
+                (root / str(records[0]["raw_stderr_path"])).read_text(encoding="utf-8"),
+                "",
+            )
+            self.assertEqual(len(staged_roots), 1)
+            self.assertFalse(staged_roots[0].exists())
+
+    def test_codex_job_records_missing_usage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            job, _, output_path = write_applied_assessment_case(root, write_output=False)
+            job["job_id"] = "assess-bio-medicine-missing-usage"
+            manifest_path = root / "agent_jobs/manifests/applied-candidate-assessments.jsonl"
+            manifest_path.parent.mkdir(parents=True, exist_ok=True)
+            manifest_path.write_text(json.dumps(job) + "\n", encoding="utf-8")
+            recorder = AgentUsageRecorder(root)
+
+            def fake_codex(command, **kwargs):
+                output_path.write_text(json.dumps(substantive_applied_assessment()), encoding="utf-8")
+                return subprocess.CompletedProcess(command, 0, stdout=None, stderr=None)
+
+            with patch("paper_radio.agents.runner.check_agent_available"):
+                with patch(
+                    "paper_radio.agents.runner.run_codex_command",
+                    side_effect=fake_codex,
+                ):
+                    with activate_agent_usage(recorder):
+                        run_job(manifest_path, str(job["job_id"]), "codex", root=root)
+
+            records = self._usage_records(recorder)
+            self.assertEqual(records[0]["usage_status"], "missing")
+            self.assertEqual(recorder.summary.missing_usage_call_count, 1)
+            self.assertEqual(
+                (root / str(records[0]["raw_stdout_path"])).read_text(encoding="utf-8"),
+                "",
+            )
+            self.assertEqual(
+                (root / str(records[0]["raw_stderr_path"])).read_text(encoding="utf-8"),
+                "",
+            )
+
+    def test_codex_failure_is_recorded_before_reraising(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path, job = write_review_job(root)
+            recorder = AgentUsageRecorder(root)
+            failed = subprocess.CompletedProcess(
+                ["codex", "exec"],
+                9,
+                stdout="not-json\n",
+                stderr="agent failed\n",
+            )
+
+            with patch("paper_radio.agents.runner.check_agent_available"):
+                with patch("paper_radio.agents.runner.run_codex_command", return_value=failed):
+                    with activate_agent_usage(recorder):
+                        with self.assertRaises(subprocess.CalledProcessError) as raised:
+                            run_job(manifest_path, str(job["job_id"]), "codex", root=root)
+
+            self.assertEqual(raised.exception.returncode, 9)
+            records = self._usage_records(recorder)
+            self.assertEqual(len(records), 1)
+            self.assertEqual(records[0]["status"], "subprocess_failed")
+            self.assertEqual(records[0]["returncode"], 9)
+            self.assertEqual(records[0]["usage_status"], "missing")
+            self.assertEqual(recorder.summary.failed_call_count, 1)
+            self.assertEqual(
+                (root / str(records[0]["raw_stderr_path"])).read_text(encoding="utf-8"),
+                "agent failed\n",
+            )
+
+    def test_direct_called_process_error_is_recorded_before_reraising(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path, job = write_review_job(root)
+            recorder = AgentUsageRecorder(root)
+            error = subprocess.CalledProcessError(
+                17,
+                ["codex", "exec"],
+                output="partial stdout\n",
+                stderr=None,
+            )
+
+            with patch("paper_radio.agents.runner.check_agent_available"):
+                with patch("paper_radio.agents.runner.run_codex_command", side_effect=error):
+                    with activate_agent_usage(recorder):
+                        with self.assertRaises(subprocess.CalledProcessError) as raised:
+                            run_job(manifest_path, str(job["job_id"]), "codex", root=root)
+
+            self.assertIs(raised.exception, error)
+            records = self._usage_records(recorder)
+            self.assertEqual(records[0]["status"], "subprocess_failed")
+            self.assertEqual(
+                (root / str(records[0]["raw_stdout_path"])).read_text(encoding="utf-8"),
+                "partial stdout\n",
+            )
+            self.assertEqual(
+                (root / str(records[0]["raw_stderr_path"])).read_text(encoding="utf-8"),
+                "",
+            )
 
     def test_build_codex_command_isolates_every_codex_job_kind(self):
         for kind in ("applied_candidate_assessment", "applied_candidate_shortlist"):

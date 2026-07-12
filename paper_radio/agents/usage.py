@@ -111,6 +111,7 @@ class AgentUsageRecorder:
             kind=kind,
             stage=stage,
         )
+        record["returncode"] = returncode
         record["raw_stdout_path"] = self._stored_path(raw_stdout_path)
         record["raw_stderr_path"] = self._stored_path(raw_stderr_path)
         self._append(record)
