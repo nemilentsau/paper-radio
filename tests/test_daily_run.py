@@ -5,6 +5,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 from paper_radio.agents.jobs import find_job
+from paper_radio.agents.usage import AgentUsageRecorder, activate_agent_usage
+from paper_radio.core.io import load_jsonl
 from paper_radio.discovery.applied_assessment import (
     AppliedAssessmentPlan,
     AppliedPoolSummary,
@@ -13,6 +15,8 @@ from paper_radio.discovery.applied_assessment import (
 )
 from paper_radio.episodes.daily import (
     _ensure_applied_pool,
+    _ensure_candidate_shortlist,
+    _ensure_reviews,
     _remove_applied_triage_artifacts,
     _remove_candidate_artifacts,
     _remove_candidate_batch,
@@ -45,6 +49,91 @@ def make_paper(paper_id: str) -> PaperRecord:
 
 
 class DailyRunTest(unittest.TestCase):
+    def test_reused_agent_outputs_are_recorded_once(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            run_date = "2026-07-11"
+            applied_candidate_path = self.write_applied_candidates(
+                root,
+                run_date,
+                count=2,
+                lanes=("bio_medicine",),
+            )
+            applied_plans = write_applied_assessment_job_manifests(
+                root,
+                applied_candidate_path,
+                run_date=run_date,
+            )
+            for plan in applied_plans:
+                self.write_applied_assessment_record(root, applied_candidate_path, plan)
+
+            frontier_paper_ids = [f"arxiv-2607.100{index:02d}" for index in range(10)]
+            frontier_candidate_path = self.write_candidates(root, run_date, frontier_paper_ids)
+            self.write_shortlist_record(
+                root,
+                run_date,
+                "arxiv",
+                frontier_paper_ids,
+                episode_type="frontier_ml_roundup",
+            )
+
+            review_paper_id = frontier_paper_ids[0]
+            self.write_review_record(root, review_paper_id)
+            review_manifest = root / "agent_jobs" / "manifests" / "reviews.jsonl"
+            review_manifest.parent.mkdir(parents=True, exist_ok=True)
+            review_manifest.write_text(
+                json.dumps(
+                    {
+                        "job_id": f"review-{review_paper_id}",
+                        "kind": "review",
+                        "paper_id": review_paper_id,
+                        "input_paths": [],
+                        "output_path": f"data/reviews/{review_paper_id}.json",
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+
+            recorder = AgentUsageRecorder(root)
+            with (
+                activate_agent_usage(recorder),
+                patch(
+                    "paper_radio.episodes.daily.run_job",
+                    side_effect=AssertionError("current outputs should be reused"),
+                ),
+            ):
+                _, plans, jobs_run = _ensure_applied_pool(
+                    root,
+                    applied_candidate_path,
+                    run_date,
+                    "codex",
+                    fresh=False,
+                )
+                shortlist_job_id, _, shortlist_job_run, _ = _ensure_candidate_shortlist(
+                    root,
+                    frontier_candidate_path,
+                    "frontier_ml_roundup",
+                    "codex",
+                    fresh=False,
+                )
+                _ensure_reviews(root, [review_paper_id], "codex")
+                _ensure_reviews(root, [review_paper_id], "codex")
+
+            records = load_jsonl(recorder.usage_log_path)
+            self.assertEqual(jobs_run, 0)
+            self.assertEqual(len(plans), 1)
+            self.assertFalse(shortlist_job_run)
+            self.assertEqual(shortlist_job_id, "candidate-shortlist-2026-07-11-arxiv")
+            self.assertEqual(
+                [(record["job_id"], record["kind"], record["status"]) for record in records],
+                [
+                    (plans[0].job_id, "applied_candidate_assessment", "reused"),
+                    (shortlist_job_id, "candidate_shortlist", "reused"),
+                    (f"review-{review_paper_id}", "review", "reused"),
+                ],
+            )
+
     def test_episode_cleanup_rejects_redirected_base_and_date_directories(self):
         for redirect_level in ("base", "date"):
             with self.subTest(redirect_level=redirect_level), tempfile.TemporaryDirectory() as tmp:

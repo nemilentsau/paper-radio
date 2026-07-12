@@ -6,8 +6,10 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
+from paper_radio.agents.usage import AgentUsageRecorder, activate_agent_usage
 from paper_radio.core.io import load_jsonl
 from paper_radio.episodes.angles import series_angle_index_path, write_episode_angle_file
+from paper_radio.episodes.daily import _ensure_reviews
 from paper_radio.episodes.notebooklm_handoff import handoff_path_for_bundle, render_notebooklm_handoff
 from paper_radio.episodes.research_ideas import render_research_ideas_markdown
 from paper_radio.episodes.runner import (
@@ -370,6 +372,26 @@ These papers are useful but incomplete. The listener should ask which comparison
         self._write_memory_output(root, memory_job)
         return source_job, memory_card_selection_job, research_ideas_job, memory_job
 
+    def _write_review_manifest(self, root: Path, paper_ids: list[str]) -> None:
+        manifest_path = root / "agent_jobs" / "manifests" / "reviews.jsonl"
+        manifest_path.parent.mkdir(parents=True, exist_ok=True)
+        manifest_path.write_text(
+            "".join(
+                json.dumps(
+                    {
+                        "job_id": f"review-{paper_id}",
+                        "kind": "review",
+                        "paper_id": paper_id,
+                        "input_paths": [],
+                        "output_path": f"data/reviews/{paper_id}.json",
+                    }
+                )
+                + "\n"
+                for paper_id in paper_ids
+            ),
+            encoding="utf-8",
+        )
+
     def test_plan_episode_jobs_runs_reviews_before_source_dossier(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -658,6 +680,43 @@ These papers are useful but incomplete. The listener should ask which comparison
                 commands = run_episode("episodes/2026-05-12/01_peft", "codex", root=root)
 
             self.assertEqual(commands, [])
+
+    def test_fully_resumed_episode_records_reused_jobs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paper_ids = ["arxiv-2604.01694"]
+            self._write_episode_manifest(root, paper_ids)
+            self._write_substantive_review(root, paper_ids[0])
+            self._write_review_manifest(root, paper_ids)
+            self._write_valid_episode_outputs(root, paper_ids)
+
+            recorder = AgentUsageRecorder(root)
+            with (
+                activate_agent_usage(recorder),
+                patch(
+                    "paper_radio.episodes.runner.run_job",
+                    side_effect=AssertionError("fully resumed episode should not execute jobs"),
+                ),
+            ):
+                _ensure_reviews(root, paper_ids, "codex")
+                commands = run_episode("episodes/2026-05-12/01_peft", "codex", root=root)
+
+            records = load_jsonl(recorder.usage_log_path)
+            self.assertEqual(commands, [])
+            self.assertEqual(
+                [(record["job_id"], record["kind"], record["status"]) for record in records],
+                [
+                    ("review-arxiv-2604.01694", "review", "reused"),
+                    (
+                        "episode-2026-05-12-01-memory-card-selection",
+                        "memory_card_selection",
+                        "reused",
+                    ),
+                    ("episode-2026-05-12-01-dossier", "source_dossier", "reused"),
+                    ("episode-2026-05-12-01-research-ideas", "research_ideas", "reused"),
+                    ("episode-2026-05-12-01-promote-memory", "promote_memory", "reused"),
+                ],
+            )
 
     def test_run_episode_repairs_missing_source_side_effects_without_rerunning_dossier(self):
         with tempfile.TemporaryDirectory() as tmp:

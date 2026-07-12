@@ -5,6 +5,7 @@ from pathlib import Path
 from paper_radio.agents.contracts import manifest_path_for_kind
 from paper_radio.agents.jobs import find_job
 from paper_radio.agents.runner import run_job
+from paper_radio.agents.usage import record_reused_job
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.core.identifiers import (
     validate_artifact_paper_id,
@@ -375,6 +376,8 @@ def _ensure_agent_output(
         run_job(manifest_path, job_id, agent, root=root)
         job_run = True
     validate_job_output(root, job)
+    if not job_run:
+        record_reused_job(root, manifest_path, job_id, agent)
     return job_run
 
 
@@ -388,6 +391,19 @@ def _ensure_sources(root: Path, paper_ids: list[str]) -> list[str]:
             fetch_paper_source(root, paper_id)
             fetched_paper_ids.append(paper_id)
     return fetched_paper_ids
+
+
+def _ensure_reviews(root: Path, paper_ids: list[str], agent: str) -> None:
+    manifest_path = manifest_path_for_kind(root, "review")
+    for paper_id in paper_ids:
+        job_id = f"review-{paper_id}"
+        try:
+            validate_review_file(root, paper_id)
+            record_reused_job(root, manifest_path, job_id, agent)
+            continue
+        except OutputValidationError:
+            pass
+        run_job(manifest_path, job_id, agent, root=root)
 
 
 def _ensure_candidate_shortlist(
@@ -707,13 +723,7 @@ def run_daily(
 
     fetched_source_paper_ids = _ensure_sources(root, review_candidate_paper_ids)
     write_review_job_manifest(root, review_candidate_paper_ids)
-    for paper_id in review_candidate_paper_ids:
-        try:
-            validate_review_file(root, paper_id)
-            continue
-        except OutputValidationError:
-            pass
-        run_job(manifest_path_for_kind(root, "review"), f"review-{paper_id}", agent, root=root)
+    _ensure_reviews(root, review_candidate_paper_ids, agent)
     validate_reviews_ready(root, review_candidate_paper_ids)
 
     max_selected = (
