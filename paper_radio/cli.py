@@ -9,6 +9,7 @@ from paper_radio.agents.jobs import write_agent_job_artifacts
 from paper_radio.agents.runner import run_job
 from paper_radio.agents.usage import AgentUsageRecorder, activate_agent_usage
 from paper_radio.core.config import PROJECT_ROOT
+from paper_radio.discovery.announcement_batches import resolve_announcement_batch
 from paper_radio.discovery.arxiv import ArxivApiError, ArxivThrottleError, ingest_arxiv_ids
 from paper_radio.discovery.enrichment import enrich_candidate_batch
 from paper_radio.discovery.presets import (
@@ -80,13 +81,29 @@ def cmd_run_job(args: argparse.Namespace) -> None:
 
 
 def cmd_candidate_preset(args: argparse.Namespace) -> None:
-    run_date = args.run_date or date.today().isoformat()
+    if args.listing_date is not None and args.candidate_date is not None:
+        raise ValueError("listing_date and candidate_date are mutually exclusive")
+    if args.listing_date is not None and args.max_candidates_per_query is not None:
+        raise ValueError("max_candidates_per_query is diagnostic-only and cannot be used with listing_date")
+    if args.listing_date is None and args.candidate_date is None:
+        raise ValueError("candidate-preset requires listing_date or diagnostic candidate_date")
+
+    announcement_batch = None
+    if args.listing_date is not None:
+        run_date = args.listing_date
+        announcement_batch = resolve_announcement_batch(
+            PROJECT_ROOT / "config" / "arxiv_announcement_schedule.yaml",
+            args.listing_date,
+        )
+    else:
+        run_date = args.run_date or date.today().isoformat()
     preset = load_discovery_preset(PROJECT_ROOT, args.preset)
     paths = fetch_candidates_for_preset(
         PROJECT_ROOT,
         preset,
         run_date=run_date,
         candidate_date=args.candidate_date,
+        announcement_batch=announcement_batch,
         page_size=args.page_size,
         max_candidates_per_query=args.max_candidates_per_query,
         request_timeout_seconds=args.request_timeout_seconds,
@@ -205,11 +222,17 @@ def cmd_run_episode(args: argparse.Namespace) -> None:
 
 
 def cmd_daily_run(args: argparse.Namespace) -> None:
+    if args.listing_date is None and args.candidate_path is None:
+        raise ValueError("daily-run requires listing_date unless candidate_path is supplied")
+    if args.listing_date is not None and args.max_candidates_per_query is not None:
+        raise ValueError("max_candidates_per_query is diagnostic-only and cannot be used with listing_date")
+
     recorder = _start_agent_usage()
     with activate_agent_usage(recorder):
         report = run_daily(
             root=PROJECT_ROOT,
             run_date=args.run_date or date.today().isoformat(),
+            listing_date=args.listing_date,
             page_size=args.page_size,
             max_candidates_per_query=args.max_candidates_per_query,
             request_timeout_seconds=args.request_timeout_seconds,
@@ -220,7 +243,6 @@ def cmd_daily_run(args: argparse.Namespace) -> None:
             fresh=args.fresh,
             preset_name=args.preset,
             candidate_path=Path(args.candidate_path) if args.candidate_path else None,
-            candidate_date=args.candidate_date,
             episode_paper_limit=args.episode_paper_limit,
             skip_enrichment=args.skip_enrichment,
         )
@@ -336,7 +358,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--max-candidates-per-query",
         type=int,
         default=DEFAULT_MAX_CANDIDATES_PER_QUERY,
-        help="Testing-only cap on unique arXiv records to keep from each YAML query; defaults to unbounded",
+        help="Diagnostic/testing-only cap for --candidate-date mode; defaults to unbounded",
     )
     candidate_preset_parser.add_argument(
         "--request-timeout-seconds",
@@ -344,10 +366,17 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_DISCOVERY_REQUEST_TIMEOUT_SECONDS,
         help="Socket timeout for each arXiv Export API request",
     )
-    candidate_preset_parser.add_argument("--run-date", help="Candidate batch date, defaults to today")
+    candidate_preset_parser.add_argument(
+        "--listing-date",
+        help="arXiv listing date for production announcement-batch discovery",
+    )
+    candidate_preset_parser.add_argument(
+        "--run-date",
+        help="Diagnostic candidate artifact date used only with --candidate-date; defaults to today",
+    )
     candidate_preset_parser.add_argument(
         "--candidate-date",
-        help="Explicit submitted-date window date; defaults to D-1, then D-2, then D-3 fallback",
+        help="Diagnostic compatibility: explicit submitted-date window date",
     )
     candidate_preset_parser.set_defaults(func=cmd_candidate_preset)
 
@@ -451,10 +480,13 @@ def build_parser() -> argparse.ArgumentParser:
     run_episode_parser.set_defaults(func=cmd_run_episode)
 
     daily_run_parser = subparsers.add_parser("daily-run")
-    daily_run_parser.add_argument("--run-date", help="Run date, defaults to today")
     daily_run_parser.add_argument(
-        "--candidate-date",
-        help="Explicit submitted-date window date; defaults to D-1, then D-2, then D-3 fallback",
+        "--run-date",
+        help="Execution date for timestamps and usage records; defaults to today",
+    )
+    daily_run_parser.add_argument(
+        "--listing-date",
+        help="arXiv listing date and production episode identity",
     )
     daily_run_parser.add_argument(
         "--preset",
@@ -476,7 +508,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--max-candidates-per-query",
         type=int,
         default=DEFAULT_DAILY_MAX_CANDIDATES_PER_QUERY,
-        help="Testing-only cap on unique arXiv records to keep from each YAML query; defaults to unbounded",
+        help="Diagnostic/testing-only cap for explicit --candidate-path fixtures; defaults to unbounded",
     )
     daily_run_parser.add_argument(
         "--request-timeout-seconds",

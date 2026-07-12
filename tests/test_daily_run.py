@@ -49,6 +49,49 @@ def make_paper(paper_id: str) -> PaperRecord:
 
 
 class DailyRunTest(unittest.TestCase):
+    def test_run_daily_requires_listing_date_without_candidate_fixture(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            with (
+                patch(
+                    "paper_radio.episodes.daily.load_discovery_preset",
+                    side_effect=AssertionError("must reject before discovery"),
+                ),
+                self.assertRaisesRegex(ValueError, "listing_date.*candidate_path"),
+            ):
+                run_daily(root=root, run_date="2026-07-12")
+
+    def test_run_daily_rejects_listing_and_candidate_dates_together(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            with self.assertRaisesRegex(ValueError, "listing_date.*candidate_date"):
+                run_daily(
+                    root=root,
+                    run_date="2026-07-12",
+                    listing_date="2026-07-10",
+                    candidate_date="2026-07-09",
+                )
+
+    def test_run_daily_rejects_listing_mode_candidate_cap_before_discovery(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            with (
+                patch(
+                    "paper_radio.episodes.daily.resolve_announcement_batch",
+                    side_effect=AssertionError("must reject before batch resolution"),
+                ),
+                self.assertRaisesRegex(ValueError, "max_candidates_per_query.*listing_date"),
+            ):
+                run_daily(
+                    root=root,
+                    run_date="2026-07-12",
+                    listing_date="2026-07-10",
+                    max_candidates_per_query=1,
+                )
+
     def test_reused_agent_outputs_are_recorded_once(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -527,25 +570,32 @@ class DailyRunTest(unittest.TestCase):
     def test_run_daily_shortlists_reviews_and_selects_from_full_candidate_pool(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            run_date = "2026-05-25"
+            run_date = "2026-07-12"
+            listing_date = "2026-07-10"
             episode_slug = "01_frontier_ml_roundup"
-            title = "Daily frontier ML"
+            title = "Frontier ML roundup for 2026-07-10"
             episode_type = "frontier_ml_roundup"
             paper_ids = [f"arxiv-2605.000{index:02d}" for index in range(1, 11)]
-            candidate_path = self.write_candidates(root, run_date, paper_ids)
+            candidate_path = self.write_candidates(root, listing_date, paper_ids)
             selected_ids = ["arxiv-2605.00002"]
 
             def fake_run_job(manifest_path: Path, job_id: str, agent: str, *, root: Path):
-                if job_id == "candidate-shortlist-2026-05-25-arxiv":
-                    self.write_shortlist_record(root, run_date, "arxiv", paper_ids, episode_type=episode_type)
+                if job_id == "candidate-shortlist-2026-07-10-arxiv":
+                    self.write_shortlist_record(
+                        root,
+                        listing_date,
+                        "arxiv",
+                        paper_ids,
+                        episode_type=episode_type,
+                    )
                     return []
                 if job_id.startswith("review-"):
                     self.write_review_record(root, job_id.removeprefix("review-"))
                     return []
-                if job_id == "episode-2026-05-25-01-frontier-ml-roundup-selection":
+                if job_id == "episode-2026-07-10-01-frontier-ml-roundup-selection":
                     self.write_episode_selection_record(
                         root,
-                        run_date,
+                        listing_date,
                         episode_slug,
                         title,
                         episode_type,
@@ -568,21 +618,37 @@ class DailyRunTest(unittest.TestCase):
             ):
                 plan_episode.return_value = EpisodeJobPlan(
                     review_job_ids=[f"review-{paper_id}" for paper_id in selected_ids],
-                    source_dossier_job_id="episode-2026-05-25-01-frontier-ml-roundup-dossier",
+                    source_dossier_job_id="episode-2026-07-10-01-frontier-ml-roundup-dossier",
                 )
 
                 report = run_daily(
                     root=root,
                     run_date=run_date,
+                    listing_date=listing_date,
                     page_size=2,
                     episode_slug=episode_slug,
-                    title=title,
                     episode_type=episode_type,
                     agent="codex",
                     skip_enrichment=True,
                 )
 
             self.assertEqual(report.candidate_path, candidate_path)
+            self.assertEqual(report.run_date, run_date)
+            self.assertEqual(report.listing_date, listing_date)
+            self.assertEqual(
+                report.episode_path,
+                Path("episodes/2026-07-10/01_frontier_ml_roundup"),
+            )
+            self.assertEqual(report.to_dict()["run_date"], run_date)
+            self.assertEqual(report.to_dict()["listing_date"], listing_date)
+            manifest = json.loads(
+                (root / report.episode_path / "manifest.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(manifest["title"], title)
+            self.assertEqual(
+                manifest["episode_id"],
+                "episode-2026-07-10-01-frontier-ml-roundup",
+            )
             self.assertEqual(report.preset, "frontier")
             self.assertEqual(report.applied_assessment_job_ids, [])
             self.assertEqual(report.applied_assessment_paths, [])
@@ -598,7 +664,7 @@ class DailyRunTest(unittest.TestCase):
     def test_applied_run_assesses_pools_enriches_and_shortlists_before_review(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            run_date = "2026-07-11"
+            run_date = "2026-07-10"
             episode_slug = "02_applied_domain_ml_roundup"
             title = "Applied-domain ML roundup"
             episode_type = "applied_domain_ml_roundup"
@@ -627,12 +693,14 @@ class DailyRunTest(unittest.TestCase):
                 *,
                 run_date: str,
                 candidate_date: str | None,
+                announcement_batch,
                 page_size: int,
                 max_candidates_per_query: int | None,
                 request_timeout_seconds: float,
             ):
                 self.assertEqual(preset.name, "applied")
-                self.assertEqual(candidate_date, "2026-07-09")
+                self.assertIsNone(candidate_date)
+                self.assertEqual(announcement_batch.listing_date, run_date)
                 self.assertEqual(page_size, 20)
                 self.assertIsNone(max_candidates_per_query)
                 self.assertEqual(request_timeout_seconds, 90.0)
@@ -664,7 +732,7 @@ class DailyRunTest(unittest.TestCase):
                         outcomes=outcomes,
                     )
                     return []
-                if job_id == "applied-candidate-shortlist-2026-07-11-arxiv_applied_domain":
+                if job_id == "applied-candidate-shortlist-2026-07-10-arxiv_applied_domain":
                     events.append("applied_shortlist")
                     self.write_applied_shortlist_record(
                         root,
@@ -677,7 +745,7 @@ class DailyRunTest(unittest.TestCase):
                     events.append(f"review:{paper_id}")
                     self.write_review_record(root, paper_id)
                     return []
-                if job_id == "episode-2026-07-11-02-applied-domain-ml-roundup-selection":
+                if job_id == "episode-2026-07-10-02-applied-domain-ml-roundup-selection":
                     events.append("episode_selection")
                     self.write_episode_selection_record(
                         root,
@@ -735,15 +803,15 @@ class DailyRunTest(unittest.TestCase):
             ):
                 plan_episode.return_value = EpisodeJobPlan(
                     review_job_ids=[f"review-{paper_id}" for paper_id in selected_ids],
-                    source_dossier_job_id="episode-2026-07-11-02-applied-domain-ml-roundup-dossier",
+                    source_dossier_job_id="episode-2026-07-10-02-applied-domain-ml-roundup-dossier",
                 )
 
                 report = run_daily(
                     root=root,
                     run_date=run_date,
+                    listing_date=run_date,
                     page_size=20,
                     request_timeout_seconds=90.0,
-                    candidate_date="2026-07-09",
                     episode_slug=episode_slug,
                     title=title,
                     episode_type=episode_type,
@@ -768,12 +836,12 @@ class DailyRunTest(unittest.TestCase):
             self.assertEqual(report.candidate_path, full_candidate_path)
             self.assertEqual(
                 report.candidate_shortlist_job_id,
-                "applied-candidate-shortlist-2026-07-11-arxiv_applied_domain",
+                "applied-candidate-shortlist-2026-07-10-arxiv_applied_domain",
             )
             self.assertEqual(report.shortlisted_paper_ids, shortlisted_ids)
             self.assertEqual(
                 report.episode_selection_job_id,
-                "episode-2026-07-11-02-applied-domain-ml-roundup-selection",
+                "episode-2026-07-10-02-applied-domain-ml-roundup-selection",
             )
             self.assertEqual(report.selected_paper_ids, selected_ids)
             self.assertEqual(report.fetched_source_paper_ids, shortlisted_ids)
@@ -783,8 +851,8 @@ class DailyRunTest(unittest.TestCase):
             self.assertEqual(
                 report.applied_assessment_job_ids,
                 [
-                    "applied-assessment-2026-07-11-arxiv_applied_domain-bio_medicine-0001",
-                    "applied-assessment-2026-07-11-arxiv_applied_domain-scientific_discovery-0001",
+                    "applied-assessment-2026-07-10-arxiv_applied_domain-bio_medicine-0001",
+                    "applied-assessment-2026-07-10-arxiv_applied_domain-scientific_discovery-0001",
                 ],
             )
             self.assertEqual(
@@ -812,11 +880,14 @@ class DailyRunTest(unittest.TestCase):
                 *,
                 run_date: str,
                 candidate_date: str | None,
+                announcement_batch,
                 page_size: int,
                 max_candidates_per_query: int | None,
                 request_timeout_seconds: float,
             ):
                 self.assertEqual(preset.name, "frontier")
+                self.assertIsNone(candidate_date)
+                self.assertEqual(announcement_batch.listing_date, run_date)
                 self.assertEqual(page_size, 10)
                 self.assertIsNone(max_candidates_per_query)
                 self.assertEqual(request_timeout_seconds, 30.0)
@@ -863,6 +934,7 @@ class DailyRunTest(unittest.TestCase):
                 report = run_daily(
                     root=root,
                     run_date=run_date,
+                    listing_date=run_date,
                     page_size=10,
                     episode_slug=episode_slug,
                     title=title,
@@ -920,6 +992,7 @@ class DailyRunTest(unittest.TestCase):
                 report = run_daily(
                     root=root,
                     run_date=run_date,
+                    listing_date=run_date,
                     page_size=5,
                     episode_slug=episode_slug,
                     title=title,
@@ -958,6 +1031,7 @@ class DailyRunTest(unittest.TestCase):
                 *,
                 run_date: str,
                 candidate_date: str | None,
+                announcement_batch,
                 page_size: int,
                 max_candidates_per_query: int | None,
                 request_timeout_seconds: float,
@@ -1014,6 +1088,7 @@ class DailyRunTest(unittest.TestCase):
                 run_daily(
                     root=root,
                     run_date="2026-05-13",
+                    listing_date="2026-05-13",
                     page_size=1,
                     episode_slug="01_frontier_ml_roundup",
                     title="Daily frontier ML",
@@ -1045,6 +1120,7 @@ class DailyRunTest(unittest.TestCase):
                 *,
                 run_date: str,
                 candidate_date: str | None,
+                announcement_batch,
                 page_size: int,
                 max_candidates_per_query: int | None,
                 request_timeout_seconds: float,
@@ -1134,6 +1210,7 @@ class DailyRunTest(unittest.TestCase):
                 run_daily(
                     root=root,
                     run_date="2026-05-13",
+                    listing_date="2026-05-13",
                     page_size=20,
                     episode_slug="02_applied_domain_ml_roundup",
                     title="Applied-domain ML roundup",
@@ -1272,20 +1349,20 @@ class DailyRunTest(unittest.TestCase):
     def test_applied_fresh_run_removes_stale_triage_and_candidate_derived_outputs(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            stale_candidate_path = self.write_applied_candidates(root, "2026-07-11", count=10)
+            stale_candidate_path = self.write_applied_candidates(root, "2026-07-10", count=10)
             stale_paper_id = json.loads(stale_candidate_path.read_text())[0]["paper_id"]
             stale_paths = [
-                root / "data/triage/applied-assessments/2026-07-11/arxiv_applied_domain/bio-0001.json",
-                root / "data/triage/applied-pools/2026-07-11/arxiv_applied_domain.json",
-                root / "data/triage/shortlists/2026-07-11/arxiv_applied_domain.json",
-                root / "data/triage/evidence/2026-07-11/arxiv_applied_domain.json",
+                root / "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/bio-0001.json",
+                root / "data/triage/applied-pools/2026-07-10/arxiv_applied_domain.json",
+                root / "data/triage/shortlists/2026-07-10/arxiv_applied_domain.json",
+                root / "data/triage/evidence/2026-07-10/arxiv_applied_domain.json",
                 root / "data/papers" / f"{stale_paper_id}.json",
                 root / "data/reviews" / f"{stale_paper_id}.json",
             ]
             for path in stale_paths:
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("{}", encoding="utf-8")
-            frontier_shortlist = root / "data/triage/shortlists/2026-07-11/arxiv.json"
+            frontier_shortlist = root / "data/triage/shortlists/2026-07-10/arxiv.json"
             frontier_shortlist.parent.mkdir(parents=True, exist_ok=True)
             frontier_shortlist.write_text("frontier", encoding="utf-8")
 
@@ -1304,6 +1381,7 @@ class DailyRunTest(unittest.TestCase):
                 run_daily(
                     root=root,
                     run_date="2026-07-11",
+                    listing_date="2026-07-10",
                     preset_name="applied",
                     fresh=True,
                 )
@@ -1337,6 +1415,7 @@ class DailyRunTest(unittest.TestCase):
                 run_daily(
                     root=root,
                     run_date="2026-07-11",
+                    listing_date="2026-07-10",
                     episode_slug="../existing",
                     fresh=True,
                 )
@@ -1426,7 +1505,7 @@ class DailyRunTest(unittest.TestCase):
             root.mkdir()
             self.write_candidates(
                 root,
-                "2026-07-11",
+                "2026-07-10",
                 ["../../../victim"],
                 source="arxiv_applied_domain",
             )
@@ -1444,6 +1523,7 @@ class DailyRunTest(unittest.TestCase):
                 run_daily(
                     root=root,
                     run_date="2026-07-11",
+                    listing_date="2026-07-10",
                     preset_name="applied",
                     fresh=True,
                 )
@@ -1733,6 +1813,7 @@ class DailyRunTest(unittest.TestCase):
                 run_daily(
                     root=root,
                     run_date="2026-05-25",
+                    listing_date="2026-05-25",
                     page_size=10,
                     episode_slug="01_frontier_ml_roundup",
                     title="Daily frontier ML",

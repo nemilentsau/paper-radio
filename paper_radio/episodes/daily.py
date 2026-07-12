@@ -14,6 +14,10 @@ from paper_radio.core.identifiers import (
 )
 from paper_radio.core.io import read_json
 from paper_radio.core.paths import resolve_project_path
+from paper_radio.discovery.announcement_batches import (
+    AnnouncementBatch,
+    resolve_announcement_batch,
+)
 from paper_radio.discovery.applied_assessment import (
     AppliedAssessmentPlan,
     AppliedPoolSummary,
@@ -62,6 +66,7 @@ DEFAULT_DAILY_REQUEST_TIMEOUT_SECONDS = DEFAULT_DISCOVERY_REQUEST_TIMEOUT_SECOND
 @dataclass(frozen=True)
 class DailyRunReport:
     run_date: str
+    listing_date: str | None
     preset: str
     candidate_path: Path
     applied_assessment_job_ids: list[str]
@@ -91,6 +96,7 @@ class DailyRunReport:
     def to_dict(self) -> dict[str, object]:
         return {
             "run_date": self.run_date,
+            "listing_date": self.listing_date,
             "preset": self.preset,
             "candidate_path": self.candidate_path.as_posix(),
             "applied_assessment_job_ids": self.applied_assessment_job_ids,
@@ -127,9 +133,9 @@ class DailyRunReport:
         }
 
 
-def default_daily_title(run_date: str) -> str:
+def default_daily_title(listing_date: str) -> str:
     preset = load_discovery_preset(PROJECT_ROOT, DEFAULT_DISCOVERY_PRESET)
-    return preset.title_for_run_date(run_date)
+    return preset.title_for_listing_date(listing_date)
 
 
 def _remove_path(path: Path) -> None:
@@ -326,6 +332,7 @@ def _ensure_candidate_batch(
     root: Path,
     run_date: str,
     candidate_date: str | None,
+    announcement_batch: AnnouncementBatch | None,
     page_size: int,
     max_candidates_per_query: int | None,
     request_timeout_seconds: float,
@@ -346,6 +353,7 @@ def _ensure_candidate_batch(
         preset,
         run_date=run_date,
         candidate_date=candidate_date,
+        announcement_batch=announcement_batch,
         page_size=page_size,
         max_candidates_per_query=max_candidates_per_query,
         request_timeout_seconds=request_timeout_seconds,
@@ -575,6 +583,7 @@ def _ensure_episode_selection(
 def run_daily(
     root: Path = PROJECT_ROOT,
     run_date: str = "",
+    listing_date: str | None = None,
     page_size: int = DEFAULT_DAILY_PAGE_SIZE,
     max_candidates_per_query: int | None = DEFAULT_DAILY_MAX_CANDIDATES_PER_QUERY,
     request_timeout_seconds: float = DEFAULT_DAILY_REQUEST_TIMEOUT_SECONDS,
@@ -590,11 +599,26 @@ def run_daily(
     skip_enrichment: bool = False,
 ) -> DailyRunReport:
     run_date = validate_run_date(run_date)
+    if listing_date is not None and candidate_date is not None:
+        raise ValueError("listing_date and candidate_date are mutually exclusive")
+    if listing_date is None and candidate_path is None:
+        raise ValueError("run_daily requires listing_date unless candidate_path is supplied")
+    if listing_date is not None and max_candidates_per_query is not None:
+        raise ValueError("max_candidates_per_query cannot be used with listing_date")
+
+    announcement_batch = None
+    if listing_date is not None:
+        listing_date = validate_run_date(listing_date)
+        schedule_path = root / "config" / "arxiv_announcement_schedule.yaml"
+        if not schedule_path.exists():
+            schedule_path = PROJECT_ROOT / "config" / "arxiv_announcement_schedule.yaml"
+        announcement_batch = resolve_announcement_batch(schedule_path, listing_date)
+    identity_date = listing_date or run_date
     preset = load_discovery_preset(root, preset_name)
     applied_artifact_namespace: str | None = None
     if preset.name == "applied":
         namespace_source = (
-            _validated_applied_candidate_namespace(root, candidate_path, run_date)
+            _validated_applied_candidate_namespace(root, candidate_path, identity_date)
             if candidate_path is not None
             else preset.output_name
         )
@@ -606,31 +630,32 @@ def run_daily(
         "episode_slug",
     )
     selected_episode_type = episode_type or preset.default_episode_type
-    selected_title = title or preset.title_for_run_date(run_date)
-    episode_path = Path("episodes") / run_date / selected_episode_slug
+    selected_title = title or preset.title_for_listing_date(identity_date)
+    episode_path = Path("episodes") / identity_date / selected_episode_slug
     if candidate_path is not None:
         _candidate_paper_ids(resolve_project_path(root, candidate_path))
 
     if fresh:
-        _remove_episode_artifacts(root, run_date, selected_episode_slug)
+        _remove_episode_artifacts(root, identity_date, selected_episode_slug)
         if preset.name == "applied" and candidate_path is None:
             if applied_artifact_namespace is None:
                 raise AssertionError("Applied artifact namespace was validated")
-            existing_candidate_path = candidate_path_for_preset(root, preset, run_date)
+            existing_candidate_path = candidate_path_for_preset(root, preset, identity_date)
             _remove_candidate_artifacts(
                 root,
                 _existing_candidate_paper_ids(existing_candidate_path),
             )
             _remove_applied_triage_artifacts(
                 root,
-                run_date,
+                identity_date,
                 applied_artifact_namespace,
             )
 
     resolved_candidate_path, reused_candidate_batch = _ensure_candidate_batch(
         root=root,
-        run_date=run_date,
+        run_date=identity_date,
         candidate_date=candidate_date,
+        announcement_batch=announcement_batch,
         page_size=page_size,
         max_candidates_per_query=max_candidates_per_query,
         request_timeout_seconds=request_timeout_seconds,
@@ -642,7 +667,7 @@ def run_daily(
         applied_artifact_namespace = _validated_applied_candidate_namespace(
             root,
             resolved_candidate_path,
-            run_date,
+            identity_date,
         )
     candidate_paper_ids = _candidate_paper_ids(resolved_candidate_path)
     if fresh:
@@ -652,7 +677,7 @@ def run_daily(
                 raise AssertionError("Applied artifact namespace was validated")
             _remove_applied_triage_artifacts(
                 root,
-                run_date,
+                identity_date,
                 applied_artifact_namespace,
             )
     if not candidate_paper_ids:
@@ -669,7 +694,7 @@ def run_daily(
         pool, assessment_plans, assessment_jobs_run = _ensure_applied_pool(
             root,
             resolved_candidate_path,
-            run_date,
+            identity_date,
             agent,
             fresh,
         )
@@ -760,6 +785,7 @@ def run_daily(
 
     return DailyRunReport(
         run_date=run_date,
+        listing_date=listing_date,
         preset=preset_name,
         candidate_path=resolved_candidate_path,
         applied_assessment_job_ids=[plan.job_id for plan in assessment_plans],

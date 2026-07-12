@@ -102,7 +102,15 @@ class CliTest(unittest.TestCase):
                     {"result": {"agent": "codex", "executed_command_count": 1}},
                 ),
                 (
-                    ["daily-run", "--run-date", "2026-07-11", "--agent", "codex"],
+                    [
+                        "daily-run",
+                        "--run-date",
+                        "2026-07-11",
+                        "--listing-date",
+                        "2026-07-10",
+                        "--agent",
+                        "codex",
+                    ],
                     "paper_radio.cli.run_daily",
                     lambda *args, **kwargs: (
                         record_sample_usage(root),
@@ -187,7 +195,15 @@ class CliTest(unittest.TestCase):
                     "paper_radio.cli.run_episode",
                 ),
                 (
-                    ["daily-run", "--run-date", "2026-07-11", "--agent", "codex"],
+                    [
+                        "daily-run",
+                        "--run-date",
+                        "2026-07-11",
+                        "--listing-date",
+                        "2026-07-10",
+                        "--agent",
+                        "codex",
+                    ],
                     "paper_radio.cli.run_daily",
                 ),
             )
@@ -377,6 +393,109 @@ class CliTest(unittest.TestCase):
         self.assertEqual(args.run_date, "2026-05-12")
         self.assertEqual(args.candidate_date, "2026-05-11")
 
+    def test_parser_accepts_listing_date_for_candidate_preset(self):
+        parser = build_parser()
+
+        args = parser.parse_args(
+            ["candidate-preset", "--preset", "frontier", "--listing-date", "2026-07-10"]
+        )
+
+        self.assertEqual(args.listing_date, "2026-07-10")
+        self.assertIsNone(args.candidate_date)
+
+    def test_candidate_preset_rejects_listing_date_with_candidate_date(self):
+        parser = build_parser()
+        args = parser.parse_args(
+            [
+                "candidate-preset",
+                "--listing-date",
+                "2026-07-10",
+                "--candidate-date",
+                "2026-07-09",
+            ]
+        )
+
+        with self.assertRaisesRegex(ValueError, "listing_date.*candidate_date"):
+            args.func(args)
+
+    def test_candidate_preset_listing_mode_rejects_candidate_cap_before_fetch(self):
+        parser = build_parser()
+        args = parser.parse_args(
+            [
+                "candidate-preset",
+                "--listing-date",
+                "2026-07-10",
+                "--max-candidates-per-query",
+                "1",
+            ]
+        )
+
+        with (
+            patch(
+                "paper_radio.cli.fetch_candidates_for_preset",
+                side_effect=AssertionError("must reject before fetch"),
+            ),
+            self.assertRaisesRegex(ValueError, "max_candidates_per_query.*listing_date"),
+        ):
+            args.func(args)
+
+    def test_candidate_preset_listing_mode_resolves_batch_and_uses_listing_namespace(self):
+        parser = build_parser()
+        args = parser.parse_args(
+            ["candidate-preset", "--listing-date", "2026-07-10", "--preset", "frontier"]
+        )
+        root = Path("/tmp/paper-radio")
+        batch = SimpleNamespace(listing_date="2026-07-10")
+        paths = SimpleNamespace(
+            json_path=root / "data/candidates/2026-07-10/arxiv.json",
+            markdown_path=root / "data/candidates/2026-07-10/arxiv.md",
+        )
+
+        with (
+            patch("paper_radio.cli.PROJECT_ROOT", root),
+            patch("paper_radio.cli.resolve_announcement_batch", return_value=batch) as resolve_batch,
+            patch("paper_radio.cli.fetch_candidates_for_preset", return_value=paths) as fetch,
+            redirect_stdout(StringIO()),
+        ):
+            args.func(args)
+
+        resolve_batch.assert_called_once_with(
+            root / "config/arxiv_announcement_schedule.yaml",
+            "2026-07-10",
+        )
+        self.assertEqual(fetch.call_args.kwargs["run_date"], "2026-07-10")
+        self.assertIs(fetch.call_args.kwargs["announcement_batch"], batch)
+
+    def test_candidate_preset_candidate_date_diagnostic_mode_remains_functional(self):
+        parser = build_parser()
+        args = parser.parse_args(
+            [
+                "candidate-preset",
+                "--run-date",
+                "2026-07-12",
+                "--candidate-date",
+                "2026-07-10",
+                "--max-candidates-per-query",
+                "2",
+            ]
+        )
+        root = Path("/tmp/paper-radio")
+        paths = SimpleNamespace(
+            json_path=root / "data/candidates/2026-07-12/arxiv.json",
+            markdown_path=root / "data/candidates/2026-07-12/arxiv.md",
+        )
+
+        with (
+            patch("paper_radio.cli.PROJECT_ROOT", root),
+            patch("paper_radio.cli.fetch_candidates_for_preset", return_value=paths) as fetch,
+            redirect_stdout(StringIO()),
+        ):
+            args.func(args)
+
+        self.assertEqual(fetch.call_args.kwargs["run_date"], "2026-07-12")
+        self.assertEqual(fetch.call_args.kwargs["candidate_date"], "2026-07-10")
+        self.assertEqual(fetch.call_args.kwargs["max_candidates_per_query"], 2)
+
     def test_candidate_preset_defaults_to_unbounded_candidate_pull(self):
         parser = build_parser()
 
@@ -456,7 +575,7 @@ class CliTest(unittest.TestCase):
                 "daily-run",
                 "--run-date",
                 "2026-05-13",
-                "--candidate-date",
+                "--listing-date",
                 "2026-05-12",
                 "--preset",
                 "applied",
@@ -464,8 +583,6 @@ class CliTest(unittest.TestCase):
                 "data/candidates/2026-05-13/arxiv_applied_domain.json",
                 "--page-size",
                 "10",
-                "--max-candidates-per-query",
-                "6",
                 "--request-timeout-seconds",
                 "90",
                 "--episode-slug",
@@ -483,11 +600,11 @@ class CliTest(unittest.TestCase):
 
         self.assertEqual(args.command, "daily-run")
         self.assertEqual(args.run_date, "2026-05-13")
-        self.assertEqual(args.candidate_date, "2026-05-12")
+        self.assertEqual(args.listing_date, "2026-05-12")
         self.assertEqual(args.preset, "applied")
         self.assertEqual(args.candidate_path, "data/candidates/2026-05-13/arxiv_applied_domain.json")
         self.assertEqual(args.page_size, 10)
-        self.assertEqual(args.max_candidates_per_query, 6)
+        self.assertIsNone(args.max_candidates_per_query)
         self.assertEqual(args.request_timeout_seconds, 90.0)
         self.assertEqual(args.episode_slug, "01_frontier_ml_roundup")
         self.assertEqual(args.title, "Daily frontier ML")
@@ -495,6 +612,50 @@ class CliTest(unittest.TestCase):
         self.assertEqual(args.agent, "codex")
         self.assertTrue(args.fresh)
         self.assertTrue(args.skip_enrichment)
+
+    def test_daily_run_parser_rejects_candidate_date_flag(self):
+        parser = build_parser()
+
+        with self.assertRaises(SystemExit):
+            parser.parse_args(
+                ["daily-run", "--candidate-date", "2026-07-10", "--agent", "codex"]
+            )
+
+    def test_daily_run_requires_listing_date_without_candidate_path(self):
+        parser = build_parser()
+        args = parser.parse_args(["daily-run", "--agent", "codex"])
+
+        with (
+            patch(
+                "paper_radio.cli._start_agent_usage",
+                side_effect=AssertionError("must reject before starting production"),
+            ),
+            self.assertRaisesRegex(ValueError, "listing_date.*candidate_path"),
+        ):
+            args.func(args)
+
+    def test_daily_run_listing_mode_rejects_candidate_cap_before_fetch(self):
+        parser = build_parser()
+        args = parser.parse_args(
+            [
+                "daily-run",
+                "--listing-date",
+                "2026-07-10",
+                "--max-candidates-per-query",
+                "1",
+                "--agent",
+                "codex",
+            ]
+        )
+
+        with (
+            patch(
+                "paper_radio.cli._start_agent_usage",
+                side_effect=AssertionError("must reject before starting production"),
+            ),
+            self.assertRaisesRegex(ValueError, "max_candidates_per_query.*listing_date"),
+        ):
+            args.func(args)
 
     def test_parser_accepts_enrich_candidates_command(self):
         parser = build_parser()

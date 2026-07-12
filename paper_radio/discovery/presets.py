@@ -49,8 +49,11 @@ class DiscoveryPreset:
     min_candidates: int
     queries: tuple[DiscoveryQuery, ...]
 
+    def title_for_listing_date(self, listing_date: str) -> str:
+        return self.default_title_template.format(run_date=listing_date)
+
     def title_for_run_date(self, run_date: str) -> str:
-        return self.default_title_template.format(run_date=run_date)
+        return self.title_for_listing_date(run_date)
 
 
 def _required_mapping(value: object, label: str) -> Mapping[str, object]:
