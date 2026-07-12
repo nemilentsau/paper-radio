@@ -163,6 +163,26 @@ class OrderHarnessPreparationTest(unittest.TestCase):
         self.assertFalse(config.control_candidate_path.exists())
         self.assertFalse(config.treatment_root.exists())
 
+    def test_tracked_schema_baseline_is_not_treated_as_generated_contamination(self) -> None:
+        config = self._config()
+
+        def runner(command: list[str], *, cwd: Path) -> subprocess.CompletedProcess[str]:
+            result = self._fake_git_and_uv(command, cwd=cwd)
+            if command[:2] == ["git", "restore"]:
+                schema = cwd / "agent_jobs/schemas/review-record.schema.json"
+                schema.parent.mkdir(parents=True)
+                schema.write_text('{"type":"object"}\n', encoding="utf-8")
+            return result
+
+        count_patch, source_patch, canonical_patch = self._with_frozen_fixture()
+        with count_patch, source_patch, canonical_patch:
+            prepared = prepare_experiment_arms(config, run_command=runner)
+
+        self.assertEqual(prepared.control.context_hash, prepared.treatment.context_hash)
+        self.assertTrue(
+            (prepared.control.root / "agent_jobs/schemas/review-record.schema.json").is_file()
+        )
+
     def test_context_mismatch_preserves_both_arms_and_fails_before_candidates(self) -> None:
         config = self._config()
 

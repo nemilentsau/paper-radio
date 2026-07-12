@@ -30,7 +30,6 @@ RUN_DATE = "2026-07-10"
 EPISODE_PATH = Path("episodes/2026-07-10/01_frontier_ml_roundup")
 PREEXISTING_OUTPUT_PATHS = (
     Path("agent_jobs/manifests"),
-    Path("agent_jobs/schemas"),
     Path("data/papers"),
     Path("data/reviews"),
     Path("data/triage/shortlists/2026-07-10/arxiv.json"),
