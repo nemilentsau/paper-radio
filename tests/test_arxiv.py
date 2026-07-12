@@ -11,6 +11,7 @@ from urllib.request import Request
 from paper_radio.discovery.arxiv import (
     ARXIV_REQUEST_TIMEOUT_SECONDS,
     ArxivApiError,
+    ArxivPaginationError,
     ArxivThrottleError,
     build_arxiv_query_url,
     build_arxiv_search_query_url,
@@ -54,6 +55,27 @@ SAMPLE_ATOM = """<?xml version="1.0" encoding="UTF-8"?>
     <category term="cs.AI" />
     <link href="http://arxiv.org/abs/2604.09999v1" rel="alternate" type="text/html"/>
     <link title="pdf" href="http://arxiv.org/pdf/2604.09999v1" rel="related" type="application/pdf"/>
+  </entry>
+</feed>
+"""
+
+EMPTY_ATOM = """<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+</feed>
+"""
+
+
+def atom_with_source_id(source_id: str) -> str:
+    return f"""<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <entry>
+    <id>http://arxiv.org/abs/{source_id}v1</id>
+    <updated>2026-07-09T12:00:00Z</updated>
+    <published>2026-07-09T12:00:00Z</published>
+    <title>Pagination candidate {source_id}</title>
+    <summary>A candidate used to exercise pagination integrity.</summary>
+    <author><name>Example Author</name></author>
+    <category term="cs.LG" />
   </entry>
 </feed>
 """
@@ -207,6 +229,34 @@ class ArxivTest(unittest.TestCase):
     def test_fetch_arxiv_records_until_exhausted_rejects_invalid_record_cap(self):
         with self.assertRaisesRegex(ValueError, "max_records must be positive"):
             fetch_arxiv_records_until_exhausted("cat:cs.LG", source_type="arxiv_recent", max_records=0)
+
+    def test_fetch_arxiv_records_until_exhausted_fails_closed_on_duplicate_only_page(self):
+        fetched_starts: list[int] = []
+        responses = [
+            atom_with_source_id("2607.00001"),
+            atom_with_source_id("2607.00001"),
+            atom_with_source_id("2607.00002"),
+            EMPTY_ATOM,
+        ]
+
+        def fake_fetch_text(url: str, **_kwargs) -> str:
+            fetched_starts.append(int(parse_qs(urlparse(url).query)["start"][0]))
+            return responses.pop(0)
+
+        with (
+            patch("paper_radio.discovery.arxiv.fetch_text", side_effect=fake_fetch_text),
+            self.assertRaisesRegex(
+                ArxivPaginationError,
+                "nonempty page at start=1 contained no new paper IDs",
+            ),
+        ):
+            fetch_arxiv_records_until_exhausted(
+                "cat:cs.LG",
+                source_type="arxiv_recent",
+                page_size=1,
+            )
+
+        self.assertEqual(fetched_starts, [0, 1])
 
     def test_fetch_text_waits_between_legacy_api_requests_and_records_completion(self):
         with tempfile.TemporaryDirectory() as tmp:

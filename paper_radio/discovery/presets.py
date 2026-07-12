@@ -19,7 +19,7 @@ from paper_radio.discovery.arxiv import (
     submitted_date_window,
 )
 from paper_radio.discovery.org_signals import annotate_trusted_orgs, load_trusted_orgs
-from paper_radio.records.candidates import CandidatePaths, write_candidate_batch
+from paper_radio.records.candidates import CandidatePaths, write_candidate_batch, write_candidate_generation
 from paper_radio.records.deduplication import previously_processed_paper_ids
 from paper_radio.records.papers import PaperRecord
 
@@ -307,7 +307,7 @@ def _preset_discovery_config(preset: DiscoveryPreset) -> dict[str, Any]:
     }
 
 
-def _write_universe_receipt(
+def _render_universe_receipt(
     root: Path,
     *,
     preset: DiscoveryPreset,
@@ -315,7 +315,7 @@ def _write_universe_receipt(
     query_receipts: list[dict[str, Any]],
     memberships_by_paper_id: Mapping[str, Sequence[str]],
     processed_ids: set[str],
-) -> Path:
+) -> tuple[Path, bytes]:
     papers = [
         {
             "paper_id": paper_id,
@@ -349,12 +349,10 @@ def _write_universe_receipt(
         / announcement_batch.listing_date
         / f"{preset.output_name}.universe.json"
     )
-    universe_path.parent.mkdir(parents=True, exist_ok=True)
-    universe_path.write_text(
-        json.dumps(receipt, indent=2, sort_keys=True, ensure_ascii=False) + "\n",
-        encoding="utf-8",
-    )
-    return universe_path
+    universe_contents = (
+        json.dumps(receipt, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+    ).encode("utf-8")
+    return universe_path, universe_contents
 
 
 def _fetch_candidates_for_announcement_batch(
@@ -425,17 +423,7 @@ def _fetch_candidates_for_announcement_batch(
         f"- arXiv page size: {page_size}",
         f"- arXiv request timeout seconds: {request_timeout_seconds}",
     ]
-    candidate_paths = write_candidate_batch(
-        root,
-        run_date=run_date,
-        source=preset.output_name,
-        papers=selected_papers,
-        metadata_by_paper_id=metadata_by_paper_id,
-        metadata_lines_by_paper_id=metadata_lines_by_paper_id,
-        batch_metadata_lines=batch_metadata_lines,
-        filter_processed=False,
-    )
-    universe_path = _write_universe_receipt(
+    universe_path, universe_contents = _render_universe_receipt(
         root,
         preset=preset,
         announcement_batch=announcement_batch,
@@ -443,10 +431,17 @@ def _fetch_candidates_for_announcement_batch(
         memberships_by_paper_id=memberships_by_paper_id,
         processed_ids=processed_ids,
     )
-    return CandidatePaths(
-        json_path=candidate_paths.json_path,
-        markdown_path=candidate_paths.markdown_path,
+    return write_candidate_generation(
+        root,
+        run_date=run_date,
+        source=preset.output_name,
+        papers=selected_papers,
         universe_path=universe_path,
+        universe_contents=universe_contents,
+        metadata_by_paper_id=metadata_by_paper_id,
+        metadata_lines_by_paper_id=metadata_lines_by_paper_id,
+        batch_metadata_lines=batch_metadata_lines,
+        filter_processed=False,
     )
 
 
@@ -475,7 +470,6 @@ def fetch_candidates_for_preset(
     if request_timeout_seconds <= 0:
         raise ValueError("request_timeout_seconds must be positive")
     sleep_fn = sleep or time.sleep
-    trusted_orgs = load_trusted_orgs(root)
     processed_ids = set(
         processed_paper_ids if processed_paper_ids is not None else previously_processed_paper_ids(root)
     )
@@ -491,6 +485,7 @@ def fetch_candidates_for_preset(
             sleep=sleep_fn,
             processed_ids=processed_ids,
         )
+    trusted_orgs = load_trusted_orgs(root)
     submitted_dates = [candidate_date] if candidate_date else default_candidate_dates_for_run(run_date)
     records: list[tuple[PaperRecord, dict[str, Any], tuple[str, ...]]] = []
     batch_metadata_lines = [

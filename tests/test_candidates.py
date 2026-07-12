@@ -1,9 +1,11 @@
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from paper_radio.records.candidates import write_candidate_batch
+from paper_radio.records.candidates import write_candidate_batch, write_candidate_generation
 from paper_radio.records.papers import PaperRecord
 
 
@@ -138,6 +140,98 @@ class CandidateTest(unittest.TestCase):
         self.assertEqual(candidates[0]["candidate_query_labels"], ["Bio, medicine, and clinical workflows"])
         self.assertNotIn("Candidate query label", json.dumps(candidates))
         self.assertIn("Candidate query label", markdown)
+
+    def test_candidate_generation_staging_failure_preserves_previous_three_file_generation(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            universe_path = (
+                root / "data" / "candidates" / "2026-07-10" / "arxiv_applied_domain.universe.json"
+            )
+            paths = write_candidate_generation(
+                root,
+                run_date="2026-07-12",
+                source="arxiv_applied_domain",
+                papers=[make_paper("arxiv-2607.00001")],
+                universe_path=universe_path,
+                universe_contents=b'{"generation":"old"}\n',
+            )
+            previous = {
+                paths.json_path: paths.json_path.read_bytes(),
+                paths.markdown_path: paths.markdown_path.read_bytes(),
+                universe_path: universe_path.read_bytes(),
+            }
+
+            with (
+                patch("paper_radio.records.candidates.os.fsync", side_effect=OSError("injected staging failure")),
+                self.assertRaisesRegex(OSError, "injected staging failure"),
+            ):
+                write_candidate_generation(
+                    root,
+                    run_date="2026-07-12",
+                    source="arxiv_applied_domain",
+                    papers=[make_paper("arxiv-2607.00002")],
+                    universe_path=universe_path,
+                    universe_contents=b'{"generation":"new"}\n',
+                )
+
+            self.assertEqual({path: path.read_bytes() for path in previous}, previous)
+            self.assertEqual(self._transaction_residue(root), [])
+
+    def test_candidate_generation_replacement_failure_rolls_back_partial_publication(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            universe_path = (
+                root / "data" / "candidates" / "2026-07-10" / "arxiv_applied_domain.universe.json"
+            )
+            paths = write_candidate_generation(
+                root,
+                run_date="2026-07-12",
+                source="arxiv_applied_domain",
+                papers=[make_paper("arxiv-2607.00001")],
+                universe_path=universe_path,
+                universe_contents=b'{"generation":"old"}\n',
+            )
+            previous = {
+                paths.json_path: paths.json_path.read_bytes(),
+                paths.markdown_path: paths.markdown_path.read_bytes(),
+                universe_path: universe_path.read_bytes(),
+            }
+            real_replace = os.replace
+            published_destinations: list[Path] = []
+
+            def fail_after_partial_publication(source: str | Path, destination: str | Path) -> None:
+                source_path = Path(source)
+                destination_path = Path(destination)
+                if source_path.suffix == ".tmp":
+                    if published_destinations:
+                        raise OSError("injected replacement failure")
+                    published_destinations.append(destination_path)
+                real_replace(source_path, destination_path)
+
+            with (
+                patch("paper_radio.records.candidates.os.replace", side_effect=fail_after_partial_publication),
+                self.assertRaisesRegex(OSError, "injected replacement failure"),
+            ):
+                write_candidate_generation(
+                    root,
+                    run_date="2026-07-12",
+                    source="arxiv_applied_domain",
+                    papers=[make_paper("arxiv-2607.00002")],
+                    universe_path=universe_path,
+                    universe_contents=b'{"generation":"new"}\n',
+                )
+
+            self.assertEqual(len(published_destinations), 1)
+            self.assertEqual({path: path.read_bytes() for path in previous}, previous)
+            self.assertEqual(self._transaction_residue(root), [])
+
+    @staticmethod
+    def _transaction_residue(root: Path) -> list[Path]:
+        return sorted(
+            path
+            for path in root.rglob(".*")
+            if path.is_file() and path.suffix in {".tmp", ".bak"}
+        )
 
 
 if __name__ == "__main__":

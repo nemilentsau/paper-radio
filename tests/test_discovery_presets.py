@@ -7,6 +7,7 @@ from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
 from paper_radio.discovery.announcement_batches import AnnouncementBatch
+from paper_radio.discovery.arxiv import ArxivPaginationError
 from paper_radio.discovery.presets import (
     DiscoveryPreset,
     DiscoveryQuery,
@@ -578,6 +579,70 @@ class DiscoveryPresetsTest(unittest.TestCase):
             ],
         )
         self.assertTrue(all(expected_bounds in query for *_page, query in [*first_pages, *second_pages]))
+
+    def test_announcement_batch_does_not_publish_after_duplicate_only_pagination_failure(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            responses = [
+                atom_with_entries([("2607.00001", ["q-bio.QM"])]),
+                atom_with_entries([("2607.00001", ["q-bio.QM"])]),
+            ]
+
+            with (
+                patch("paper_radio.discovery.arxiv.fetch_text", side_effect=responses),
+                self.assertRaisesRegex(ArxivPaginationError, "contained no new paper IDs"),
+            ):
+                fetch_candidates_for_preset(
+                    root,
+                    small_preset(),
+                    run_date="2026-07-12",
+                    announcement_batch=announcement_batch(),
+                    page_size=1,
+                    processed_paper_ids=set(),
+                )
+
+            self.assertFalse(
+                (root / "data" / "candidates" / "2026-07-12" / "arxiv_applied_domain.json").exists()
+            )
+            self.assertFalse(
+                (root / "data" / "candidates" / "2026-07-12" / "arxiv_applied_domain.md").exists()
+            )
+            self.assertFalse(
+                (
+                    root
+                    / "data"
+                    / "candidates"
+                    / "2026-07-10"
+                    / "arxiv_applied_domain.universe.json"
+                ).exists()
+            )
+
+    def test_announcement_batch_staging_failure_leaves_first_generation_absent(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            responses = [
+                atom_with_entries([("2607.00001", ["q-bio.QM", "cs.CL"])]),
+                EMPTY_ATOM,
+            ]
+
+            with (
+                patch("paper_radio.discovery.arxiv.fetch_text", side_effect=responses),
+                patch(
+                    "paper_radio.records.candidates.os.fsync",
+                    side_effect=OSError("injected announcement staging failure"),
+                ),
+                self.assertRaisesRegex(OSError, "injected announcement staging failure"),
+            ):
+                fetch_candidates_for_preset(
+                    root,
+                    small_preset(),
+                    run_date="2026-07-12",
+                    announcement_batch=announcement_batch(),
+                    page_size=1,
+                    processed_paper_ids=set(),
+                )
+
+            self.assertEqual(list((root / "data" / "candidates").rglob("*.*")), [])
 
 
 if __name__ == "__main__":

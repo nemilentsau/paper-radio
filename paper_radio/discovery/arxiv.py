@@ -61,6 +61,10 @@ class ArxivThrottleError(ArxivApiError):
     pass
 
 
+class ArxivPaginationError(ArxivApiError):
+    pass
+
+
 class UrlOpen(Protocol):
     def __call__(self, request: Request, timeout: float) -> Any: ...
 
@@ -345,7 +349,11 @@ def fetch_arxiv_records_until_exhausted(
                 break
             papers_by_id.setdefault(paper.paper_id, paper)
         if len(papers_by_id) == previous_count:
-            break
+            raise ArxivPaginationError(
+                "arXiv pagination integrity failure: "
+                f"nonempty page at start={start} contained no new paper IDs; "
+                "cannot prove query exhaustion"
+            )
         start += current_page_size
         if page_delay_seconds > 0:
             sleep(page_delay_seconds)
