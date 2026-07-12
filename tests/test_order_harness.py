@@ -218,6 +218,25 @@ class OrderHarnessPreparationTest(unittest.TestCase):
         state = json.loads((config.experiment_root / "experiment.json").read_text(encoding="utf-8"))
         self.assertEqual(state["status"], "preparation_failed")
 
+    def test_python_version_check_ignores_uv_virtual_environment_warning(self) -> None:
+        config = self._config()
+
+        def runner(command: list[str], *, cwd: Path) -> subprocess.CompletedProcess[str]:
+            if command == ["uv", "run", "python", "--version"]:
+                return subprocess.CompletedProcess(
+                    command,
+                    0,
+                    stdout="Python 3.12.12\n",
+                    stderr="warning: VIRTUAL_ENV does not match the project environment\n",
+                )
+            return self._fake_git_and_uv(command, cwd=cwd)
+
+        count_patch, source_patch, canonical_patch = self._with_frozen_fixture()
+        with count_patch, source_patch, canonical_patch:
+            prepared = prepare_experiment_arms(config, run_command=runner)
+
+        self.assertEqual(prepared.control.context_hash, prepared.treatment.context_hash)
+
     def test_real_git_worktrees_restore_the_older_editorial_context(self) -> None:
         repository = self.root_for_real_git()
         context_commit = self._git(repository, "rev-parse", "HEAD").stdout.strip()

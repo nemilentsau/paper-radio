@@ -276,7 +276,11 @@ def _validate_context(root: Path) -> str:
 
 
 def _python_version(result: subprocess.CompletedProcess[str]) -> str:
-    return f"{result.stdout or ''}{result.stderr or ''}".strip()
+    for stream in (result.stdout or "", result.stderr or ""):
+        match = re.search(r"(?m)^Python \d+\.\d+\.\d+\s*$", stream)
+        if match is not None:
+            return match.group(0).strip()
+    return ""
 
 
 def _prepare_arm_root(
