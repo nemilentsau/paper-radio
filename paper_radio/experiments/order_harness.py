@@ -9,6 +9,11 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Protocol, TextIO, cast
 
+from paper_radio.experiments.order_artifacts import (
+    ArmArtifactIndex,
+    build_artifact_index,
+    write_artifact_index,
+)
 from paper_radio.experiments.order_inputs import (
     EXPECTED_PYTHON_VERSION,
     SHUFFLE_SEED,
@@ -52,6 +57,16 @@ class ProcessRunner(Protocol):
         stdout_path: Path,
         stderr_path: Path,
     ) -> int: ...
+
+
+class ArtifactIndexer(Protocol):
+    def __call__(
+        self,
+        arm_name: str,
+        arm_root: Path,
+        *,
+        cli_result: dict[str, object],
+    ) -> ArmArtifactIndex: ...
 
 
 @dataclass(frozen=True)
@@ -559,6 +574,7 @@ def _execute_arm(
     state: dict[str, object],
     *,
     run_process: ProcessRunner,
+    build_index: ArtifactIndexer,
 ) -> ArmExecutionResult:
     state_path = prepared.experiment_root / "experiment.json"
     arm_state = _arm_state(state, arm.name)
@@ -628,11 +644,52 @@ def _execute_arm(
 
     usage = cli_result["agent_usage"]
     assert isinstance(usage, dict)
+    artifact_index_path = log_root / "artifact-index.json"
+    try:
+        artifact_index = build_index(arm.name, arm.root, cli_result=cli_result)
+        write_artifact_index(artifact_index_path, artifact_index)
+    except Exception as error:
+        arm_state.update(
+            {
+                "status": "invalid_artifacts",
+                "error": str(error),
+                "invalid_reasons": [str(error)],
+                "artifact_index_path": str(artifact_index_path),
+            }
+        )
+        _write_json_atomic(state_path, state)
+        return ArmExecutionResult(
+            name=arm.name,
+            status="invalid_artifacts",
+            returncode=returncode,
+            stdout_path=stdout_path,
+            stderr_path=stderr_path,
+            cli_result=cli_result,
+        )
+    if not artifact_index.valid:
+        arm_state.update(
+            {
+                "status": "invalid_artifacts",
+                "error": "; ".join(artifact_index.invalid_reasons),
+                "invalid_reasons": list(artifact_index.invalid_reasons),
+                "artifact_index_path": str(artifact_index_path),
+            }
+        )
+        _write_json_atomic(state_path, state)
+        return ArmExecutionResult(
+            name=arm.name,
+            status="invalid_artifacts",
+            returncode=returncode,
+            stdout_path=stdout_path,
+            stderr_path=stderr_path,
+            cli_result=cli_result,
+        )
     arm_state.update(
         {
             "status": "completed",
             "usage_run_id": usage["run_id"],
             "usage_summary_path": usage["summary_path"],
+            "artifact_index_path": str(artifact_index_path),
         }
     )
     _write_json_atomic(state_path, state)
@@ -650,6 +707,7 @@ def run_prepared_experiment(
     prepared: PreparedExperiment,
     *,
     run_process: ProcessRunner = run_streamed_process,
+    build_index: ArtifactIndexer = build_artifact_index,
 ) -> ExperimentExecutionResult:
     state_path = prepared.experiment_root / "experiment.json"
     state = _load_experiment_state(state_path)
@@ -662,17 +720,29 @@ def run_prepared_experiment(
     _arm_state(state, "treatment")["status"] = "not_started"
     _write_json_atomic(state_path, state)
 
-    control = _execute_arm(prepared, prepared.control, state, run_process=run_process)
+    control = _execute_arm(
+        prepared,
+        prepared.control,
+        state,
+        run_process=run_process,
+        build_index=build_index,
+    )
     if control.status != "completed":
-        state["status"] = "control_failed"
+        state["status"] = "control_invalid" if control.status == "invalid_artifacts" else "control_failed"
         _write_json_atomic(state_path, state)
-        return ExperimentExecutionResult(status="control_failed", control=control, treatment=None)
+        return ExperimentExecutionResult(status=str(state["status"]), control=control, treatment=None)
 
-    treatment = _execute_arm(prepared, prepared.treatment, state, run_process=run_process)
+    treatment = _execute_arm(
+        prepared,
+        prepared.treatment,
+        state,
+        run_process=run_process,
+        build_index=build_index,
+    )
     if treatment.status != "completed":
-        state["status"] = "treatment_failed"
+        state["status"] = "treatment_invalid" if treatment.status == "invalid_artifacts" else "treatment_failed"
         _write_json_atomic(state_path, state)
-        return ExperimentExecutionResult(status="treatment_failed", control=control, treatment=treatment)
+        return ExperimentExecutionResult(status=str(state["status"]), control=control, treatment=treatment)
 
     state["status"] = "completed"
     _write_json_atomic(state_path, state)

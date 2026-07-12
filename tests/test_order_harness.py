@@ -8,6 +8,7 @@ from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest.mock import patch
 
+from paper_radio.experiments.order_artifacts import ArmArtifactIndex
 from paper_radio.experiments.order_harness import (
     PREEXISTING_OUTPUT_PATHS,
     ArmExecutionResult,
@@ -385,8 +386,35 @@ class OrderHarnessExecutionTest(unittest.TestCase):
         )
         return 0
 
+    def _valid_index(
+        self,
+        arm_name: str,
+        arm_root: Path,
+        *,
+        cli_result: dict[str, object],
+    ) -> ArmArtifactIndex:
+        usage = cli_result["agent_usage"]
+        assert isinstance(usage, dict)
+        return ArmArtifactIndex(
+            arm_name=arm_name,
+            arm_root=str(arm_root),
+            valid=True,
+            invalid_reasons=(),
+            shortlist_paper_ids=("paper-a",),
+            reviewed_paper_ids=("paper-a",),
+            episode_paper_ids=("paper-a",),
+            file_hashes={},
+            source_hashes={},
+            review_paths={},
+            usage=dict(usage),
+        )
+
     def test_arms_run_serially_with_exact_uncapped_production_command(self) -> None:
-        result = run_prepared_experiment(self.prepared, run_process=self._successful_process)
+        result = run_prepared_experiment(
+            self.prepared,
+            run_process=self._successful_process,
+            build_index=self._valid_index,
+        )
 
         self.assertEqual(result.status, "completed")
         self.assertEqual((self.experiment_root / "execution-order.log").read_text(), "control\ntreatment\n")
@@ -400,6 +428,8 @@ class OrderHarnessExecutionTest(unittest.TestCase):
         self.assertEqual(state["status"], "completed")
         self.assertEqual(state["arms"]["control"]["usage_run_id"], "run-control")
         self.assertEqual(state["arms"]["treatment"]["usage_run_id"], "run-treatment")
+        self.assertTrue((self.experiment_root / "control/artifact-index.json").is_file())
+        self.assertTrue((self.experiment_root / "treatment/artifact-index.json").is_file())
 
     def test_control_failure_is_durable_and_prevents_treatment(self) -> None:
         def fail_control(
@@ -414,7 +444,11 @@ class OrderHarnessExecutionTest(unittest.TestCase):
             stderr_path.write_text("control failed\n", encoding="utf-8")
             return 9
 
-        result = run_prepared_experiment(self.prepared, run_process=fail_control)
+        result = run_prepared_experiment(
+            self.prepared,
+            run_process=fail_control,
+            build_index=self._valid_index,
+        )
 
         self.assertEqual(result.status, "control_failed")
         self.assertIsInstance(result.control, ArmExecutionResult)
@@ -438,7 +472,11 @@ class OrderHarnessExecutionTest(unittest.TestCase):
             stderr_path.write_text("no locator\n", encoding="utf-8")
             return 0
 
-        result = run_prepared_experiment(self.prepared, run_process=missing_usage)
+        result = run_prepared_experiment(
+            self.prepared,
+            run_process=missing_usage,
+            build_index=self._valid_index,
+        )
 
         self.assertEqual(result.status, "control_failed")
         state = json.loads((self.experiment_root / "experiment.json").read_text(encoding="utf-8"))
@@ -458,14 +496,51 @@ class OrderHarnessExecutionTest(unittest.TestCase):
             stderr_path.write_text("before exception\n", encoding="utf-8")
             raise OSError("process unavailable")
 
-        result = run_prepared_experiment(self.prepared, run_process=explode)
+        result = run_prepared_experiment(
+            self.prepared,
+            run_process=explode,
+            build_index=self._valid_index,
+        )
         self.assertEqual(result.status, "control_failed")
         state = json.loads((self.experiment_root / "experiment.json").read_text(encoding="utf-8"))
         self.assertEqual(state["arms"]["control"]["status"], "process_exception")
         self.assertIn("process unavailable", state["arms"]["control"]["error"])
 
         with self.assertRaisesRegex(ExperimentPreflightError, "prepared experiment status"):
-            run_prepared_experiment(self.prepared, run_process=self._successful_process)
+            run_prepared_experiment(
+                self.prepared,
+                run_process=self._successful_process,
+                build_index=self._valid_index,
+            )
+
+    def test_invalid_control_artifacts_prevent_treatment(self) -> None:
+        def invalid_index(
+            arm_name: str,
+            arm_root: Path,
+            *,
+            cli_result: dict[str, object],
+        ) -> ArmArtifactIndex:
+            valid = self._valid_index(arm_name, arm_root, cli_result=cli_result)
+            return ArmArtifactIndex(
+                **{
+                    **valid.__dict__,
+                    "valid": False,
+                    "invalid_reasons": ("missing raw event log",),
+                }
+            )
+
+        result = run_prepared_experiment(
+            self.prepared,
+            run_process=self._successful_process,
+            build_index=invalid_index,
+        )
+
+        self.assertEqual(result.status, "control_invalid")
+        self.assertIsNone(result.treatment)
+        state = json.loads((self.experiment_root / "experiment.json").read_text(encoding="utf-8"))
+        self.assertEqual(state["arms"]["control"]["status"], "invalid_artifacts")
+        self.assertEqual(state["arms"]["control"]["invalid_reasons"], ["missing raw event log"])
+        self.assertEqual(state["arms"]["treatment"]["status"], "not_started")
 
     def test_streamed_process_tees_both_streams_to_terminal_and_files(self) -> None:
         child = self.root / "child.py"
