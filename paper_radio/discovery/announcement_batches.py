@@ -11,6 +11,8 @@ from yaml.constructor import ConstructorError
 
 ARXIV_TIMEZONE = "America/New_York"
 _CUTOFF_PATTERN = re.compile(r"\d{2}:\d{2}")
+_LISTING_DATE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}")
+_UTC_TIMESTAMP_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z")
 _WEEKDAY_OFFSETS = {
     0: (-4, -3, -1),
     1: (-4, -1, -1),
@@ -54,6 +56,25 @@ class AnnouncementBatch:
     schedule_kind: str
     deferred_reason: str = ""
 
+    def __post_init__(self) -> None:
+        _parse_listing_date(self.listing_date, "listing_date")
+        start = _parse_canonical_utc_timestamp(self.submitted_at_start, "submitted_at_start")
+        end = _parse_canonical_utc_timestamp(self.submitted_at_end, "submitted_at_end")
+        _validate_minute_alignment(start, "submitted_at_start", second=0)
+        _validate_minute_alignment(end, "submitted_at_end", second=59)
+        if start > end:
+            raise ValueError("submitted_at_start must not exceed submitted_at_end")
+        if self.timezone != ARXIV_TIMEZONE:
+            raise ValueError(f"timezone must be {ARXIV_TIMEZONE}")
+        if self.schedule_kind not in {"normal", "deferred"}:
+            raise ValueError("schedule_kind must be normal or deferred")
+        if self.schedule_kind == "normal" and self.deferred_reason != "":
+            raise ValueError("normal batch must not have a deferred_reason")
+        if self.schedule_kind == "deferred" and (
+            not isinstance(self.deferred_reason, str) or not self.deferred_reason.strip()
+        ):
+            raise ValueError("deferred batch must have a non-empty deferred_reason")
+
     def arxiv_bounds(self) -> tuple[str, str]:
         return (
             datetime.fromisoformat(self.submitted_at_start.replace("Z", "+00:00")).strftime("%Y%m%d%H%M"),
@@ -87,6 +108,14 @@ def _required_string(value: object, label: str) -> str:
     return value
 
 
+def _required_trimmed_string(value: object, label: str) -> str:
+    raw = _required_string(value, label)
+    trimmed = raw.strip()
+    if not trimmed:
+        raise ValueError(f"{label} must be a non-empty string")
+    return trimmed
+
+
 def _parse_cutoff(value: object) -> time:
     if not isinstance(value, str) or _CUTOFF_PATTERN.fullmatch(value) is None:
         raise ValueError("cutoff must use HH:MM 24-hour time")
@@ -105,6 +134,15 @@ def _parse_iso_date(value: object, label: str) -> str:
         raise ValueError(f"{label} must be an ISO date string") from error
 
 
+def _parse_listing_date(value: object, label: str) -> date:
+    if not isinstance(value, str) or _LISTING_DATE_PATTERN.fullmatch(value) is None:
+        raise ValueError(f"{label} must use YYYY-MM-DD")
+    try:
+        return date.fromisoformat(value)
+    except ValueError as error:
+        raise ValueError(f"{label} must use YYYY-MM-DD") from error
+
+
 def _parse_timestamp(value: object, label: str) -> datetime:
     raw = _required_string(value, label)
     try:
@@ -116,21 +154,39 @@ def _parse_timestamp(value: object, label: str) -> datetime:
     return parsed
 
 
+def _parse_canonical_utc_timestamp(value: object, label: str) -> datetime:
+    if not isinstance(value, str) or _UTC_TIMESTAMP_PATTERN.fullmatch(value) is None:
+        raise ValueError(f"{label} must be a canonical UTC timestamp ending in Z")
+    try:
+        return datetime.fromisoformat(value.removesuffix("Z") + "+00:00")
+    except ValueError as error:
+        raise ValueError(f"{label} must be a canonical UTC timestamp ending in Z") from error
+
+
+def _validate_minute_alignment(value: datetime, label: str, *, second: int) -> None:
+    normalized = value.astimezone(UTC)
+    if normalized.second != second or normalized.microsecond != 0:
+        boundary = "start" if second == 0 else "end"
+        raise ValueError(f"{label} must align to minute {boundary}")
+
+
 def _parse_override(key: str, value: object) -> _ListingOverride:
     label = f"listing_overrides.{key}"
     override = _required_mapping(value, label)
     if "listing_date" in override:
-        identity = _required_string(override.get("listing_date"), f"{label}.listing_date")
+        identity = _parse_listing_date(override.get("listing_date"), f"{label}.listing_date").isoformat()
         if identity != key:
             raise ValueError("override listing_date must match key")
     start = _parse_timestamp(override.get("submitted_at_start"), f"{label}.submitted_at_start")
     end = _parse_timestamp(override.get("submitted_at_end"), f"{label}.submitted_at_end")
+    _validate_minute_alignment(start, "override submitted_at_start", second=0)
+    _validate_minute_alignment(end, "override submitted_at_end", second=59)
     if start > end:
         raise ValueError("listing override start must not exceed end")
     return _ListingOverride(
         submitted_at_start=start,
         submitted_at_end=end,
-        reason=_required_string(override.get("reason"), f"{label}.reason"),
+        reason=_required_trimmed_string(override.get("reason"), f"{label}.reason"),
     )
 
 
@@ -152,7 +208,9 @@ def _load_schedule(schedule_path: Path) -> _Schedule:
     overrides_raw = _required_mapping(config.get("listing_overrides"), "listing_overrides")
     overrides: dict[str, _ListingOverride] = {}
     for key, value in overrides_raw.items():
-        listing_key = _parse_iso_date(key, "listing override key")
+        listing_key = _parse_listing_date(key, "listing override key").isoformat()
+        if listing_key in overrides:
+            raise ValueError(f"duplicate listing override for {listing_key}")
         overrides[listing_key] = _parse_override(listing_key, value)
 
     return _Schedule(
@@ -168,7 +226,7 @@ def _utc_iso(value: datetime) -> str:
 
 def resolve_announcement_batch(schedule_path: Path, listing_date: str) -> AnnouncementBatch:
     schedule = _load_schedule(schedule_path)
-    listing = date.fromisoformat(listing_date)
+    listing = _parse_listing_date(listing_date, "listing_date")
     if listing.weekday() > 4:
         raise ValueError("listing date must be Monday through Friday")
 

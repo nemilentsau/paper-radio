@@ -5,7 +5,7 @@ from pathlib import Path
 
 import yaml
 
-from paper_radio.discovery.announcement_batches import resolve_announcement_batch
+from paper_radio.discovery.announcement_batches import AnnouncementBatch, resolve_announcement_batch
 
 DEFAULT_SCHEDULE = Path("config/arxiv_announcement_schedule.yaml")
 
@@ -68,8 +68,10 @@ class AnnouncementBatchTest(unittest.TestCase):
                     resolve_announcement_batch(DEFAULT_SCHEDULE, listing_date)
 
     def test_invalid_iso_listing_date_is_rejected(self):
-        with self.assertRaisesRegex(ValueError, "Invalid isoformat string"):
-            resolve_announcement_batch(DEFAULT_SCHEDULE, "07/10/2026")
+        for listing_date in ("07/10/2026", "20260710", "2026-W28-5"):
+            with self.subTest(listing_date=listing_date):
+                with self.assertRaisesRegex(ValueError, "listing_date must use YYYY-MM-DD"):
+                    resolve_announcement_batch(DEFAULT_SCHEDULE, listing_date)
 
     def test_official_closed_announcement_requires_explicit_override(self):
         with self.assertRaisesRegex(ValueError, "closed announcement requires explicit listing override"):
@@ -100,6 +102,27 @@ class AnnouncementBatchTest(unittest.TestCase):
         with self.assertRaises(FrozenInstanceError):
             batch.schedule_kind = "normal"  # type: ignore[misc]
 
+    def test_override_reason_is_trimmed_and_must_not_be_whitespace(self):
+        valid_override = """
+  "2026-01-02":
+    submitted_at_start: "2025-12-30T19:00:00Z"
+    submitted_at_end: "2025-12-31T18:59:59Z"
+    reason: "  New Year deferred announcement  "
+"""
+        whitespace_override = valid_override.replace(
+            '"  New Year deferred announcement  "',
+            '"   "',
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            schedule = write_schedule(Path(tmp), schedule_yaml(overrides=valid_override))
+            batch = resolve_announcement_batch(schedule, "2026-01-02")
+
+            self.assertEqual(batch.deferred_reason, "New Year deferred announcement")
+
+            schedule = write_schedule(Path(tmp), schedule_yaml(overrides=whitespace_override))
+            with self.assertRaisesRegex(ValueError, "reason must be a non-empty string"):
+                resolve_announcement_batch(schedule, "2026-01-02")
+
     def test_override_listing_identity_must_match_map_key(self):
         overrides = """
   "2026-01-02":
@@ -126,6 +149,73 @@ class AnnouncementBatchTest(unittest.TestCase):
 
             with self.assertRaisesRegex(ValueError, "listing override start must not exceed end"):
                 resolve_announcement_batch(schedule, "2026-01-02")
+
+    def test_override_bounds_must_preserve_arxiv_minute_alignment(self):
+        cases = {
+            "start-second": (
+                "2025-12-30T19:00:01Z",
+                "2025-12-31T18:59:59Z",
+                "submitted_at_start must align to minute start",
+            ),
+            "start-microsecond": (
+                "2025-12-30T19:00:00.000001Z",
+                "2025-12-31T18:59:59Z",
+                "submitted_at_start must align to minute start",
+            ),
+            "end-second": (
+                "2025-12-30T19:00:00Z",
+                "2025-12-31T18:59:58Z",
+                "submitted_at_end must align to minute end",
+            ),
+            "end-microsecond": (
+                "2025-12-30T19:00:00Z",
+                "2025-12-31T18:59:59.000001Z",
+                "submitted_at_end must align to minute end",
+            ),
+        }
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, (start, end, message) in cases.items():
+                with self.subTest(name=name):
+                    overrides = f"""
+  "2026-01-02":
+    submitted_at_start: "{start}"
+    submitted_at_end: "{end}"
+    reason: "New Year deferred announcement"
+"""
+                    schedule = write_schedule(Path(tmp), schedule_yaml(overrides=overrides))
+                    with self.assertRaisesRegex(ValueError, message):
+                        resolve_announcement_batch(schedule, "2026-01-02")
+
+    def test_noncanonical_override_keys_cannot_alias_a_canonical_key(self):
+        overrides = """
+  "2026-01-02":
+    submitted_at_start: "2025-12-30T19:00:00Z"
+    submitted_at_end: "2025-12-31T18:59:59Z"
+    reason: "Canonical override"
+  "20260102":
+    submitted_at_start: "2025-12-29T19:00:00Z"
+    submitted_at_end: "2025-12-30T18:59:59Z"
+    reason: "Aliasing override"
+"""
+        with tempfile.TemporaryDirectory() as tmp:
+            schedule = write_schedule(Path(tmp), schedule_yaml(overrides=overrides))
+
+            with self.assertRaisesRegex(ValueError, "listing override key must use YYYY-MM-DD"):
+                resolve_announcement_batch(schedule, "2026-01-02")
+
+    def test_noncanonical_override_listing_identity_is_rejected(self):
+        for identity in ("20260102", "2026-W01-5"):
+            with self.subTest(identity=identity), tempfile.TemporaryDirectory() as tmp:
+                overrides = f"""
+  "2026-01-02":
+    listing_date: "{identity}"
+    submitted_at_start: "2025-12-30T19:00:00Z"
+    submitted_at_end: "2025-12-31T18:59:59Z"
+    reason: "New Year deferred announcement"
+"""
+                schedule = write_schedule(Path(tmp), schedule_yaml(overrides=overrides))
+                with self.assertRaisesRegex(ValueError, "listing_date must use YYYY-MM-DD"):
+                    resolve_announcement_batch(schedule, "2026-01-02")
 
     def test_malformed_override_fields_are_rejected(self):
         cases = {
@@ -214,16 +304,79 @@ class AnnouncementBatchTest(unittest.TestCase):
     def test_duplicate_yaml_keys_are_rejected(self):
         body = (
             'timezone: "America/New_York"\n'
-            'timezone: "UTC"\n'
             'cutoff: "14:00"\n'
             'closed_announcement_dates: []\n'
-            'listing_overrides: {}\n'
+            "listing_overrides:\n"
+            '  "2026-01-02": {}\n'
+            '  "2026-01-02": {}\n'
         )
         with tempfile.TemporaryDirectory() as tmp:
             schedule = write_schedule(Path(tmp), body)
 
             with self.assertRaisesRegex(yaml.YAMLError, "duplicate key"):
                 resolve_announcement_batch(schedule, "2026-07-10")
+
+    def test_direct_construction_preserves_valid_public_invariants(self):
+        batch = AnnouncementBatch(
+            listing_date="2026-07-10",
+            submitted_at_start="2026-07-08T18:00:00Z",
+            submitted_at_end="2026-07-09T17:59:59Z",
+            timezone="America/New_York",
+            schedule_kind="normal",
+        )
+
+        self.assertEqual(batch.arxiv_bounds(), ("202607081800", "202607091759"))
+
+    def test_direct_construction_rejects_invalid_public_invariants(self):
+        valid = {
+            "listing_date": "2026-07-10",
+            "submitted_at_start": "2026-07-08T18:00:00Z",
+            "submitted_at_end": "2026-07-09T17:59:59Z",
+            "timezone": "America/New_York",
+            "schedule_kind": "normal",
+            "deferred_reason": "",
+        }
+        cases = {
+            "listing-date": ({"listing_date": "20260710"}, "listing_date must use YYYY-MM-DD"),
+            "start-not-utc-z": (
+                {"submitted_at_start": "2026-07-08T18:00:00+00:00"},
+                "submitted_at_start must be a canonical UTC timestamp ending in Z",
+            ),
+            "end-not-utc-z": (
+                {"submitted_at_end": "2026-07-09T13:59:59-04:00"},
+                "submitted_at_end must be a canonical UTC timestamp ending in Z",
+            ),
+            "start-alignment": (
+                {"submitted_at_start": "2026-07-08T18:00:01Z"},
+                "submitted_at_start must align to minute start",
+            ),
+            "end-alignment": (
+                {"submitted_at_end": "2026-07-09T17:59:58Z"},
+                "submitted_at_end must align to minute end",
+            ),
+            "inverted": (
+                {
+                    "submitted_at_start": "2026-07-10T18:00:00Z",
+                    "submitted_at_end": "2026-07-09T17:59:59Z",
+                },
+                "submitted_at_start must not exceed submitted_at_end",
+            ),
+            "timezone": ({"timezone": "UTC"}, "timezone must be America/New_York"),
+            "schedule-kind": ({"schedule_kind": "override"}, "schedule_kind must be normal or deferred"),
+            "normal-reason": (
+                {"deferred_reason": "not deferred"},
+                "normal batch must not have a deferred_reason",
+            ),
+            "deferred-reason": (
+                {"schedule_kind": "deferred", "deferred_reason": "   "},
+                "deferred batch must have a non-empty deferred_reason",
+            ),
+        }
+        for name, (changes, message) in cases.items():
+            with self.subTest(name=name):
+                values = {**valid, **changes}
+                with self.assertRaisesRegex(ValueError, message):
+                    AnnouncementBatch(**values)
 
     def test_checked_in_schedule_contains_official_2026_closed_dates(self):
         config = yaml.safe_load(DEFAULT_SCHEDULE.read_text(encoding="utf-8"))
