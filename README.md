@@ -254,6 +254,30 @@ cached input tokens are reported independently and are not added again to
 `total_tokens`. These accounting files live under the ignored `logs/` tree and
 are local operational artifacts; do not commit them.
 
+## Frontier Candidate-Order Experiment
+
+The July 9 frontier order-robustness experiment reruns the complete local
+episode pipeline twice against one frozen 201-paper batch: once in source order
+and once with a deterministic shuffle. It compares the resulting shortlists,
+reviews, episode selection, editorial framing, and captured agent usage. See the
+[experiment design](docs/superpowers/specs/2026-07-12-frontier-order-robustness-experiment-design.md)
+for the classification thresholds and isolation controls.
+
+Run it from the dedicated experiment branch or worktree:
+
+```bash
+scripts/run_order_robustness_experiment \
+  --candidate-source /Users/andreinemilentsau/Projects/paper-radio/data/candidates/2026-07-10/arxiv.json \
+  --historical-root /Users/andreinemilentsau/Projects/paper-radio
+```
+
+The runner creates serial control and shuffled worktrees under `.worktrees/`
+and keeps raw logs and arm indexes under the ignored `logs/experiments/` tree.
+It does not generate NotebookLM audio. The first report is explicitly marked
+`pending_human_review`; a final classification requires strict human
+adjudication and a `--render-only --adjudication <absolute-path>` invocation.
+Only the compact comparison files under `reports/experiments/` are shareable.
+
 Audit finished episode artifacts:
 
 ```bash
