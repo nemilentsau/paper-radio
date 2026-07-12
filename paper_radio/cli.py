@@ -66,9 +66,14 @@ def cmd_run_job(args: argparse.Namespace) -> None:
     recorder = _start_agent_usage()
     with activate_agent_usage(recorder):
         command = run_job(manifest, args.job_id, args.agent, dry_run=False)
+    result = {
+        "job_id": args.job_id,
+        "agent": args.agent,
+        "executed_command_count": 1 if command else 0,
+    }
     print(
         json.dumps(
-            {"result": command, "agent_usage": recorder.summary.to_dict()},
+            {"result": result, "agent_usage": recorder.summary.to_dict()},
             indent=2,
         )
     )
@@ -186,7 +191,11 @@ def cmd_run_episode(args: argparse.Namespace) -> None:
         return
     recorder = _start_agent_usage()
     with activate_agent_usage(recorder):
-        result = run_episode(args.episode_path, args.agent, dry_run=False, dossier_only=args.dossier_only)
+        commands = run_episode(args.episode_path, args.agent, dry_run=False, dossier_only=args.dossier_only)
+    result = {
+        "agent": args.agent,
+        "executed_command_count": len(commands),
+    }
     print(
         json.dumps(
             {"result": result, "agent_usage": recorder.summary.to_dict()},

@@ -282,10 +282,12 @@ def _captured_text(value: object) -> str:
     return str(value)
 
 
-def _record_codex_attempt(
+def _record_agent_attempt(
     *,
     job: Mapping[str, object],
     manifest_path: Path,
+    agent: str,
+    model: str | None,
     stdout: object,
     stderr: object,
     returncode: int,
@@ -297,8 +299,8 @@ def _record_codex_attempt(
     recorder.record_executed_job(
         job=job,
         manifest_path=manifest_path,
-        agent="codex",
-        model=job_contract(job["kind"]).codex_model,
+        agent=agent,
+        model=model,
         stdout=_captured_text(stdout),
         stderr=_captured_text(stderr),
         returncode=returncode,
@@ -323,18 +325,64 @@ def _run_codex_and_record(
             check=False,
         )
     except subprocess.CalledProcessError as error:
-        _record_codex_attempt(
+        _record_agent_attempt(
             job=job,
             manifest_path=manifest_path,
+            agent="codex",
+            model=job_contract(job["kind"]).codex_model,
             stdout=error.stdout,
             stderr=error.stderr,
             returncode=error.returncode,
             elapsed_seconds=time.perf_counter() - started,
         )
         raise
-    _record_codex_attempt(
+    _record_agent_attempt(
         job=job,
         manifest_path=manifest_path,
+        agent="codex",
+        model=job_contract(job["kind"]).codex_model,
+        stdout=result.stdout,
+        stderr=result.stderr,
+        returncode=result.returncode,
+        elapsed_seconds=time.perf_counter() - started,
+    )
+    result.check_returncode()
+    return result
+
+
+def _run_claude_and_record(
+    *,
+    job: Mapping[str, object],
+    manifest_path: Path,
+    command: list[str],
+    cwd: Path,
+) -> subprocess.CompletedProcess[Any]:
+    started = time.perf_counter()
+    try:
+        result = subprocess.run(
+            command,
+            cwd=cwd,
+            text=True,
+            capture_output=True,
+            check=False,
+        )
+    except subprocess.CalledProcessError as error:
+        _record_agent_attempt(
+            job=job,
+            manifest_path=manifest_path,
+            agent="claude",
+            model=None,
+            stdout=error.stdout,
+            stderr=error.stderr,
+            returncode=error.returncode,
+            elapsed_seconds=time.perf_counter() - started,
+        )
+        raise
+    _record_agent_attempt(
+        job=job,
+        manifest_path=manifest_path,
+        agent="claude",
+        model=None,
         stdout=result.stdout,
         stderr=result.stderr,
         returncode=result.returncode,
@@ -361,12 +409,11 @@ def _run_isolated_review_job(
             )
             _write_codex_sidecar_outputs(job, workspace.root)
         else:
-            result = subprocess.run(
-                command,
+            result = _run_claude_and_record(
+                job=job,
+                manifest_path=manifest_path,
+                command=command,
                 cwd=workspace.root,
-                text=True,
-                capture_output=True,
-                check=True,
             )
             output = _extract_claude_output(result.stdout)
             output = _normalize_job_output(job, output)
@@ -427,7 +474,12 @@ def run_job(
         _validate_written_job_output(job, root)
         _apply_valid_job_side_effects(job, root)
     else:
-        result = subprocess.run(command, cwd=root, text=True, capture_output=True, check=True)
+        result = _run_claude_and_record(
+            job=job,
+            manifest_path=manifest_path,
+            command=command,
+            cwd=root,
+        )
         output = _extract_claude_output(result.stdout)
         output = _normalize_job_output(job, output)
         if job.get("kind") == "source_dossier" and isinstance(output, Mapping):

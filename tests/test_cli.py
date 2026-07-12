@@ -74,8 +74,17 @@ class CliTest(unittest.TestCase):
                         "codex",
                     ],
                     "paper_radio.cli.run_job",
-                    lambda *args, **kwargs: (record_sample_usage(root), ["codex"])[1],
-                    {"result": ["codex"]},
+                    lambda *args, **kwargs: (
+                        record_sample_usage(root),
+                        ["codex", "exec", "DO NOT SERIALIZE JOB PROMPT"],
+                    )[1],
+                    {
+                        "result": {
+                            "job_id": "sample-job",
+                            "agent": "codex",
+                            "executed_command_count": 1,
+                        }
+                    },
                 ),
                 (
                     [
@@ -86,8 +95,11 @@ class CliTest(unittest.TestCase):
                         "codex",
                     ],
                     "paper_radio.cli.run_episode",
-                    lambda *args, **kwargs: (record_sample_usage(root), ["sample-job"])[1],
-                    {"result": ["sample-job"]},
+                    lambda *args, **kwargs: (
+                        record_sample_usage(root),
+                        [["codex", "exec", "DO NOT SERIALIZE EPISODE PROMPT"]],
+                    )[1],
+                    {"result": {"agent": "codex", "executed_command_count": 1}},
                 ),
                 (
                     ["daily-run", "--run-date", "2026-07-11", "--agent", "codex"],
@@ -114,6 +126,7 @@ class CliTest(unittest.TestCase):
                         args.func(args)
 
                     result = json.loads(output.getvalue())
+                    self.assertNotIn("DO NOT SERIALIZE", output.getvalue())
                     self.assertEqual(
                         {key: value for key, value in result.items() if key != "agent_usage"},
                         expected_result,
@@ -200,6 +213,59 @@ class CliTest(unittest.TestCase):
                     summary = json.loads((root / summary_path).read_text(encoding="utf-8"))
                     self.assertEqual(summary["run_id"], run_id)
                     self.assertEqual(summary["call_count"], 0)
+
+    def test_failed_command_keeps_recorded_attempt_and_clears_usage_context(self):
+        parser = build_parser()
+        args = parser.parse_args(
+            [
+                "run-job",
+                "--manifest",
+                "agent_jobs/manifests/sample.jsonl",
+                "--job-id",
+                "sample-job",
+                "--agent",
+                "codex",
+            ]
+        )
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            error_output = StringIO()
+
+            def record_then_fail(*runner_args, **runner_kwargs):
+                recorder = active_agent_usage()
+                self.assertIsNotNone(recorder)
+                assert recorder is not None
+                recorder.record_executed_job(
+                    job={
+                        "job_id": "sample-job",
+                        "kind": "review",
+                        "output_path": "data/reviews/sample.json",
+                    },
+                    manifest_path=root / "agent_jobs" / "manifests" / "sample.jsonl",
+                    agent="codex",
+                    model="gpt-5.6-sol",
+                    stdout="",
+                    stderr="agent failed\n",
+                    returncode=9,
+                    elapsed_seconds=0.5,
+                )
+                raise RuntimeError("production failed after attempt")
+
+            with (
+                patch("paper_radio.cli.PROJECT_ROOT", root),
+                patch("paper_radio.cli.run_job", side_effect=record_then_fail),
+                redirect_stderr(error_output),
+            ):
+                with self.assertRaisesRegex(RuntimeError, "failed after attempt"):
+                    args.func(args)
+
+            self.assertIsNone(active_agent_usage())
+            _, summary_path = error_output.getvalue().strip().split(" summary_path=")
+            summary = json.loads((root / summary_path).read_text(encoding="utf-8"))
+            self.assertEqual(summary["call_count"], 1)
+            self.assertEqual(summary["executed_call_count"], 1)
+            self.assertEqual(summary["failed_call_count"], 1)
 
     def test_dry_run_output_is_unchanged_and_creates_no_usage_logs(self):
         parser = build_parser()

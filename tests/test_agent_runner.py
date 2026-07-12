@@ -719,6 +719,157 @@ class AgentRunnerTest(unittest.TestCase):
                 "",
             )
 
+    def test_claude_job_persists_not_available_usage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            job, _, _ = write_applied_assessment_case(root, write_output=False)
+            job["job_id"] = "assess-bio-medicine-claude"
+            manifest_path = root / "agent_jobs/manifests/applied-candidate-assessments.jsonl"
+            manifest_path.parent.mkdir(parents=True, exist_ok=True)
+            manifest_path.write_text(json.dumps(job) + "\n", encoding="utf-8")
+            recorder = AgentUsageRecorder(root)
+            stdout = json.dumps({"structured_output": substantive_applied_assessment()})
+
+            def fake_claude(command, **kwargs):
+                self.assertEqual(kwargs["cwd"], root)
+                self.assertTrue(kwargs["text"])
+                self.assertTrue(kwargs["capture_output"])
+                self.assertFalse(kwargs["check"])
+                return subprocess.CompletedProcess(
+                    command,
+                    0,
+                    stdout=stdout,
+                    stderr="claude warning\n",
+                )
+
+            with patch("paper_radio.agents.runner.check_agent_available"):
+                with patch("paper_radio.agents.runner.subprocess.run", side_effect=fake_claude):
+                    with activate_agent_usage(recorder):
+                        run_job(manifest_path, str(job["job_id"]), "claude", root=root)
+
+            records = self._usage_records(recorder)
+            self.assertEqual(len(records), 1)
+            self.assertEqual(records[0]["status"], "executed")
+            self.assertEqual(records[0]["agent"], "claude")
+            self.assertIsNone(records[0]["model"])
+            self.assertEqual(records[0]["usage_status"], "not_available")
+            self.assertEqual(records[0]["usage"], {})
+            self.assertEqual(recorder.summary.token_usage_totals, {})
+            self.assertEqual(recorder.summary.captured_usage_call_count, 0)
+            self.assertEqual(recorder.summary.missing_usage_call_count, 0)
+            self.assertEqual(
+                (root / str(records[0]["raw_stdout_path"])).read_text(encoding="utf-8"),
+                stdout,
+            )
+            self.assertEqual(
+                (root / str(records[0]["raw_stderr_path"])).read_text(encoding="utf-8"),
+                "claude warning\n",
+            )
+            validate_job_output(root, job)
+
+    def test_isolated_claude_review_persists_not_available_usage(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path, job = write_review_job(root)
+            recorder = AgentUsageRecorder(root)
+            stdout = json.dumps({"result": substantive_review(str(job["paper_id"]))})
+            staged_roots: list[Path] = []
+
+            def fake_claude(command, **kwargs):
+                staged_root = Path(kwargs["cwd"])
+                staged_roots.append(staged_root)
+                self.assertNotEqual(staged_root, root)
+                self.assertTrue(kwargs["text"])
+                self.assertTrue(kwargs["capture_output"])
+                self.assertFalse(kwargs["check"])
+                return subprocess.CompletedProcess(command, 0, stdout=stdout, stderr="")
+
+            with patch("paper_radio.agents.runner.check_agent_available"):
+                with patch("paper_radio.agents.runner.subprocess.run", side_effect=fake_claude):
+                    with activate_agent_usage(recorder):
+                        run_job(manifest_path, str(job["job_id"]), "claude", root=root)
+
+            records = self._usage_records(recorder)
+            self.assertEqual(len(records), 1)
+            self.assertEqual(records[0]["usage_status"], "not_available")
+            self.assertEqual(records[0]["usage"], {})
+            self.assertEqual(
+                (root / str(records[0]["raw_stdout_path"])).read_text(encoding="utf-8"),
+                stdout,
+            )
+            self.assertEqual(len(staged_roots), 1)
+            self.assertFalse(staged_roots[0].exists())
+            validate_job_output(root, job)
+
+    def test_claude_failure_is_recorded_before_reraising(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            job, _, _ = write_applied_assessment_case(root, write_output=False)
+            job["job_id"] = "assess-bio-medicine-claude-failure"
+            manifest_path = root / "agent_jobs/manifests/applied-candidate-assessments.jsonl"
+            manifest_path.parent.mkdir(parents=True, exist_ok=True)
+            manifest_path.write_text(json.dumps(job) + "\n", encoding="utf-8")
+            recorder = AgentUsageRecorder(root)
+            failed = subprocess.CompletedProcess(
+                ["claude", "-p"],
+                12,
+                stdout="partial claude output\n",
+                stderr="claude failed\n",
+            )
+
+            with patch("paper_radio.agents.runner.check_agent_available"):
+                with patch("paper_radio.agents.runner.subprocess.run", return_value=failed):
+                    with activate_agent_usage(recorder):
+                        with self.assertRaises(subprocess.CalledProcessError) as raised:
+                            run_job(manifest_path, str(job["job_id"]), "claude", root=root)
+
+            self.assertEqual(raised.exception.returncode, 12)
+            records = self._usage_records(recorder)
+            self.assertEqual(len(records), 1)
+            self.assertEqual(records[0]["status"], "subprocess_failed")
+            self.assertEqual(records[0]["usage_status"], "not_available")
+            self.assertEqual(records[0]["usage"], {})
+            self.assertEqual(recorder.summary.failed_call_count, 1)
+            self.assertEqual(recorder.summary.token_usage_totals, {})
+            self.assertEqual(
+                (root / str(records[0]["raw_stderr_path"])).read_text(encoding="utf-8"),
+                "claude failed\n",
+            )
+
+    def test_isolated_claude_direct_failure_is_recorded_before_reraising(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            manifest_path, job = write_review_job(root)
+            recorder = AgentUsageRecorder(root)
+            error = subprocess.CalledProcessError(
+                14,
+                ["claude", "-p"],
+                output="partial isolated output\n",
+                stderr="isolated claude failed\n",
+            )
+
+            with patch("paper_radio.agents.runner.check_agent_available"):
+                with patch("paper_radio.agents.runner.subprocess.run", side_effect=error):
+                    with activate_agent_usage(recorder):
+                        with self.assertRaises(subprocess.CalledProcessError) as raised:
+                            run_job(manifest_path, str(job["job_id"]), "claude", root=root)
+
+            self.assertIs(raised.exception, error)
+            records = self._usage_records(recorder)
+            self.assertEqual(len(records), 1)
+            self.assertEqual(records[0]["status"], "subprocess_failed")
+            self.assertEqual(records[0]["returncode"], 14)
+            self.assertEqual(records[0]["usage_status"], "not_available")
+            self.assertEqual(
+                (root / str(records[0]["raw_stdout_path"])).read_text(encoding="utf-8"),
+                "partial isolated output\n",
+            )
+            self.assertEqual(
+                (root / str(records[0]["raw_stderr_path"])).read_text(encoding="utf-8"),
+                "isolated claude failed\n",
+            )
+            self.assertFalse((root / str(job["output_path"])).exists())
+
     def test_build_codex_command_isolates_every_codex_job_kind(self):
         for kind in ("applied_candidate_assessment", "applied_candidate_shortlist"):
             with self.subTest(kind=kind):
