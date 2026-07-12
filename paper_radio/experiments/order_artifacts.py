@@ -344,3 +344,69 @@ def write_artifact_index(path: Path, index: ArmArtifactIndex) -> None:
     finally:
         if temporary_path is not None:
             temporary_path.unlink(missing_ok=True)
+
+
+def _string_tuple(value: object, label: str) -> tuple[str, ...]:
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise ValueError(f"{label} must be a string list")
+    return tuple(value)
+
+
+def _string_mapping(value: object, label: str) -> dict[str, str]:
+    if not isinstance(value, dict) or not all(
+        isinstance(key, str) and isinstance(item, str) for key, item in value.items()
+    ):
+        raise ValueError(f"{label} must map strings to strings")
+    return dict(value)
+
+
+def load_artifact_index(path: Path) -> ArmArtifactIndex:
+    record = _read_json_object(path, "artifact index")
+    required_fields = set(ArmArtifactIndex.__dataclass_fields__)
+    if set(record) != required_fields:
+        missing = sorted(required_fields - set(record))
+        extra = sorted(set(record) - required_fields)
+        raise ValueError(f"artifact index fields differ; missing={missing!r}, extra={extra!r}")
+    arm_name = record["arm_name"]
+    arm_root = record["arm_root"]
+    valid = record["valid"]
+    if not isinstance(arm_name, str) or not arm_name:
+        raise ValueError("artifact index arm_name must be a nonempty string")
+    if not isinstance(arm_root, str) or not Path(arm_root).is_absolute():
+        raise ValueError("artifact index arm_root must be an absolute path string")
+    if not isinstance(valid, bool):
+        raise ValueError("artifact index valid must be a boolean")
+    file_hashes = _string_mapping(record["file_hashes"], "artifact index file_hashes")
+    review_paths = _string_mapping(record["review_paths"], "artifact index review_paths")
+    source_hashes_value = record["source_hashes"]
+    if not isinstance(source_hashes_value, dict):
+        raise ValueError("artifact index source_hashes must be an object")
+    source_hashes: dict[str, dict[str, str]] = {}
+    for paper_id, hashes in source_hashes_value.items():
+        if not isinstance(paper_id, str) or not paper_id:
+            raise ValueError("artifact index source_hashes keys must be nonempty strings")
+        source_hashes[paper_id] = _string_mapping(
+            hashes, f"artifact index source_hashes.{paper_id}"
+        )
+    usage = record["usage"]
+    if not isinstance(usage, dict):
+        raise ValueError("artifact index usage must be an object")
+    return ArmArtifactIndex(
+        arm_name=arm_name,
+        arm_root=arm_root,
+        valid=valid,
+        invalid_reasons=_string_tuple(record["invalid_reasons"], "artifact index invalid_reasons"),
+        shortlist_paper_ids=_string_tuple(
+            record["shortlist_paper_ids"], "artifact index shortlist_paper_ids"
+        ),
+        reviewed_paper_ids=_string_tuple(
+            record["reviewed_paper_ids"], "artifact index reviewed_paper_ids"
+        ),
+        episode_paper_ids=_string_tuple(
+            record["episode_paper_ids"], "artifact index episode_paper_ids"
+        ),
+        file_hashes=file_hashes,
+        source_hashes=source_hashes,
+        review_paths=review_paths,
+        usage=dict(usage),
+    )

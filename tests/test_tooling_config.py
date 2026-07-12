@@ -46,6 +46,14 @@ class ToolingConfigTest(unittest.TestCase):
         text = script.read_text(encoding="utf-8")
         self.assertIn("uv run python -m paper_radio.cli run-episode", text)
 
+    def test_order_experiment_script_uses_uv_module_command(self):
+        script = PROJECT_ROOT / "scripts" / "run_order_robustness_experiment"
+
+        self.assertTrue(script.exists())
+        self.assertTrue(os.access(script, os.X_OK))
+        text = script.read_text(encoding="utf-8")
+        self.assertIn("uv run python -m paper_radio.experiments.order_cli", text)
+
     def test_codex_experiment_scripts_use_shared_clean_home_launcher(self):
         codex_scripts = []
         for script in (PROJECT_ROOT / "scripts").glob("*.py"):

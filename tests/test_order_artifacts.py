@@ -7,6 +7,7 @@ from pathlib import Path
 from paper_radio.experiments.order_artifacts import (
     REQUIRED_EPISODE_ARTIFACTS,
     build_artifact_index,
+    load_artifact_index,
     write_artifact_index,
 )
 
@@ -141,6 +142,7 @@ class OrderArtifactsTest(unittest.TestCase):
         first_bytes = output.read_bytes()
         write_artifact_index(output, second)
         self.assertEqual(output.read_bytes(), first_bytes)
+        self.assertEqual(load_artifact_index(output), first)
 
     def test_missing_required_episode_artifact_invalidates_arm(self) -> None:
         missing = self.episode_root / REQUIRED_EPISODE_ARTIFACTS[0]
