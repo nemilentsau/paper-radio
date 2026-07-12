@@ -3,6 +3,7 @@ import re
 import tempfile
 from collections.abc import Mapping
 from dataclasses import dataclass
+from hashlib import sha256
 from pathlib import Path
 from types import MappingProxyType
 from typing import Any
@@ -124,6 +125,25 @@ def _lane_slug(lane: str) -> str:
     return slug
 
 
+def applied_artifact_namespace(root: Path, candidate_path: Path, run_date: str) -> str:
+    run_date = validate_run_date(run_date)
+    resolved_root = root.resolve()
+    resolved_candidate_path = resolve_project_path(
+        resolved_root,
+        candidate_path,
+    ).resolve()
+    source = validate_safe_path_segment(
+        resolved_candidate_path.stem,
+        "candidate source stem",
+    )
+    relative_candidate_path = project_relative(resolved_root, resolved_candidate_path)
+    canonical_candidate_path = f"data/candidates/{run_date}/{source}.json"
+    if relative_candidate_path == canonical_candidate_path:
+        return source
+    path_digest = sha256(relative_candidate_path.encode("utf-8")).hexdigest()[:12]
+    return f"{source}-{path_digest}"
+
+
 def write_applied_assessment_job_manifests(
     root: Path,
     candidate_path: Path,
@@ -140,10 +160,7 @@ def write_applied_assessment_job_manifests(
         raise ValueError(f"batch_size must be between 1 and {APPLIED_ASSESSMENT_BATCH_SIZE}")
 
     resolved_candidate_path = resolve_project_path(root, candidate_path)
-    source = validate_safe_path_segment(
-        resolved_candidate_path.stem,
-        "candidate source stem",
-    )
+    source = applied_artifact_namespace(root, resolved_candidate_path, run_date)
     loaded = read_json(resolved_candidate_path)
     if not isinstance(loaded, list):
         raise ValueError(f"Expected candidate list in {resolved_candidate_path}")
@@ -212,12 +229,17 @@ def write_applied_assessment_job_manifests(
             )
 
     manifest_path = manifest_path_for_kind(root, "applied_candidate_assessment")
+    existing_rows = load_jsonl(manifest_path)
+    planned_job_ids = {job["job_id"] for job in jobs}
     unrelated_rows = [
         row
-        for row in load_jsonl(manifest_path)
+        for row in existing_rows
         if not (
             row.get("kind") == "applied_candidate_assessment"
-            and row.get("candidate_path") == relative_candidate_path
+            and (
+                row.get("candidate_path") == relative_candidate_path
+                or row.get("job_id") in planned_job_ids
+            )
         )
     ]
     if manifest_path.exists() or jobs:
@@ -234,10 +256,7 @@ def build_applied_candidate_pool(
 ) -> AppliedPoolSummary:
     run_date = validate_run_date(run_date)
     resolved_candidate_path = resolve_project_path(root, candidate_path)
-    source = validate_safe_path_segment(
-        resolved_candidate_path.stem,
-        "candidate source stem",
-    )
+    source = applied_artifact_namespace(root, resolved_candidate_path, run_date)
     loaded_candidates = read_json(resolved_candidate_path)
     if not isinstance(loaded_candidates, list):
         raise ValueError(f"Expected candidate list in {resolved_candidate_path}")

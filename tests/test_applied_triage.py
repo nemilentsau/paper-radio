@@ -195,6 +195,46 @@ class AppliedAssessmentPlanningTest(unittest.TestCase):
         self.assertEqual(empty_plans, [])
         self.assertEqual(empty_rows, unrelated_rows)
 
+    def test_same_stem_custom_candidate_paths_get_independent_assessment_namespaces(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            first_path = root / "custom" / "first" / "candidates.json"
+            second_path = root / "custom" / "second" / "candidates.json"
+            for path, paper_id in (
+                (first_path, "paper-first"),
+                (second_path, "paper-second"),
+            ):
+                path.parent.mkdir(parents=True)
+                path.write_text(
+                    json.dumps([self._candidate(paper_id, ["robotics"])]),
+                    encoding="utf-8",
+                )
+
+            first_plan = write_applied_assessment_job_manifests(
+                root,
+                first_path,
+                run_date="2026-07-11",
+            )[0]
+            second_plan = write_applied_assessment_job_manifests(
+                root,
+                second_path,
+                run_date="2026-07-11",
+            )[0]
+            rows = load_jsonl(
+                manifest_path_for_kind(root, "applied_candidate_assessment")
+            )
+
+        self.assertNotEqual(first_plan.job_id, second_plan.job_id)
+        self.assertNotEqual(first_plan.output_path, second_plan.output_path)
+        self.assertEqual(len(rows), 2)
+        self.assertEqual(
+            {row["job_id"]: row["candidate_path"] for row in rows},
+            {
+                first_plan.job_id: "custom/first/candidates.json",
+                second_plan.job_id: "custom/second/candidates.json",
+            },
+        )
+
     def test_lane_groups_and_paper_ids_are_sorted_and_multilane_candidate_uses_primary_lane_once(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -542,6 +582,35 @@ class AppliedCandidatePoolTest(unittest.TestCase):
                 )
 
             self.assertFalse((root / "data/triage/applied-pools/2026-07-11/..json").exists())
+
+    def test_same_stem_custom_candidate_paths_get_independent_pool_namespaces(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            summaries = []
+            for label in ("first", "second"):
+                paper_id = f"paper-{label}"
+                candidate_path = self._write_json(
+                    root,
+                    f"custom/{label}/candidates.json",
+                    [self._candidate(paper_id, f"Abstract for {label}")],
+                )
+                assessment_path = self._write_json(
+                    root,
+                    f"custom/{label}/assessment.json",
+                    {"assessments": [self._assessment(paper_id, "advance")]},
+                )
+                summaries.append(
+                    build_applied_candidate_pool(
+                        root,
+                        candidate_path,
+                        [assessment_path],
+                        run_date="2026-07-11",
+                    )
+                )
+
+            first_summary, second_summary = summaries
+
+        self.assertNotEqual(first_summary.pool_path, second_summary.pool_path)
 
     def test_pool_retains_advance_and_hold_in_candidate_order_with_assessment_lineage(self):
         with tempfile.TemporaryDirectory() as tmp:

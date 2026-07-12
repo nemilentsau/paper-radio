@@ -19,6 +19,9 @@ from paper_radio.discovery.applied_assessment import (
     build_applied_candidate_pool,
     write_applied_assessment_job_manifests,
 )
+from paper_radio.discovery.applied_assessment import (
+    applied_artifact_namespace as _applied_artifact_namespace,
+)
 from paper_radio.discovery.applied_shortlist import (
     read_applied_shortlist_paper_ids,
     write_applied_shortlist_job_manifest,
@@ -219,25 +222,27 @@ def _existing_candidate_paper_ids(candidate_path: Path) -> list[str]:
 
 
 def _remove_candidate_artifacts(root: Path, paper_ids: list[str]) -> None:
-    owned_bases = (
-        root / "data" / "papers",
-        root / "data" / "papers" / "pdfs",
-        root / "data" / "papers" / "fulltext",
-        root / "data" / "reviews",
+    owned_relative_bases = (
+        Path("data/papers"),
+        Path("data/papers/pdfs"),
+        Path("data/papers/fulltext"),
+        Path("data/reviews"),
     )
     try:
         resolved_root = root.resolve()
-        for owned_base in owned_bases:
+        resolved_bases: dict[Path, Path] = {}
+        for relative_base in owned_relative_bases:
+            owned_base = root / relative_base
             if (
                 owned_base.is_symlink()
-                and not owned_base.is_dir()
                 or owned_base.exists()
                 and not owned_base.is_dir()
             ):
                 raise RuntimeError(f"Owned artifact directory is not usable: {owned_base}")
-        resolved_bases = {owned_base: owned_base.resolve() for owned_base in owned_bases}
-        for resolved_base in resolved_bases.values():
-            resolved_base.relative_to(resolved_root)
+            resolved_base = owned_base.resolve(strict=False)
+            if resolved_base != resolved_root / relative_base:
+                raise RuntimeError(f"Owned artifact directory is redirected: {owned_base}")
+            resolved_bases[owned_base] = resolved_base
     except (OSError, RuntimeError, ValueError) as error:
         raise RuntimeError(
             "Candidate cleanup owned artifact directory must resolve inside the project root"
@@ -271,6 +276,20 @@ def _validate_applied_artifact_namespace(output_name: str) -> str:
         return validate_safe_path_segment(output_name, "applied artifact namespace")
     except ValueError as error:
         raise ValueError(f"Unsafe applied artifact namespace: {output_name!r}") from error
+
+
+def _validated_applied_candidate_namespace(
+    root: Path,
+    candidate_path: Path,
+    run_date: str,
+) -> str:
+    try:
+        namespace = _applied_artifact_namespace(root, candidate_path, run_date)
+    except ValueError as error:
+        raise ValueError(
+            f"Unsafe applied artifact namespace for candidate path: {candidate_path}"
+        ) from error
+    return _validate_applied_artifact_namespace(namespace)
 
 
 def _remove_applied_triage_artifacts(
@@ -559,7 +578,7 @@ def run_daily(
     applied_artifact_namespace: str | None = None
     if preset.name == "applied":
         namespace_source = (
-            resolve_project_path(root, candidate_path).stem
+            _validated_applied_candidate_namespace(root, candidate_path, run_date)
             if candidate_path is not None
             else preset.output_name
         )
@@ -604,8 +623,10 @@ def run_daily(
         candidate_path=candidate_path,
     )
     if preset.name == "applied":
-        applied_artifact_namespace = _validate_applied_artifact_namespace(
-            resolved_candidate_path.stem
+        applied_artifact_namespace = _validated_applied_candidate_namespace(
+            root,
+            resolved_candidate_path,
+            run_date,
         )
     candidate_paper_ids = _candidate_paper_ids(resolved_candidate_path)
     if fresh:

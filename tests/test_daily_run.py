@@ -1433,6 +1433,44 @@ class DailyRunTest(unittest.TestCase):
 
             self.assertEqual(victim.read_text(encoding="utf-8"), "must survive")
 
+    def test_candidate_cleanup_rejects_owned_base_symlink_redirected_inside_root(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "project"
+            redirected_papers = root / "unrelated-papers"
+            redirected_papers.mkdir(parents=True)
+            paper_id = "arxiv-2607.12345"
+            victim = redirected_papers / f"{paper_id}.json"
+            victim.write_text("must survive", encoding="utf-8")
+            (root / "data").mkdir()
+            (root / "data/papers").symlink_to(
+                redirected_papers,
+                target_is_directory=True,
+            )
+
+            with self.assertRaisesRegex(RuntimeError, "owned artifact directory"):
+                _remove_candidate_artifacts(root, [paper_id])
+
+            self.assertEqual(victim.read_text(encoding="utf-8"), "must survive")
+
+    def test_candidate_cleanup_rejects_symlinked_owned_base_ancestor(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "project"
+            redirected_data = root / "unrelated-data"
+            redirected_papers = redirected_data / "papers"
+            redirected_papers.mkdir(parents=True)
+            paper_id = "arxiv-2607.12345"
+            victim = redirected_papers / f"{paper_id}.json"
+            victim.write_text("must survive", encoding="utf-8")
+            (root / "data").symlink_to(
+                redirected_data,
+                target_is_directory=True,
+            )
+
+            with self.assertRaisesRegex(RuntimeError, "owned artifact directory"):
+                _remove_candidate_artifacts(root, [paper_id])
+
+            self.assertEqual(victim.read_text(encoding="utf-8"), "must survive")
+
     def test_applied_fresh_custom_batch_cleans_only_its_artifact_namespace(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
