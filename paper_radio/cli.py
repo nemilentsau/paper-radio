@@ -1,5 +1,6 @@
 import argparse
 import json
+import sys
 from datetime import date
 from pathlib import Path
 
@@ -39,6 +40,16 @@ from paper_radio.episodes.runner import run_episode
 from paper_radio.triage.report import build_triage_report, write_triage_report
 
 
+def _start_agent_usage() -> AgentUsageRecorder:
+    recorder = AgentUsageRecorder(PROJECT_ROOT)
+    print(
+        f"Agent usage: run_id={recorder.run_id} summary_path={recorder.summary.summary_path}",
+        file=sys.stderr,
+        flush=True,
+    )
+    return recorder
+
+
 def cmd_init(args: argparse.Namespace) -> None:
     write_agent_job_artifacts(PROJECT_ROOT)
     print("Wrote Paper Radio agent job contracts")
@@ -52,10 +63,15 @@ def cmd_run_job(args: argparse.Namespace) -> None:
         command = run_job(manifest, args.job_id, args.agent, dry_run=True)
         print(json.dumps(command, indent=2))
         return
-    recorder = AgentUsageRecorder(PROJECT_ROOT)
+    recorder = _start_agent_usage()
     with activate_agent_usage(recorder):
-        run_job(manifest, args.job_id, args.agent, dry_run=False)
-    print(json.dumps({"agent_usage": recorder.summary.to_dict()}, indent=2))
+        command = run_job(manifest, args.job_id, args.agent, dry_run=False)
+    print(
+        json.dumps(
+            {"result": command, "agent_usage": recorder.summary.to_dict()},
+            indent=2,
+        )
+    )
 
 
 def cmd_candidate_preset(args: argparse.Namespace) -> None:
@@ -168,14 +184,19 @@ def cmd_run_episode(args: argparse.Namespace) -> None:
         result = run_episode(args.episode_path, args.agent, dry_run=True, dossier_only=args.dossier_only)
         print(json.dumps(result, indent=2))
         return
-    recorder = AgentUsageRecorder(PROJECT_ROOT)
+    recorder = _start_agent_usage()
     with activate_agent_usage(recorder):
-        run_episode(args.episode_path, args.agent, dry_run=False, dossier_only=args.dossier_only)
-    print(json.dumps({"agent_usage": recorder.summary.to_dict()}, indent=2))
+        result = run_episode(args.episode_path, args.agent, dry_run=False, dossier_only=args.dossier_only)
+    print(
+        json.dumps(
+            {"result": result, "agent_usage": recorder.summary.to_dict()},
+            indent=2,
+        )
+    )
 
 
 def cmd_daily_run(args: argparse.Namespace) -> None:
-    recorder = AgentUsageRecorder(PROJECT_ROOT)
+    recorder = _start_agent_usage()
     with activate_agent_usage(recorder):
         report = run_daily(
             root=PROJECT_ROOT,

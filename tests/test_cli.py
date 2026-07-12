@@ -1,7 +1,7 @@
 import json
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from pathlib import Path
 from types import SimpleNamespace
@@ -75,7 +75,7 @@ class CliTest(unittest.TestCase):
                     ],
                     "paper_radio.cli.run_job",
                     lambda *args, **kwargs: (record_sample_usage(root), ["codex"])[1],
-                    {},
+                    {"result": ["codex"]},
                 ),
                 (
                     [
@@ -87,7 +87,7 @@ class CliTest(unittest.TestCase):
                     ],
                     "paper_radio.cli.run_episode",
                     lambda *args, **kwargs: (record_sample_usage(root), ["sample-job"])[1],
-                    {},
+                    {"result": ["sample-job"]},
                 ),
                 (
                     ["daily-run", "--run-date", "2026-07-11", "--agent", "codex"],
@@ -103,11 +103,13 @@ class CliTest(unittest.TestCase):
             for argv, runner_path, runner_side_effect, expected_result in command_cases:
                 with self.subTest(command=argv[0]):
                     output = StringIO()
+                    error_output = StringIO()
                     args = parser.parse_args(argv)
                     with (
                         patch("paper_radio.cli.PROJECT_ROOT", root),
                         patch(runner_path, side_effect=runner_side_effect),
                         redirect_stdout(output),
+                        redirect_stderr(error_output),
                     ):
                         args.func(args)
 
@@ -135,6 +137,69 @@ class CliTest(unittest.TestCase):
                     )
                     self.assertTrue((root / agent_usage["usage_log_path"]).is_file())
                     self.assertTrue((root / agent_usage["summary_path"]).is_file())
+                    self.assertEqual(
+                        error_output.getvalue(),
+                        (
+                            f"Agent usage: run_id={agent_usage['run_id']} "
+                            f"summary_path={agent_usage['summary_path']}\n"
+                        ),
+                    )
+
+    def test_failed_production_commands_report_usage_locator_before_reraising(self):
+        parser = build_parser()
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            command_cases = (
+                (
+                    [
+                        "run-job",
+                        "--manifest",
+                        "agent_jobs/manifests/sample.jsonl",
+                        "--job-id",
+                        "sample-job",
+                        "--agent",
+                        "codex",
+                    ],
+                    "paper_radio.cli.run_job",
+                ),
+                (
+                    [
+                        "run-episode",
+                        "--episode-path",
+                        "episodes/2026-07-11/01_sample",
+                        "--agent",
+                        "codex",
+                    ],
+                    "paper_radio.cli.run_episode",
+                ),
+                (
+                    ["daily-run", "--run-date", "2026-07-11", "--agent", "codex"],
+                    "paper_radio.cli.run_daily",
+                ),
+            )
+
+            for argv, runner_path in command_cases:
+                with self.subTest(command=argv[0]):
+                    error_output = StringIO()
+                    args = parser.parse_args(argv)
+                    with (
+                        patch("paper_radio.cli.PROJECT_ROOT", root),
+                        patch(runner_path, side_effect=RuntimeError("production failed")),
+                        redirect_stderr(error_output),
+                    ):
+                        with self.assertRaisesRegex(RuntimeError, "production failed"):
+                            args.func(args)
+
+                    locator = error_output.getvalue().strip()
+                    self.assertTrue(locator.startswith("Agent usage: run_id="))
+                    run_id, summary_path = locator.removeprefix("Agent usage: run_id=").split(
+                        " summary_path="
+                    )
+                    self.assertTrue(run_id)
+                    summary = json.loads((root / summary_path).read_text(encoding="utf-8"))
+                    self.assertEqual(summary["run_id"], run_id)
+                    self.assertEqual(summary["call_count"], 0)
 
     def test_dry_run_output_is_unchanged_and_creates_no_usage_logs(self):
         parser = build_parser()
@@ -173,15 +238,18 @@ class CliTest(unittest.TestCase):
             for argv, runner_path, dry_result in cases:
                 with self.subTest(command=argv[0]):
                     output = StringIO()
+                    error_output = StringIO()
                     args = parser.parse_args(argv)
                     with (
                         patch("paper_radio.cli.PROJECT_ROOT", root),
                         patch(runner_path, return_value=dry_result),
                         redirect_stdout(output),
+                        redirect_stderr(error_output),
                     ):
                         args.func(args)
 
                     self.assertEqual(output.getvalue(), json.dumps(dry_result, indent=2) + "\n")
+                    self.assertEqual(error_output.getvalue(), "")
 
             self.assertFalse((root / "logs" / "agent-runs").exists())
 
