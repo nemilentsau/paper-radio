@@ -7,7 +7,8 @@ import yaml
 
 from paper_radio.discovery.announcement_batches import AnnouncementBatch, resolve_announcement_batch
 
-DEFAULT_SCHEDULE = Path("config/arxiv_announcement_schedule.yaml")
+REPO_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_SCHEDULE = REPO_ROOT / "config" / "arxiv_announcement_schedule.yaml"
 
 
 def write_schedule(root: Path, body: str) -> Path:
@@ -344,6 +345,28 @@ class AnnouncementBatchTest(unittest.TestCase):
         )
 
         self.assertEqual(batch.deferred_reason, "New Year deferred announcement")
+
+    def test_direct_construction_rejects_weekend_listing_dates(self):
+        for listing_date in ("2026-07-11", "2026-07-12"):
+            with self.subTest(listing_date=listing_date):
+                with self.assertRaisesRegex(ValueError, "listing date must be Monday through Friday"):
+                    AnnouncementBatch(
+                        listing_date=listing_date,
+                        submitted_at_start="2026-07-08T18:00:00Z",
+                        submitted_at_end="2026-07-09T17:59:59Z",
+                        timezone="America/New_York",
+                        schedule_kind="normal",
+                    )
+
+    def test_direct_construction_rejects_non_string_schedule_kind(self):
+        with self.assertRaisesRegex(ValueError, "schedule_kind must be normal or deferred"):
+            AnnouncementBatch(
+                listing_date="2026-07-10",
+                submitted_at_start="2026-07-08T18:00:00Z",
+                submitted_at_end="2026-07-09T17:59:59Z",
+                timezone="America/New_York",
+                schedule_kind=[],  # type: ignore[arg-type]
+            )
 
     def test_direct_construction_rejects_invalid_public_invariants(self):
         valid = {

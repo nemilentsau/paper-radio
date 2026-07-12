@@ -57,7 +57,9 @@ class AnnouncementBatch:
     deferred_reason: str = ""
 
     def __post_init__(self) -> None:
-        _parse_listing_date(self.listing_date, "listing_date")
+        listing = _parse_listing_date(self.listing_date, "listing_date")
+        if listing.weekday() > 4:
+            raise ValueError("listing date must be Monday through Friday")
         start = _parse_canonical_utc_timestamp(self.submitted_at_start, "submitted_at_start")
         end = _parse_canonical_utc_timestamp(self.submitted_at_end, "submitted_at_end")
         _validate_minute_alignment(start, "submitted_at_start", second=0)
@@ -66,7 +68,7 @@ class AnnouncementBatch:
             raise ValueError("submitted_at_start must not exceed submitted_at_end")
         if self.timezone != ARXIV_TIMEZONE:
             raise ValueError(f"timezone must be {ARXIV_TIMEZONE}")
-        if self.schedule_kind not in {"normal", "deferred"}:
+        if not isinstance(self.schedule_kind, str) or self.schedule_kind not in {"normal", "deferred"}:
             raise ValueError("schedule_kind must be normal or deferred")
         if self.schedule_kind == "normal" and self.deferred_reason != "":
             raise ValueError("normal batch must not have a deferred_reason")
