@@ -11,6 +11,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from paper_radio.agents.contracts import job_contract
 from paper_radio.agents.jobs import find_job
 
 
@@ -64,7 +65,8 @@ class AgentUsageRecorder:
         self.summary_path = self.run_dir / "summary.json"
         self.events_dir.mkdir(parents=True, exist_ok=False)
         self._ordinal = 0
-        self._reused_job_ids: set[str] = set()
+        self._executed_job_identities: set[tuple[Path, str]] = set()
+        self._reused_job_identities: set[tuple[Path, str]] = set()
         self.summary = AgentUsageSummary(
             run_id=self.run_id,
             usage_log_path=self._stored_path(self.usage_log_path),
@@ -115,6 +117,7 @@ class AgentUsageRecorder:
         record["raw_stdout_path"] = self._stored_path(raw_stdout_path)
         record["raw_stderr_path"] = self._stored_path(raw_stderr_path)
         self._append(record)
+        self._executed_job_identities.add(self._job_identity(manifest_path, job_id))
         return record
 
     def record_reused_job(
@@ -126,9 +129,9 @@ class AgentUsageRecorder:
         model: str | None = None,
     ) -> dict[str, Any] | None:
         job_id = str(job.get("job_id", ""))
-        if job_id in self._reused_job_ids:
+        identity = self._job_identity(manifest_path, job_id)
+        if identity in self._executed_job_identities or identity in self._reused_job_identities:
             return None
-        self._reused_job_ids.add(job_id)
         kind = _job_kind(job)
         record = self._base_record(
             job=job,
@@ -143,7 +146,16 @@ class AgentUsageRecorder:
             stage=_job_stage(job, kind),
         )
         self._append(record)
+        self._reused_job_identities.add(identity)
         return record
+
+    def _job_identity(self, manifest_path: Path, job_id: str) -> tuple[Path, str]:
+        resolved_manifest_path = (
+            manifest_path.resolve()
+            if manifest_path.is_absolute()
+            else (self.project_root / manifest_path).resolve()
+        )
+        return resolved_manifest_path, job_id
 
     def _base_record(
         self,
@@ -256,7 +268,7 @@ def record_reused_job(
         return None
     resolved_manifest_path = manifest_path if manifest_path.is_absolute() else root / manifest_path
     job = find_job(resolved_manifest_path, job_id)
-    model = str(job["model"]) if job.get("model") is not None else None
+    model = job_contract(job["kind"]).codex_model if agent == "codex" else None
     return recorder.record_reused_job(
         job=job,
         manifest_path=resolved_manifest_path,

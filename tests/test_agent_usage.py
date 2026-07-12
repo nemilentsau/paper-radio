@@ -4,6 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from paper_radio.agents.contracts import CODEX_MODEL
 from paper_radio.agents.usage import (
     AgentUsageRecorder,
     activate_agent_usage,
@@ -92,9 +93,14 @@ class AgentUsageRecorderTests(unittest.TestCase):
                 "kind": "source_dossier",
                 "output_path": "episodes/episode/script.json",
             }
+            reused_job = {
+                "job_id": "candidate-shortlist",
+                "kind": "candidate_shortlist",
+                "output_path": "data/triage/shortlists/current.json",
+            }
             manifest_path.parent.mkdir(parents=True)
             manifest_path.write_text(
-                "\n".join([json.dumps(job), json.dumps(other_job)]) + "\n",
+                "\n".join([json.dumps(job), json.dumps(other_job), json.dumps(reused_job)]) + "\n",
                 encoding="utf-8",
             )
             recorder = AgentUsageRecorder(root)
@@ -150,8 +156,8 @@ class AgentUsageRecorderTests(unittest.TestCase):
             )
             with activate_agent_usage(recorder):
                 self.assertIs(active_agent_usage(), recorder)
-                record_reused_job(root, manifest_path, job["job_id"], "codex")
-                record_reused_job(root, manifest_path, job["job_id"], "codex")
+                record_reused_job(root, manifest_path, reused_job["job_id"], "codex")
+                record_reused_job(root, manifest_path, reused_job["job_id"], "codex")
             self.assertIsNone(active_agent_usage())
             second = recorder.record_executed_job(
                 job=job,
@@ -224,7 +230,100 @@ class AgentUsageRecorderTests(unittest.TestCase):
             )
             self.assertEqual(summary["token_usage_by_stage"]["review"], summary["token_usage_totals"])
             self.assertEqual(summary["elapsed_seconds_total"], 7.5)
-            self.assertEqual(summary["elapsed_seconds_by_stage"], {"review": 4.5, "source_dossier": 3.0})
+            self.assertEqual(
+                summary["elapsed_seconds_by_stage"],
+                {"review": 4.5, "source_dossier": 3.0, "candidate_shortlist": 0.0},
+            )
+
+    def test_executed_identity_suppresses_later_reuse_but_not_repeated_execution(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory).resolve()
+            manifest_path = root / "agent_jobs" / "manifests" / "reviews.jsonl"
+            job = {
+                "job_id": "review-arxiv-1234.5678",
+                "kind": "review",
+                "output_path": "data/reviews/arxiv-1234.5678.json",
+            }
+            manifest_path.parent.mkdir(parents=True)
+            manifest_path.write_text(json.dumps(job) + "\n", encoding="utf-8")
+            recorder = AgentUsageRecorder(root)
+
+            recorder.record_executed_job(
+                job=job,
+                manifest_path=manifest_path,
+                agent="codex",
+                model=CODEX_MODEL,
+                stdout="",
+                stderr="",
+                returncode=0,
+                elapsed_seconds=1.0,
+            )
+            with activate_agent_usage(recorder):
+                reused = record_reused_job(root, manifest_path, job["job_id"], "codex")
+            recorder.record_executed_job(
+                job=job,
+                manifest_path=manifest_path,
+                agent="codex",
+                model=CODEX_MODEL,
+                stdout="",
+                stderr="",
+                returncode=0,
+                elapsed_seconds=2.0,
+            )
+
+            rows = [json.loads(line) for line in recorder.usage_log_path.read_text().splitlines()]
+            self.assertIsNone(reused)
+            self.assertEqual([row["status"] for row in rows], ["executed", "executed"])
+            self.assertEqual(recorder.summary.executed_call_count, 2)
+            self.assertEqual(recorder.summary.reused_call_count, 0)
+
+    def test_reused_model_and_dedupe_use_agent_contract_and_manifest_identity(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory).resolve()
+            first_manifest = root / "agent_jobs" / "manifests" / "first.jsonl"
+            second_manifest = root / "agent_jobs" / "manifests" / "second.jsonl"
+            job = {
+                "job_id": "shared-job-id",
+                "kind": "review",
+                "output_path": "data/reviews/arxiv-1234.5678.json",
+            }
+            first_manifest.parent.mkdir(parents=True)
+            for manifest_path in (first_manifest, second_manifest):
+                manifest_path.write_text(json.dumps(job) + "\n", encoding="utf-8")
+            recorder = AgentUsageRecorder(root)
+
+            with activate_agent_usage(recorder):
+                first = record_reused_job(root, first_manifest, job["job_id"], "codex")
+                second = record_reused_job(root, second_manifest, job["job_id"], "codex")
+
+            self.assertIsNotNone(first)
+            self.assertIsNotNone(second)
+            assert first is not None
+            assert second is not None
+            self.assertEqual(first["model"], CODEX_MODEL)
+            self.assertEqual(second["model"], CODEX_MODEL)
+            self.assertNotEqual(first["manifest_path"], second["manifest_path"])
+            self.assertEqual(recorder.summary.reused_call_count, 2)
+
+    def test_reused_claude_job_has_no_pinned_model(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory).resolve()
+            manifest_path = root / "agent_jobs" / "manifests" / "reviews.jsonl"
+            job = {
+                "job_id": "review-arxiv-1234.5678",
+                "kind": "review",
+                "output_path": "data/reviews/arxiv-1234.5678.json",
+            }
+            manifest_path.parent.mkdir(parents=True)
+            manifest_path.write_text(json.dumps(job) + "\n", encoding="utf-8")
+            recorder = AgentUsageRecorder(root)
+
+            with activate_agent_usage(recorder):
+                record = record_reused_job(root, manifest_path, job["job_id"], "claude")
+
+            self.assertIsNotNone(record)
+            assert record is not None
+            self.assertIsNone(record["model"])
 
     def test_run_ids_are_unique_and_event_names_cannot_escape_the_run_directory(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:

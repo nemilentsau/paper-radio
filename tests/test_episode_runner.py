@@ -718,6 +718,43 @@ These papers are useful but incomplete. The listener should ask which comparison
                 ],
             )
 
+    def test_nested_episode_validation_does_not_reclassify_executed_review_as_reused(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paper_ids = ["arxiv-2604.01694"]
+            self._write_episode_manifest(root, paper_ids)
+            self._write_substantive_review(root, paper_ids[0])
+            self._write_review_manifest(root, paper_ids)
+            self._write_valid_episode_outputs(root, paper_ids)
+            review_manifest = root / "agent_jobs" / "manifests" / "reviews.jsonl"
+            review_job = load_jsonl(review_manifest)[0]
+
+            recorder = AgentUsageRecorder(root)
+            recorder.record_executed_job(
+                job=review_job,
+                manifest_path=review_manifest,
+                agent="codex",
+                model="gpt-5.6-sol",
+                stdout="",
+                stderr="",
+                returncode=0,
+                elapsed_seconds=1.0,
+            )
+            with (
+                activate_agent_usage(recorder),
+                patch(
+                    "paper_radio.episodes.runner.run_job",
+                    side_effect=AssertionError("current nested episode should not execute jobs"),
+                ),
+            ):
+                commands = run_episode("episodes/2026-05-12/01_peft", "codex", root=root)
+
+            records = load_jsonl(recorder.usage_log_path)
+            review_records = [record for record in records if record["kind"] == "review"]
+            self.assertEqual(commands, [])
+            self.assertEqual(len(review_records), 1)
+            self.assertEqual(review_records[0]["status"], "executed")
+
     def test_run_episode_repairs_missing_source_side_effects_without_rerunning_dossier(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
