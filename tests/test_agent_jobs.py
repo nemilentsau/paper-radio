@@ -18,6 +18,14 @@ class AgentJobsTest(unittest.TestCase):
 
     def test_contract_registry_maps_kinds_to_schema_paths_and_objects(self):
         self.assertEqual(
+            schema_path_for_kind("applied_candidate_assessment"),
+            "agent_jobs/schemas/applied-candidate-assessment.schema.json",
+        )
+        self.assertEqual(
+            schema_path_for_kind("applied_candidate_shortlist"),
+            "agent_jobs/schemas/applied-candidate-shortlist.schema.json",
+        )
+        self.assertEqual(
             schema_path_for_kind("candidate_shortlist"),
             "agent_jobs/schemas/candidate-shortlist.schema.json",
         )
@@ -40,6 +48,8 @@ class AgentJobsTest(unittest.TestCase):
             self.assertEqual(model, "gpt-5.6-sol")
             self.assertNotIn("mini", model)
 
+        self.assertEqual(contracts["applied_candidate_assessment"].codex_reasoning_effort, "high")
+        self.assertEqual(contracts["applied_candidate_shortlist"].codex_reasoning_effort, "high")
         self.assertEqual(contracts["candidate_shortlist"].codex_reasoning_effort, "high")
         self.assertEqual(contracts["episode_selection"].codex_reasoning_effort, "high")
         self.assertEqual(contracts["review"].codex_reasoning_effort, "high")
@@ -50,6 +60,8 @@ class AgentJobsTest(unittest.TestCase):
         self.assertFalse(hasattr(contracts["review"], "codex_ignore_user_config"))
 
     def test_schemas_define_standalone_paper_radio_records(self):
+        assessment_schema = self._schema(schema_path_for_kind("applied_candidate_assessment"))
+        applied_shortlist_schema = self._schema(schema_path_for_kind("applied_candidate_shortlist"))
         shortlist_schema = self._schema(schema_path_for_kind("candidate_shortlist"))
         selection_schema = self._schema(schema_path_for_kind("episode_selection"))
         review_schema = self._schema(schema_path_for_kind("review"))
@@ -58,6 +70,27 @@ class AgentJobsTest(unittest.TestCase):
         research_schema = self._schema(schema_path_for_kind("research_ideas"))
         memory_schema = self._schema(schema_path_for_kind("promote_memory"))
 
+        assessment_items = assessment_schema["properties"]["assessments"]["items"]["properties"]
+        self.assertEqual(assessment_schema["properties"]["assessments"]["maxItems"], 40)
+        self.assertEqual(
+            assessment_items["ai_role"]["enum"],
+            ["central", "supporting", "incidental", "none", "unclear"],
+        )
+        self.assertEqual(assessment_items["outcome"]["enum"], ["advance", "hold", "drop"])
+        self.assertEqual(applied_shortlist_schema["properties"]["selected_papers"]["maxItems"], 10)
+        diversity_exception = applied_shortlist_schema["properties"]["diversity_exception"]
+        self.assertEqual(
+            diversity_exception["required"],
+            [
+                "used",
+                "omitted_advance_lanes",
+                "stronger_selected_paper_ids",
+                "rationale",
+            ],
+        )
+        self.assertFalse(diversity_exception["additionalProperties"])
+        self.assertEqual(diversity_exception["properties"]["used"], {"type": "boolean"})
+        self.assertIn("diversity_exception", applied_shortlist_schema["required"])
         self.assertIn("selected_papers", shortlist_schema["required"])
         self.assertEqual(shortlist_schema["properties"]["selected_papers"]["maxItems"], 10)
         self.assertEqual(
@@ -124,6 +157,8 @@ class AgentJobsTest(unittest.TestCase):
 
             write_agent_job_artifacts(root)
 
+            self.assertTrue((root / "agent_jobs" / "schemas" / "applied-candidate-assessment.schema.json").exists())
+            self.assertTrue((root / "agent_jobs" / "schemas" / "applied-candidate-shortlist.schema.json").exists())
             self.assertTrue((root / "agent_jobs" / "schemas" / "candidate-shortlist.schema.json").exists())
             self.assertTrue((root / "agent_jobs" / "schemas" / "episode-selection.schema.json").exists())
             self.assertTrue((root / "agent_jobs" / "schemas" / "review-record.schema.json").exists())

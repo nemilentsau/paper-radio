@@ -6,8 +6,26 @@ from paper_radio.agents.contracts import manifest_path_for_kind
 from paper_radio.agents.jobs import find_job
 from paper_radio.agents.runner import run_job
 from paper_radio.core.config import PROJECT_ROOT
+from paper_radio.core.identifiers import (
+    validate_artifact_paper_id,
+    validate_run_date,
+    validate_safe_path_segment,
+)
 from paper_radio.core.io import read_json
 from paper_radio.core.paths import resolve_project_path
+from paper_radio.discovery.applied_assessment import (
+    AppliedAssessmentPlan,
+    AppliedPoolSummary,
+    build_applied_candidate_pool,
+    write_applied_assessment_job_manifests,
+)
+from paper_radio.discovery.applied_assessment import (
+    applied_artifact_namespace as _applied_artifact_namespace,
+)
+from paper_radio.discovery.applied_shortlist import (
+    read_applied_shortlist_paper_ids,
+    write_applied_shortlist_job_manifest,
+)
 from paper_radio.discovery.enrichment import enrich_candidate_batch
 from paper_radio.discovery.presets import (
     DEFAULT_DISCOVERY_PAGE_SIZE,
@@ -45,6 +63,11 @@ class DailyRunReport:
     run_date: str
     preset: str
     candidate_path: Path
+    applied_assessment_job_ids: list[str]
+    applied_assessment_paths: list[Path]
+    applied_assessment_jobs_run: int
+    applied_pool_path: Path | None
+    applied_pool_counts: dict[str, int]
     candidate_shortlist_job_id: str | None
     candidate_shortlist_path: Path | None
     candidate_shortlist_job_run: bool
@@ -69,6 +92,15 @@ class DailyRunReport:
             "run_date": self.run_date,
             "preset": self.preset,
             "candidate_path": self.candidate_path.as_posix(),
+            "applied_assessment_job_ids": self.applied_assessment_job_ids,
+            "applied_assessment_paths": [
+                path.as_posix() for path in self.applied_assessment_paths
+            ],
+            "applied_assessment_jobs_run": self.applied_assessment_jobs_run,
+            "applied_pool_path": (
+                self.applied_pool_path.as_posix() if self.applied_pool_path else None
+            ),
+            "applied_pool_counts": self.applied_pool_counts,
             "candidate_shortlist_job_id": self.candidate_shortlist_job_id,
             "candidate_shortlist_path": (
                 self.candidate_shortlist_path.as_posix() if self.candidate_shortlist_path else None
@@ -100,31 +132,193 @@ def default_daily_title(run_date: str) -> str:
 
 
 def _remove_path(path: Path) -> None:
-    if path.is_dir():
+    if path.is_symlink():
+        path.unlink()
+    elif path.is_dir():
         shutil.rmtree(path)
     elif path.exists():
         path.unlink()
 
 
-def _remove_candidate_batch(path: Path) -> None:
+def _validated_owned_date_directory(
+    root: Path,
+    base_parts: tuple[str, ...],
+    run_date: str,
+    label: str,
+) -> Path:
+    run_date = validate_run_date(run_date)
+    resolved_root = root.resolve()
+    base = resolved_root.joinpath(*base_parts)
+    date_directory = base / run_date
+    try:
+        if base.is_symlink() or base.exists() and not base.is_dir():
+            raise RuntimeError(f"owned base is redirected or not a directory: {base}")
+        if base.resolve(strict=False) != base:
+            raise RuntimeError(f"owned base resolves unexpectedly: {base}")
+        if date_directory.is_symlink() or date_directory.exists() and not date_directory.is_dir():
+            raise RuntimeError(f"date directory is redirected or not a directory: {date_directory}")
+        if date_directory.resolve(strict=False) != date_directory:
+            raise RuntimeError(f"date directory resolves unexpectedly: {date_directory}")
+    except (OSError, RuntimeError) as error:
+        raise RuntimeError(f"{label} namespace is unsafe") from error
+    return date_directory
+
+
+def _remove_owned_leaf(parent: Path, leaf_name: str, label: str) -> None:
+    leaf_name = validate_safe_path_segment(leaf_name, f"{label} leaf")
+    path = parent / leaf_name
+    if path.is_symlink():
+        path.unlink()
+        return
+    try:
+        if path.resolve(strict=False) != path:
+            raise RuntimeError(f"owned leaf resolves unexpectedly: {path}")
+    except (OSError, RuntimeError) as error:
+        raise RuntimeError(f"{label} target is unsafe") from error
     _remove_path(path)
-    _remove_path(path.with_suffix(".md"))
+
+
+def _remove_candidate_batch(root: Path, path: Path, run_date: str) -> None:
+    date_directory = _validated_owned_date_directory(
+        root,
+        ("data", "candidates"),
+        run_date,
+        "candidate cleanup",
+    )
+    candidate_path = resolve_project_path(root.resolve(), path)
+    try:
+        candidate_parent = candidate_path.parent.resolve(strict=False)
+    except (OSError, RuntimeError) as error:
+        raise RuntimeError("candidate cleanup path is unsafe") from error
+    if candidate_parent != date_directory:
+        raise RuntimeError(f"candidate cleanup path is outside its owned date directory: {path}")
+    candidate_name = validate_safe_path_segment(candidate_path.name, "candidate cleanup filename")
+    _remove_owned_leaf(date_directory, candidate_name, "candidate cleanup")
+    _remove_owned_leaf(date_directory, Path(candidate_name).with_suffix(".md").name, "candidate cleanup")
+
+
+def _remove_episode_artifacts(root: Path, run_date: str, episode_slug: str) -> None:
+    episode_slug = validate_safe_path_segment(episode_slug, "episode_slug")
+    date_directory = _validated_owned_date_directory(
+        root,
+        ("episodes",),
+        run_date,
+        "episode cleanup",
+    )
+    _remove_owned_leaf(date_directory, episode_slug, "episode cleanup")
 
 
 def _candidate_paper_ids(candidate_path: Path) -> list[str]:
-    return [str(candidate["paper_id"]) for candidate in read_json(candidate_path)]
+    return [validate_artifact_paper_id(candidate["paper_id"]) for candidate in read_json(candidate_path)]
+
+
+def _existing_candidate_paper_ids(candidate_path: Path) -> list[str]:
+    if not candidate_path.exists():
+        return []
+    try:
+        return _candidate_paper_ids(candidate_path)
+    except (KeyError, OSError, TypeError, UnicodeError, ValueError):
+        return []
 
 
 def _remove_candidate_artifacts(root: Path, paper_ids: list[str]) -> None:
+    owned_relative_bases = (
+        Path("data/papers"),
+        Path("data/papers/pdfs"),
+        Path("data/papers/fulltext"),
+        Path("data/reviews"),
+    )
+    try:
+        resolved_root = root.resolve()
+        resolved_bases: dict[Path, Path] = {}
+        for relative_base in owned_relative_bases:
+            owned_base = root / relative_base
+            if (
+                owned_base.is_symlink()
+                or owned_base.exists()
+                and not owned_base.is_dir()
+            ):
+                raise RuntimeError(f"Owned artifact directory is not usable: {owned_base}")
+            resolved_base = owned_base.resolve(strict=False)
+            if resolved_base != resolved_root / relative_base:
+                raise RuntimeError(f"Owned artifact directory is redirected: {owned_base}")
+            resolved_bases[owned_base] = resolved_base
+    except (OSError, RuntimeError, ValueError) as error:
+        raise RuntimeError(
+            "Candidate cleanup owned artifact directory must resolve inside the project root"
+        ) from error
+
     for paper_id in paper_ids:
-        for path in (
-            root / "data" / "papers" / f"{paper_id}.json",
-            root / "data" / "papers" / f"{paper_id}.md",
-            root / "data" / "papers" / "pdfs" / f"{paper_id}.pdf",
-            root / "data" / "papers" / "fulltext" / f"{paper_id}.txt",
-            root / "data" / "reviews" / f"{paper_id}.json",
+        paper_id = validate_artifact_paper_id(paper_id)
+        for owned_base, filename in (
+            (root / "data" / "papers", f"{paper_id}.json"),
+            (root / "data" / "papers", f"{paper_id}.md"),
+            (root / "data" / "papers" / "pdfs", f"{paper_id}.pdf"),
+            (root / "data" / "papers" / "fulltext", f"{paper_id}.txt"),
+            (root / "data" / "reviews", f"{paper_id}.json"),
         ):
+            path = owned_base / filename
+            try:
+                if path.is_symlink():
+                    path.unlink()
+                    continue
+                if path.resolve().parent != resolved_bases[owned_base]:
+                    raise RuntimeError(
+                        f"Candidate cleanup target escapes owned artifact directory: {path}"
+                    )
+            except (OSError, RuntimeError) as error:
+                raise RuntimeError(f"Cannot safely clean candidate artifact: {path}") from error
             _remove_path(path)
+
+
+def _validate_applied_artifact_namespace(output_name: str) -> str:
+    try:
+        return validate_safe_path_segment(output_name, "applied artifact namespace")
+    except ValueError as error:
+        raise ValueError(f"Unsafe applied artifact namespace: {output_name!r}") from error
+
+
+def _validated_applied_candidate_namespace(
+    root: Path,
+    candidate_path: Path,
+    run_date: str,
+) -> str:
+    try:
+        namespace = _applied_artifact_namespace(root, candidate_path, run_date)
+    except ValueError as error:
+        raise ValueError(
+            f"Unsafe applied artifact namespace for candidate path: {candidate_path}"
+        ) from error
+    return _validate_applied_artifact_namespace(namespace)
+
+
+def _remove_applied_triage_artifacts(
+    root: Path,
+    run_date: str,
+    output_name: str,
+) -> None:
+    run_date = validate_run_date(run_date)
+    output_name = _validate_applied_artifact_namespace(output_name)
+    owned_specs = (
+        ("applied-assessments", output_name),
+        ("applied-pools", f"{output_name}.json"),
+        ("shortlists", f"{output_name}.json"),
+        ("evidence", f"{output_name}.json"),
+    )
+    targets = [
+        (
+            _validated_owned_date_directory(
+                root,
+                ("data", "triage", base_name),
+                run_date,
+                "applied cleanup",
+            ),
+            leaf_name,
+        )
+        for base_name, leaf_name in owned_specs
+    ]
+    for parent, leaf_name in targets:
+        _remove_owned_leaf(parent, leaf_name, "applied cleanup")
 
 
 def _ensure_candidate_batch(
@@ -143,7 +337,7 @@ def _ensure_candidate_batch(
     preset = load_discovery_preset(root, preset_name)
     resolved_candidate_path = candidate_path_for_preset(root, preset, run_date)
     if fresh:
-        _remove_candidate_batch(resolved_candidate_path)
+        _remove_candidate_batch(root, resolved_candidate_path, run_date)
     if resolved_candidate_path.exists() and not fresh:
         return resolved_candidate_path, True
     fetched_paths = fetch_candidates_for_preset(
@@ -221,6 +415,74 @@ def _ensure_candidate_shortlist(
     return plan.job_id, output_path, job_run, read_candidate_shortlist_paper_ids(output_path)
 
 
+def _ensure_applied_pool(
+    root: Path,
+    candidate_path: Path,
+    run_date: str,
+    agent: str,
+    fresh: bool,
+) -> tuple[AppliedPoolSummary, list[AppliedAssessmentPlan], int]:
+    plans = write_applied_assessment_job_manifests(
+        root,
+        candidate_path,
+        run_date=run_date,
+    )
+    if not plans:
+        raise RuntimeError(f"No applied assessment jobs were planned for daily run {run_date}")
+    jobs_run = 0
+    assessment_paths: list[Path] = []
+    for plan in plans:
+        output_path = resolve_project_path(root, plan.output_path)
+        assessment_paths.append(output_path)
+        jobs_run += int(
+            _ensure_agent_output(
+                root=root,
+                manifest_kind="applied_candidate_assessment",
+                job_id=plan.job_id,
+                output_path=output_path,
+                agent=agent,
+                fresh=fresh,
+            )
+        )
+    summary = build_applied_candidate_pool(
+        root,
+        candidate_path,
+        assessment_paths,
+        run_date=run_date,
+    )
+    return summary, plans, jobs_run
+
+
+def _ensure_applied_shortlist(
+    root: Path,
+    pool: AppliedPoolSummary,
+    episode_type: str,
+    agent: str,
+    fresh: bool,
+) -> tuple[str, Path, bool, list[str]]:
+    plan = write_applied_shortlist_job_manifest(
+        root,
+        pool.pool_path,
+        list(pool.assessment_paths),
+        episode_type=episode_type,
+    )
+    output_path = resolve_project_path(root, plan.output_path)
+    job_run = _ensure_agent_output(
+        root=root,
+        manifest_kind="applied_candidate_shortlist",
+        job_id=plan.job_id,
+        output_path=output_path,
+        agent=agent,
+        fresh=fresh,
+    )
+    return (
+        plan.job_id,
+        output_path,
+        job_run,
+        read_applied_shortlist_paper_ids(output_path),
+    )
+
+
 def _stage_shortlisted_candidates_for_review(
     root: Path,
     candidate_path: Path,
@@ -236,7 +498,8 @@ def _stage_shortlisted_candidates_for_review(
     for candidate in candidates:
         if not isinstance(candidate, dict):
             raise ValueError(f"Expected candidate object in {candidate_path}")
-        candidates_by_id[str(candidate["paper_id"])] = candidate
+        candidate_paper_id = validate_artifact_paper_id(candidate.get("paper_id"))
+        candidates_by_id[candidate_paper_id] = candidate
 
     used_paper_ids = (
         set(find_episode_paper_usage(root, exclude_episode_path=exclude_episode_path))
@@ -245,7 +508,8 @@ def _stage_shortlisted_candidates_for_review(
     )
     review_paper_ids: list[str] = []
     missing_paper_ids: list[str] = []
-    for paper_id in paper_ids:
+    for raw_paper_id in paper_ids:
+        paper_id = validate_artifact_paper_id(raw_paper_id)
         if paper_id in used_paper_ids:
             continue
         candidate = candidates_by_id.get(paper_id)
@@ -309,16 +573,43 @@ def run_daily(
     episode_paper_limit: int | None = None,
     skip_enrichment: bool = False,
 ) -> DailyRunReport:
-    if not run_date:
-        raise ValueError("run_date is required")
+    run_date = validate_run_date(run_date)
     preset = load_discovery_preset(root, preset_name)
-    selected_episode_slug = episode_slug or preset.default_episode_slug
+    applied_artifact_namespace: str | None = None
+    if preset.name == "applied":
+        namespace_source = (
+            _validated_applied_candidate_namespace(root, candidate_path, run_date)
+            if candidate_path is not None
+            else preset.output_name
+        )
+        applied_artifact_namespace = _validate_applied_artifact_namespace(
+            namespace_source
+        )
+    selected_episode_slug = validate_safe_path_segment(
+        episode_slug if episode_slug is not None else preset.default_episode_slug,
+        "episode_slug",
+    )
     selected_episode_type = episode_type or preset.default_episode_type
     selected_title = title or preset.title_for_run_date(run_date)
     episode_path = Path("episodes") / run_date / selected_episode_slug
+    if candidate_path is not None:
+        _candidate_paper_ids(resolve_project_path(root, candidate_path))
 
     if fresh:
-        _remove_path(root / episode_path)
+        _remove_episode_artifacts(root, run_date, selected_episode_slug)
+        if preset.name == "applied" and candidate_path is None:
+            if applied_artifact_namespace is None:
+                raise AssertionError("Applied artifact namespace was validated")
+            existing_candidate_path = candidate_path_for_preset(root, preset, run_date)
+            _remove_candidate_artifacts(
+                root,
+                _existing_candidate_paper_ids(existing_candidate_path),
+            )
+            _remove_applied_triage_artifacts(
+                root,
+                run_date,
+                applied_artifact_namespace,
+            )
 
     resolved_candidate_path, reused_candidate_batch = _ensure_candidate_batch(
         root=root,
@@ -331,9 +622,23 @@ def run_daily(
         preset_name=preset_name,
         candidate_path=candidate_path,
     )
+    if preset.name == "applied":
+        applied_artifact_namespace = _validated_applied_candidate_namespace(
+            root,
+            resolved_candidate_path,
+            run_date,
+        )
     candidate_paper_ids = _candidate_paper_ids(resolved_candidate_path)
     if fresh:
         _remove_candidate_artifacts(root, candidate_paper_ids)
+        if preset.name == "applied" and candidate_path is not None:
+            if applied_artifact_namespace is None:
+                raise AssertionError("Applied artifact namespace was validated")
+            _remove_applied_triage_artifacts(
+                root,
+                run_date,
+                applied_artifact_namespace,
+            )
     if not candidate_paper_ids:
         raise RuntimeError(f"No candidate papers were pulled for daily run {run_date}")
 
@@ -344,26 +649,55 @@ def run_daily(
             f"pulled {len(candidate_paper_ids)} papers, need at least {minimum_candidate_pool_size}"
         )
 
-    if not skip_enrichment:
-        enrich_candidate_batch(
+    if preset.name == "applied":
+        pool, assessment_plans, assessment_jobs_run = _ensure_applied_pool(
             root,
             resolved_candidate_path,
-            fresh=fresh,
-            include_hf=True,
+            run_date,
+            agent,
+            fresh,
+        )
+        triage_candidate_path = pool.pool_path
+        if not skip_enrichment:
+            enrich_candidate_batch(
+                root,
+                triage_candidate_path,
+                fresh=fresh,
+                include_hf=True,
+            )
+        shortlist_result = _ensure_applied_shortlist(
+            root,
+            pool,
+            selected_episode_type,
+            agent,
+            fresh,
+        )
+    else:
+        pool = None
+        assessment_plans = []
+        assessment_jobs_run = 0
+        triage_candidate_path = resolved_candidate_path
+        if not skip_enrichment:
+            enrich_candidate_batch(
+                root,
+                triage_candidate_path,
+                fresh=fresh,
+                include_hf=True,
+            )
+        shortlist_result = _ensure_candidate_shortlist(
+            root,
+            triage_candidate_path,
+            selected_episode_type,
+            agent,
+            fresh,
         )
 
     candidate_shortlist_job_id, candidate_shortlist_path, candidate_shortlist_job_run, shortlisted_paper_ids = (
-        _ensure_candidate_shortlist(
-            root=root,
-            candidate_path=resolved_candidate_path,
-            episode_type=selected_episode_type,
-            agent=agent,
-            fresh=fresh,
-        )
+        shortlist_result
     )
     review_candidate_paper_ids = _stage_shortlisted_candidates_for_review(
         root,
-        resolved_candidate_path,
+        triage_candidate_path,
         shortlisted_paper_ids,
         exclude_episode_path=episode_path,
         dedupe_against_episode_manifests=reused_candidate_batch,
@@ -418,6 +752,15 @@ def run_daily(
         run_date=run_date,
         preset=preset_name,
         candidate_path=resolved_candidate_path,
+        applied_assessment_job_ids=[plan.job_id for plan in assessment_plans],
+        applied_assessment_paths=(
+            [resolve_project_path(root, path) for path in pool.assessment_paths]
+            if pool is not None
+            else []
+        ),
+        applied_assessment_jobs_run=assessment_jobs_run,
+        applied_pool_path=pool.pool_path if pool is not None else None,
+        applied_pool_counts=dict(pool.counts) if pool is not None else {},
         candidate_shortlist_job_id=candidate_shortlist_job_id,
         candidate_shortlist_path=candidate_shortlist_path,
         candidate_shortlist_job_run=candidate_shortlist_job_run,

@@ -3,10 +3,62 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from paper_radio.records.papers import PaperRecord, normalize_arxiv_paper_id, write_paper_record
+from paper_radio.records.papers import (
+    PaperRecord,
+    load_paper_record,
+    normalize_arxiv_paper_id,
+    paper_json_path,
+    paper_markdown_path,
+    write_paper_record,
+)
 
 
 class PaperRecordTest(unittest.TestCase):
+    def test_paper_artifact_helpers_reject_unsafe_ids_before_filesystem_access(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "project"
+            root.mkdir()
+            escaped = Path(tmp) / "escaped-paper.json"
+            for operation in (
+                lambda: paper_json_path(root, "../../../escaped-paper"),
+                lambda: paper_markdown_path(root, "../../../escaped-paper"),
+                lambda: load_paper_record(root, "../../../escaped-paper"),
+            ):
+                with self.subTest(operation=operation), self.assertRaisesRegex(ValueError, "paper_id"):
+                    operation()
+            self.assertFalse(escaped.exists())
+
+    def test_write_paper_record_rejects_unsafe_id_before_creating_directories(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "project"
+            root.mkdir()
+            paper = PaperRecord.from_dict(
+                {
+                    **PaperRecord(
+                        paper_id="paper-safe",
+                        source="arxiv",
+                        source_id="safe",
+                        title="Safe",
+                        authors=("Ada",),
+                        abstract="Abstract",
+                        published_at="2026-07-11",
+                        updated_at="2026-07-11",
+                        categories=("cs.AI",),
+                        pdf_url="https://example.test/p.pdf",
+                        abs_url="https://example.test/p",
+                        source_types=("arxiv",),
+                        status="candidate",
+                    ).to_dict(),
+                    "paper_id": "../../../escaped-paper",
+                }
+            )
+
+            with self.assertRaisesRegex(ValueError, "paper_id"):
+                write_paper_record(root, paper)
+
+            self.assertFalse((root / "data").exists())
+            self.assertFalse((Path(tmp) / "escaped-paper.json").exists())
+
     def test_normalize_arxiv_paper_id_removes_version_and_uses_repo_safe_id(self):
         self.assertEqual(normalize_arxiv_paper_id("2604.01694v2"), "arxiv-2604.01694")
         self.assertEqual(normalize_arxiv_paper_id("cs/0607105v1"), "arxiv-cs-0607105")

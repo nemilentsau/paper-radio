@@ -1,252 +1,231 @@
-# Applied Domain LLM Plan
+# Applied-Domain Discovery and Triage
 
-## Goal
+## Production Decision
 
-Add an applied-domain lane for papers where LLMs or foundation models are used inside practical domain workflows.
+The applied lane discovers papers from non-AI domain categories first, then
+uses complete abstracts to decide whether AI has a substantive role in the
+domain workflow. An arXiv AI/ML cross-list is evidence, not an admission rule.
 
-This is not a general "more papers" expansion. The goal is to find papers where the interesting question is:
-
-**Does the model help with a real domain task, under validation that would matter to domain experts?**
-
-The first version should stay arXiv-only and reuse the existing Paper Radio pipeline after candidate selection.
-
-## Why This Comes Next
-
-The memory-aware daily run now works. Before adding Hugging Face trends, lab blogs, PubMed, OpenAlex, or other source systems, we should test whether Paper Radio can evaluate applied LLM use cases with better domain-specific judgment.
-
-This gives us broader coverage without increasing deep-review cost or building a multi-source discovery platform too early.
-
-## First Episode Type
-
-Use a new episode type:
+The implemented production order is:
 
 ```text
-applied_domain_ml_roundup
+domain-only submitted-date discovery
+-> complete abstract assessment for every candidate
+-> advance/hold pool
+-> affiliation/venue/popularity enrichment
+-> applied editorial shortlist (maximum 10)
+-> isolated PDF reviews
+-> review-backed episode selection and dossier
 ```
 
-Default discovery now uses a ten-preset portfolio and narrows only when a run
-explicitly asks for one subset.
-Each preset queries arXiv as `(non-AI domain categories) AND (AI/ML
-categories)`, then leaves the actual applied-ML judgment to the shared
-candidate-shortlist and review-backed selection jobs.
+This changes only the applied preset. The generic frontier discovery,
+enrichment, candidate-shortlist, review, selection, and dossier path is
+unchanged.
 
-## Core Selection Question
+## Why This Boundary Exists
 
-For each candidate, ask:
+The old applied query required both a domain category and an AI/ML category.
+That excluded substantive applications submitted only to medicine, biology,
+chemistry, materials, climate, finance, robotics, security, or other domain
+categories. Removing the cross-list gate makes discovery lossless for the
+configured domain portfolio, but it also makes the candidate universe noisier.
+
+The abstract assessment is the explicit relevance boundary. It runs before
+affiliation, venue, and popularity enrichment so prestige does not decide
+whether a paper actually uses AI. Only papers with an `advance` or `hold`
+assessment consume enrichment and shortlist capacity. Full PDF review remains
+the evidence boundary for final research and podcast scores.
+
+## Stage 1: Complete Domain Discovery
+
+The applied preset queries ten domain lanes from
+`config/discovery_presets.yaml`:
+
+1. bio, medicine, and clinical workflows;
+2. clinical translation, medical imaging, and biomedical workflows;
+3. chemistry and materials;
+4. earth, climate, and weather;
+5. finance and economic modeling;
+6. remote sensing and geospatial work;
+7. robotics, autonomy, and control;
+8. scientific discovery;
+9. security, software, and infrastructure operations; and
+10. social, policy, education, and human systems.
+
+Production discovery exhausts the submitted-date window for every configured
+query. It deduplicates by normalized paper ID while preserving every matching
+lane in `candidate_queries`. `--page-size` controls arXiv request pagination;
+it does not change the semantic candidate universe. Candidate, shortlist,
+review, or episode limits must never be used as discovery caps.
+
+With `--candidate-date`, the date is exact and does not fall back to earlier
+days. Without it, the existing D-1/D-2/D-3 fallback policy still applies after
+each date window is fully exhausted.
+
+## Stage 2: Assess Every Complete Abstract
+
+Every unique candidate is assessed from its full title, abstract, authors,
+categories, and domain-lane metadata. Candidates are assigned a deterministic
+primary lane while retaining all matched lanes. Each lane is sorted by paper
+ID and partitioned into jobs containing at most 40 candidates.
+
+**Forty is an agent-context partition, not a production candidate cap.** A run
+cannot build the pool until every candidate appears exactly once across all
+validated assessment outputs.
+
+Each assessment records:
+
+- the role of AI: `central`, `supporting`, `incidental`, `none`, or `unclear`;
+- the domain workflow and the affected decision or step;
+- the visible domain baseline and validation setting;
+- practical stakes and risk flags;
+- separate preliminary research and podcast score estimates;
+- confidence, rationale, and an `advance`, `hold`, or `drop` outcome.
+
+Outcomes mean:
+
+- `advance`: AI is central or substantively supporting a real workflow, with
+  enough abstract evidence to justify further inspection;
+- `hold`: substantive use is plausible but cannot be resolved from the
+  abstract alone; and
+- `drop`: AI is absent or incidental, or the paper is generic methodology with
+  superficial domain framing.
+
+Assessment outputs are validated for schema, completeness, exact paper and
+lane lineage, duplicate or unknown IDs, placeholders, and substantive fields.
+Missing, invalid, truncated, or incomplete assessment output stops the run.
+
+## Stage 3: Build the Qualified Pool
+
+The pool joins each `advance` and `hold` assessment to the unchanged original
+candidate record. `drop` papers never enter the pool, but remain auditable in
+the immutable candidate batch and assessment artifacts. They are not silently
+deleted and are never used to fill a numerical target.
+
+The run stops if the completed assessment set contains no `advance` paper.
+`hold` papers cannot form an episode by themselves. Rebuilding an unchanged
+pool is idempotent and preserves existing enrichment fields; a changed
+assessment rebuilds the base pool atomically without corrupting a prior valid
+artifact.
+
+## Stage 4: Enrich Only Qualified Candidates
+
+The existing affiliation, trusted-organization, venue, and Hugging Face
+enrichment operates on the `advance`/`hold` pool. This avoids spending network
+and parsing work on candidates already judged irrelevant.
+
+Institution and venue are quality priors, not admission gates. Hugging Face
+attention is a popularity signal, not a research-quality signal. Missing or
+failed enrichment stays visible and is not treated as negative evidence.
+
+## Stage 5: Select the Applied Review Portfolio
+
+The applied shortlist consumes the enriched pool, validated assessment files,
+and compact prior episode-angle history. It selects no more than ten papers for
+isolated PDF review.
+
+The validated portfolio rules are:
+
+- select primarily from `advance`;
+- admit at most two `hold` papers, and only for real uncertainty, exploration,
+  contrast, or critique value;
+- keep a strict `advance` majority: selected `advance` papers must outnumber
+  selected `hold` papers;
+- never select a `drop` paper or an ID outside the qualified pool;
+- when at least three lanes contain advances and at least three papers are
+  selected, preserve at least three primary lanes unless doing so would
+  displace clearly stronger applied work;
+- make any stronger-work diversity exception explicit and auditable in the
+  shortlist rather than silently collapsing the portfolio to fewer lanes;
+- keep research quality and podcast value separate; and
+- select fewer than ten rather than spend review budget on irrelevant work.
+
+The validator checks maximum selection size, hold count, pool membership,
+primary-lane diversity or an explicit stronger-work exception, structured
+applied evidence, and exact pool/assessment lineage. Prompt prose is not the
+only enforcement boundary.
+
+Every shortlist therefore includes a required `diversity_exception` object.
+The ordinary state is exactly `used: false` with empty omitted-lane and
+stronger-paper lists plus an empty rationale. A used exception is accepted only
+when the diversity rule applies and the selection spans fewer than three
+primary lanes; it must name the exact omitted advance lanes, identify the
+selected `advance` papers from an overrepresented lane whose stronger evidence
+would be displaced. It must name one valid stronger paper for every replacement
+needed to restore three selected primary lanes, and provide a rationale of at
+least 80 characters that mentions every omitted lane and stronger selected
+paper ID verbatim.
+
+## Stage 6: Preserve Review-Backed Production
+
+Only shortlisted papers are staged, fetched, and reviewed. Each PDF review
+runs in its existing isolated workspace with only the declared paper inputs and
+review schema. The full reviews, not the abstract estimates, determine the
+research and podcast scores used by episode selection.
+
+The ordered downstream runner is unchanged:
+
+1. validate every required isolated review;
+2. select durable memory cards;
+3. create one factual episode source dossier;
+4. prepare the NotebookLM research dossier and handoff;
+5. run research-idea and memory-promotion jobs unless dossier-only mode was
+   requested.
+
+NotebookLM remains the final audio renderer. The dossier contains factual
+source material, critique, and citations rather than dialogue or host banter.
+
+## Artifacts and Resumption
+
+Applied runs create these local, schema-shaped artifacts:
 
 ```text
-Is the LLM or foundation model part of a real domain workflow, or is this just a generic benchmark with domain vocabulary?
+data/candidates/<run-date>/arxiv_applied_domain.json
+data/triage/applied-assessments/<run-date>/arxiv_applied_domain/<lane>-<chunk>.json
+data/triage/applied-pools/<run-date>/arxiv_applied_domain.json
+data/triage/shortlists/<run-date>/arxiv_applied_domain.json
+data/reviews/<paper-id>.json
+episodes/<run-date>/02_applied_domain_ml_roundup/
 ```
 
-Good applied-domain candidates usually involve at least one of:
+Assessment job IDs, chunk paths, pool paths, and shortlist paths are
+deterministic. A normal rerun reuses valid assessment and shortlist outputs.
+Pool reconstruction preserves enrichment when its base candidate and
+assessment lineage is unchanged. A failed job leaves prior valid artifacts
+available for resumption.
 
-- retrieval or search over domain evidence
-- extraction from domain documents or records
-- multimodal perception in a domain setting
-- decision support
-- planning or protocol generation
-- simulation, analysis, or workflow control
-- hypothesis generation or literature synthesis
-- human expert collaboration
+`--fresh` removes only owned artifacts derived from that applied run date:
+candidate batch, assessment outputs, pool, shortlist, staged sources, reviews,
+and episode artifacts. Generated candidate batches, triage records, reviews,
+job manifests, PDFs, full text, and `script.json` remain untracked.
 
-Weak candidates often look like:
+## Production Command
 
-- "we prompted GPT on a benchmark"
-- no domain expert baseline
-- no realistic deployment point
-- no leakage analysis
-- no safety/error analysis
-- domain labels but generic ML validation
+Use `daily-run`; do not assemble an episode through low-level `run-job` calls.
+For the July 9, 2026 exact submitted-date window:
 
-## Initial Domain Buckets
-
-The original applied-domain sketch used these four broad buckets. The current
-implementation expands this into the ten configured presets listed later in this
-document.
-
-### Bio, Medicine, Clinical
-
-Candidate categories:
-
-- `q-bio.*`
-- `cs.CL`
-- `cs.AI`
-- `cs.CV`
-- `stat.ML`
-
-Shortlisting is handled from title, abstract, categories, and
-source metadata. Do not hard-filter this bucket with fixed abstract keywords.
-
-### Chemistry And Materials
-
-Candidate categories:
-
-- `physics.chem-ph`
-- `cond-mat.mtrl-sci`
-- `cs.LG`
-- `stat.ML`
-
-Shortlisting is handled from title, abstract, categories, and
-source metadata. Do not hard-filter this bucket with fixed abstract keywords.
-
-### Finance And Economic Modeling
-
-Candidate categories:
-
-- `q-fin.*`
-- `econ.*`
-- `cs.AI`
-- `stat.ML`
-
-Shortlisting is handled from title, abstract, categories, and
-source metadata. Do not hard-filter this bucket with fixed abstract keywords.
-
-### Scientific Literature And Discovery
-
-Candidate categories:
-
-- `cs.CL`
-- `cs.AI`
-- `cs.IR`
-- `stat.ML`
-- `q-bio.QM`
-
-Shortlisting is handled from title, abstract, categories, and
-source metadata. Do not hard-filter this bucket with fixed abstract keywords.
-
-## V1 Discovery Strategy
-
-Keep discovery simple.
-
-1. Pull a larger arXiv candidate batch from selected domain categories.
-2. Require both a non-AI domain category and an AI/ML category for the preset.
-3. Keep a bounded recent category pool per preset, then dedupe across presets.
-4. Let Codex or Claude shortlist decide whether the paper is actually applied ML.
-5. Shortlist cheaply from title, abstract, category, source signals, and memory overlap.
-6. Fetch and review the shortlisted papers.
-7. Select final episode papers from the completed reviews.
-8. Run the existing production pipeline unchanged:
-   - fetch sources
-   - review records
-   - memory-card selection
-   - dossier
-   - NotebookLM bundle
-   - memory note
-   - promote-memory
-
-Do not fetch and parse every raw candidate PDF; fetch the shortlisted papers.
-
-## Candidate Scoring Signals
-
-Triage should score applied candidates on:
-
-- domain workflow concreteness
-- domain validation quality
-- relevance to current Paper Radio memory cards
-- practical stakes
-- quality of baselines
-- evidence of real users, experts, or deployment setting
-- likely critique value
-- podcast value
-
-Negative signals:
-
-- only prompt engineering
-- only synthetic tasks
-- no expert baseline
-- no uncertainty/error analysis
-- no domain-specific validation
-- possible data leakage
-- benchmark-only framing
-- broad deployment claims from narrow evidence
-
-## Review Prompt Additions
-
-Applied-domain review records should still use the existing review schema, but the prompt should ask the reviewer to address:
-
-- What is the domain workflow?
-- Who is the implied user?
-- What decision, action, or scientific step does the model affect?
-- Is the model doing retrieval, extraction, planning, perception, generation, or decision support?
-- What is the domain baseline?
-- Is there an expert or prior-system comparison?
-- Is validation prospective, retrospective, simulated, benchmark-only, or human-adjudicated?
-- Could the model be using privileged evidence, leakage, or benchmark artifacts?
-- What would a domain expert find missing?
-- What failure would matter in the real workflow?
-
-## Episode Shape
-
-The first applied-domain episode should not try to be a complete field survey.
-
-Good first episode structure:
-
-1. One anchor paper with a concrete workflow.
-2. Two to four comparison papers around similar workflows.
-3. One flawed-but-interesting paper that exposes a recurring applied-domain problem.
-4. One meta segment about validation standards.
-
-Possible episode thesis:
-
-```text
-LLMs look most useful in applied domains when they improve evidence access, workflow control, or expert productivity, but the evidence often collapses if validation is only retrospective, benchmark-style, or tool-privileged.
+```bash
+uv run python -m paper_radio.cli daily-run \
+  --run-date 2026-07-11 \
+  --candidate-date 2026-07-09 \
+  --preset applied \
+  --agent codex \
+  --fresh
 ```
 
-## Memory Promotion Opportunities
+Do not pass `--max-candidates-per-query` or any other candidate-universe cap in
+production. Stop before downstream review when discovery produces an
+implausibly small universe, assessment coverage is incomplete, the pool has no
+advance papers, shortlist validation fails, or Codex isolation is violated.
 
-Applied-domain runs should create durable memory only when the lesson is reusable.
+Monitor candidate and assessment counts, outcome counts, qualified-pool size,
+selected lanes and hold count, enrichment failures, clean-home behavior,
+runtime and token use, review validation, and final dossier completion.
 
-Likely durable card themes:
+## Deferred Scope
 
-- `clinical-evidence-access`
-- `domain-validation`
-- `privileged-evidence`
-- `retrospective-leakage`
-- `expert-baselines`
-- `llm-as-workflow-interface`
-- `scientific-agent-evaluation`
-
-Do not promote one-off domain facts unless they change how future papers should be evaluated.
-
-## V1 Implementation Tasks
-
-Status: first slice implemented and wired into `daily-run`.
-
-1. Add a documented applied-domain preset. Done: ten presets are available.
-2. Add or reuse CLI flags for domain categories and preset selection. Done via `candidate-preset --preset applied`.
-3. Add applied-domain shortlist prompt guidance. Done.
-4. Add applied-domain review prompt guidance. Done.
-5. Add tests that category-pulled jobs do not include stale deterministic filter fields. Done.
-
-Next implementation step:
-
-6. Run more explicit applied-domain episodes through `daily-run --preset applied`.
-7. Inspect whether selected papers are actually domain-useful, not just category matches.
-8. Adjust categories, presets, shortlist guidance, and review prompts before adding new sources.
-
-## Deferred
-
-Do not build these yet:
-
-- PubMed / Europe PMC connector
-- OpenAlex or Semantic Scholar connector
-- ChemRxiv connector
-- HF trend merger
-- lab blog ingestion
-- portfolio selector across source types
-- embeddings or full RAG for candidate discovery
-
-These become useful after the arXiv applied-domain lane shows what kinds of papers we actually want.
-
-## Success Criteria
-
-The first applied-domain run is successful if:
-
-- it finds papers that are not just core ML benchmarks
-- the dossier identifies concrete workflows
-- review records separate ML novelty from domain usefulness
-- weak papers fail for domain-specific reasons, not vague quality reasons
-- the episode can explain why validation matters in the domain
-- memory either updates a reusable card or explicitly no-ops
-
-The run does not need perfect coverage. It only needs to prove that Paper Radio can evaluate applied LLM use cases without losing its claim-versus-evidence discipline.
+This implementation does not add PubMed, OpenAlex, Semantic Scholar, ChemRxiv,
+Hugging Face discovery, lab blogs, embeddings, or a 24-paper PDF science-check
+funnel. Those sources and deeper pre-review checks should be evaluated only
+after the domain-only arXiv funnel has produced enough real episodes to expose
+its remaining recall and quality errors.

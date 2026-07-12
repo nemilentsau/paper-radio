@@ -3,6 +3,8 @@
 This generated directory holds the contracts for headless Codex or Claude Code runs.
 
 - `manifests/candidate-shortlists.jsonl`: batch jobs that choose the most promising metadata candidates
+- `manifests/applied-candidate-assessments.jsonl`: lane-specific jobs that assess applied-domain candidates
+- `manifests/applied-candidate-shortlists.jsonl`: jobs that choose applied candidates from structured assessments
 - `manifests/episode-selections.jsonl`: review-backed jobs that choose final episode papers
 - `manifests/reviews.jsonl`: full paper review jobs
 - `manifests/memory-card-selections.jsonl`: jobs that choose which durable memory lenses apply

@@ -4,6 +4,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from paper_radio.core.identifiers import validate_artifact_paper_id
+
 
 @dataclass(frozen=True)
 class PaperPaths:
@@ -123,18 +125,22 @@ def normalize_arxiv_paper_id(arxiv_id: str) -> str:
 
 
 def paper_pdf_relpath(paper_id: str) -> str:
+    paper_id = validate_artifact_paper_id(paper_id)
     return f"data/papers/pdfs/{paper_id}.pdf"
 
 
 def paper_markdown_relpath(paper_id: str) -> str:
+    paper_id = validate_artifact_paper_id(paper_id)
     return f"data/papers/{paper_id}.md"
 
 
 def paper_json_path(root: Path, paper_id: str) -> Path:
+    paper_id = validate_artifact_paper_id(paper_id)
     return root / "data" / "papers" / f"{paper_id}.json"
 
 
 def paper_markdown_path(root: Path, paper_id: str) -> Path:
+    paper_id = validate_artifact_paper_id(paper_id)
     return root / paper_markdown_relpath(paper_id)
 
 
@@ -195,6 +201,7 @@ def render_paper_markdown(paper: PaperRecord) -> str:
 
 
 def write_paper_record(root: Path, paper: PaperRecord) -> PaperPaths:
+    validate_artifact_paper_id(paper.paper_id)
     json_path = paper_json_path(root, paper.paper_id)
     markdown_path = paper_markdown_path(root, paper.paper_id)
     json_path.parent.mkdir(parents=True, exist_ok=True)
@@ -204,4 +211,5 @@ def write_paper_record(root: Path, paper: PaperRecord) -> PaperPaths:
 
 
 def load_paper_record(root: Path, paper_id: str) -> PaperRecord:
+    validate_artifact_paper_id(paper_id)
     return PaperRecord.from_dict(json.loads(paper_json_path(root, paper_id).read_text(encoding="utf-8")))
