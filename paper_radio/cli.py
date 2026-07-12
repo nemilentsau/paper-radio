@@ -480,7 +480,10 @@ def build_parser() -> argparse.ArgumentParser:
     daily_run_parser = subparsers.add_parser("daily-run")
     daily_run_parser.add_argument(
         "--run-date",
-        help="Execution date for timestamps and usage records; defaults to today",
+        help=(
+            "Execution date recorded in the report and fallback identity for listing-less "
+            "candidate-path diagnostics; defaults to today"
+        ),
     )
     daily_run_parser.add_argument(
         "--listing-date",

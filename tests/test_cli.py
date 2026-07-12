@@ -713,7 +713,13 @@ class CliTest(unittest.TestCase):
         with redirect_stdout(output), self.assertRaises(SystemExit):
             parser.parse_args(["daily-run", "--help"])
 
-        self.assertIn("episode/listing-date artifacts", output.getvalue())
+        normalized_help = " ".join(output.getvalue().split())
+        self.assertIn("episode/listing-date artifacts", normalized_help)
+        self.assertIn(
+            "Execution date recorded in the report and fallback identity for listing-less "
+            "candidate-path diagnostics; defaults to today",
+            normalized_help,
+        )
 
     def test_parser_accepts_enrich_candidates_command(self):
         parser = build_parser()
