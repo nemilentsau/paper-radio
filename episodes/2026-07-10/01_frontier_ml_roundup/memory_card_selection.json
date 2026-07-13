@@ -1,0 +1,31 @@
+{
+  "citations": [
+    "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08757.json",
+    "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08077.json",
+    "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.07946.json",
+    "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08625.json",
+    "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08233.json",
+    "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08066.json",
+    "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08173.json"
+  ],
+  "episode_id": "episode-2026-07-10-01-frontier-ml-roundup",
+  "episode_type": "frontier_ml_roundup",
+  "missing_inputs": [],
+  "missing_lens_candidates": [
+    {
+      "proposed_label": "Proxy Metric vs Operational Outcome",
+      "reason": "Several reviews identify a gap between the measured proxy and the consequential claim: corpus loss versus access control, benchmark scores versus production engineering, synthetic triage shifts versus patient outcomes, approval rates versus executed harm, and elicited synthetic secrets versus deployment assurance."
+    },
+    {
+      "proposed_label": "Causal Contrast Integrity",
+      "reason": "Multiple papers change several factors at once or compare non-equivalent conditions, leaving the headline mechanism underidentified: engineered diffusion stress losses, bundled patient personae, monitor visibility plus attacker awareness, and reasoning deltas that may include secret-task updates."
+    },
+    {
+      "proposed_label": "Base-Rate and Attrition Realism",
+      "reason": "The reviews repeatedly flag evaluation designs that condition away decisive workflow frequencies, including unknown natural entry into diffusion stress regions, forced completion despite symptom-checker abandonment, and leak measurements sensitive to output length and disclosure opportunities."
+    }
+  ],
+  "rejected_cards": [],
+  "selected_cards": [],
+  "title": "Frontier ML roundup for 2026-07-10"
+}

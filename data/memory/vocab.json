@@ -38,6 +38,13 @@
       ],
       "rationale": "Captures recurring frontier-ML evaluation failures where improvements depend on hidden compute, state, scaffolding, baseline choices, or partial system costs that are not counted in the deployment-relevant unit."
     },
+    "mechanism-prevalence-gap": {
+      "aliases": [
+        "mechanism-not-prevalence",
+        "engineered-entry-versus-natural-frequency"
+      ],
+      "rationale": "Captures the recurring evaluation error of treating a controlled demonstration that a failure can occur as evidence about how often it occurs under realistic conditions."
+    },
     "proxy-workflow-validation": {
       "aliases": [
         "workflow surrogate mismatch",

@@ -1,0 +1,48 @@
+{
+  "citations": [
+    "§3.2 and Figures 3-4: 113 tasks across 91 repositories and five languages; 75 repositories contribute one task.",
+    "§3.3: tasks are authored from scratch, never merged upstream, and evaluated in shallow clones; some are motivated by unresolved public issues.",
+    "§3.4 and Figure 5: GPT-5.5 disagrees on 10/735 DeepSWE versus 256/789 SWE-Bench Pro audited rollouts across 30 sampled tasks per benchmark.",
+    "§4.2-4.3: behavioral verifiers, regression checks, repeated verifier runs, LLM-assisted analysis, human review, and diagnostic rollouts form task QA.",
+    "§5.1-5.6 and Figure 6: one mini-swe-agent harness, mixed reasoning-effort settings, roughly four rollouts per task, no cost cap, and a 10-task native-harness pilot on SWE-Bench Pro.",
+    "§6.1 and Figure 7: DeepSWE's 69.8-point cross-model spread is explicitly not shown to track an external quality signal.",
+    "§8: the authors acknowledge functionality-only grading, no partial credit, fixed-harness limits, small-sample audit, unreleased judge prompt, narrow run-to-run uncertainty, and evaluation-time-only decontamination."
+  ],
+  "missing_ablations": [
+    "Regrade the verifier audit with blinded human software engineers and multiple judge families, with and without access to the reference solution.",
+    "Freeze verifiers before diagnostic model rollouts versus refine them using those rollouts, to measure overfitting to the evaluated model families and their common solution shapes.",
+    "Match reasoning effort, token or dollar budget, and context limits across models; current configurations mix explicit high-effort settings with provider defaults and impose no common cost cap.",
+    "Report task-cluster bootstrap intervals and language/repository/task-type slices; the published run-to-run intervals use only about four aggregate runs and omit task-sampling uncertainty.",
+    "Test whether reference-solution size, prompt length, or files changed actually predict human-rated horizon and difficulty rather than merely correlating with benchmark identity."
+  ],
+  "missing_baselines": [
+    "Human engineers on a stratified task subset, with completion time, functional success, and maintainer-rated patch quality.",
+    "The same models on DeepSWE in their native products; the only harness pilot uses 10 SWE-Bench Pro tasks and is far too small to establish parity.",
+    "Direct authored-task comparisons with APEX-SWE integration, Terminal-Bench, or FrontierSWE; the main empirical baseline is the mined SWE-Bench Pro.",
+    "External validity against real issue resolution or maintainer acceptance, rather than score spread and an LLM's agreement with tests."
+  ],
+  "one_line_claim": "DeepSWE argues that 113 original repository-level tasks with purpose-written functional verifiers measure novel, long-horizon coding-agent ability more faithfully than mined pull-request benchmarks.",
+  "overclaim_score": 3.6,
+  "paper_id": "arxiv-2607.07946",
+  "podcast_score": 8.4,
+  "positive_signals": [
+    "Broad repository coverage: 91 repositories, with 75 contributing only one task, reduces domination by a few familiar codebases.",
+    "Regression checks, three authoring-time verifier runs, independent human review, and inspection of passing and failing trajectories are sensible quality controls.",
+    "The paper distinguishes pass@1 reliability from pass@4 sampling headroom and counts context exhaustion and timeouts as failures.",
+    "Limitations are candid about binary reward, functionality-only grading, the fixed harness, heterogeneous reasoning effort, small audit and harness pilot, judge fallibility, and narrow uncertainty intervals.",
+    "The matched audit exposes serious, concrete SWE-Bench Pro failure modes, including private-helper tests, missing fixtures, weak tests, and gold commits in git history."
+  ],
+  "red_flags": [
+    "The verifier audit treats hundreds of rollouts as observations even though they are clustered by only 30 tasks per benchmark; Clopper-Pearson intervals do not capture that dependence.",
+    "Task authors use frontier-agent failures to refine tasks and verifiers, then evaluate related frontier configurations, creating a plausible benchmark-overfitting channel.",
+    "Originality blocks direct exposure to the hidden solution at evaluation time, but tasks may be motivated by public unresolved issues and models already know the repositories; this reduces rather than eliminates contamination and familiarity effects.",
+    "The 69.8-point score spread is resolution, not validity: a benchmark can separate models strongly while ranking the wrong capability. The paper acknowledges this but offers no external criterion.",
+    "Real-use failure would be selecting an agent that passes behavioral tests while producing brittle, insecure, slow, or unmaintainable patches, or whose rank reverses inside its production harness; DeepSWE does not score those properties."
+  ],
+  "replication_interest": 8.7,
+  "research_score": 7.1,
+  "strongest_point": "The construction directly targets two concrete benchmark failures: never-merged reference solutions plus shallow clones reduce gold-patch recall and container leakage, while task-specific behavioral verifiers can accept implementation alternatives. The release of tasks, verifiers, trajectories, and per-task counts makes the benchmark unusually inspectable.",
+  "verdict": "A valuable and unusually transparent benchmark release, with stronger task provenance and grading than common mined alternatives. Feature it as a benchmark-design story and a critique of SWE leaderboards, but present its model ranking as a controlled diagnostic rather than evidence about the best coding product or real-world engineer replacement.",
+  "weakest_point": "Construct validity is not demonstrated beyond the benchmark itself. There is no human-developer baseline, maintainer acceptance study, security/maintainability review, or adequately powered native-harness evaluation on DeepSWE, so the controlled container results do not show that higher scores predict better production engineering. The verifier audit is also not expert ground truth: it relies on GPT-5.5, with an unreleased judge prompt, and the headline 1.4% rate rests on only 10 disagreements.",
+  "what_they_tested": "They ran 16 model/effort configurations through one mini-swe-agent harness on 113 authored tasks across 91 repositories and five languages, with about four rollouts per task. They report pass@1/pass@4, cost and runtime, compare leaderboard spread with SWE-Bench Pro, and use GPT-5.5 to rejudge rollouts from 30 tasks per benchmark. The implied user is a lab or engineering buyer using the leaderboard to select or diagnose an autonomous coding agent; the affected workflow is implementing multi-file repository changes from a short request, not interactive development, review, or deployment."
+}

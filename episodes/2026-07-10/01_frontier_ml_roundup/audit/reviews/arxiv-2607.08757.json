@@ -1,0 +1,47 @@
+{
+  "citations": [
+    "Theorem 3.1 and proof Steps 1–5 (pp. 4–8): fixed smooth field, path-space TV control, convergence in probability, and divergence of all moments/Wasserstein distances.",
+    "Corollaries 3.2–3.4 (pp. 9–11): higher-dimensional, probability-flow ODE, and equal-budget extensions.",
+    "Theorem 3.5 and Corollary 3.6 (pp. 11–14), with Appendices A–B (pp. 20–25): fixed-architecture DiT existence construction and its diagonal nature.",
+    "Propositions 4.1–4.2 and Theorem 4.3 (pp. 14–17): projected-chain representation, error contraction, moment bounds, and W_p convergence.",
+    "Table 1, Figures 1–2, and Section 5 (pp. 17–19): toy-model accuracy, stress amplification, and projection results.",
+    "Appendix C (pp. 25–26): one seed, selected checkpoints, custom training losses, sample counts, bounded stress perturbations, and the disclaimer that stress initialization does not estimate natural entry probability."
+  ],
+  "missing_ablations": [
+    "Remove the cascade-tube and transition-consistency losses separately; these losses appear to manufacture the stress behavior the experiment then confirms.",
+    "Measure natural stress-region entry rates, unconditional endpoint quantiles, and empirical moments as sample count grows, rather than only conditional post-entry amplification.",
+    "Vary step count, grid geometry, and step size to connect the eight-step stress test to the theorem's asymptotic nested-grid construction.",
+    "Vary the projection set and include misspecified or overly loose support bounds; the positive theorem assumes a known bounded convex superset.",
+    "Repeat training across seeds and report checkpoint-selection sensitivity and uncertainty."
+  ],
+  "missing_baselines": [
+    "Tamed, implicit, split-step, or adaptive solvers that directly address superlinear explicit-Euler instability.",
+    "Standard predicted-x0 clipping or dynamic thresholding, compared against exact convex projection and simple norm clipping.",
+    "An ordinarily trained DiT with only the standard denoising objective, to show whether similar off-path amplification appears without remote-tail and transition-consistency supervision.",
+    "Global-control alternatives such as spectral/Lipschitz regularization or bounded-output parameterizations."
+  ],
+  "one_line_claim": "Forward-marginal score accuracy, even with continuous path-law closeness, does not certify moment or Wasserstein stability of explicit diffusion samplers; projecting denoisers onto a known bounded convex data set restores such control.",
+  "overclaim_score": 5.2,
+  "paper_id": "arxiv-2607.08757",
+  "podcast_score": 8.6,
+  "positive_signals": [
+    "The main fixed-field theorem is stronger and cleaner than merely comparing two bad models: weak convergence coexists with divergence of every positive moment.",
+    "The paper distinguishes fixed-field asymptotics from the fixed-architecture diagonal sequence and explicitly notes that each fixed neural denoiser has grid-uniform moments.",
+    "The projection safeguard comes with pointwise non-expansion of score error, explicit moment bounds, and a Wasserstein convergence theorem under stated regularity.",
+    "The experimental protocol candidly says the stress initialization does not estimate natural entry probability.",
+    "The equal-budget safe-versus-bad construction directly shows why a scalar on-path MSE cannot rank numerical stability."
+  ],
+  "red_flags": [
+    "The fixed-architecture theorem is a diagonal construction: network parameters change with grid size, while each fixed bounded Lipschitz denoiser is stable as its grid is refined.",
+    "The DiT-S/2 embedding is an existence argument with potentially extreme parameter scales; it does not establish trainability, finite-precision robustness, or occurrence in learned image models.",
+    "The empirical model is a point mass with exactly zero denoiser and known support, making both adversarial-tail training and projection unusually favorable.",
+    "Only Monte Carlo point estimates from one training seed are reported; no confidence intervals or rare-event estimates are provided.",
+    "The discussion gestures toward broader learned transport systems, but no non-diffusion workflow is validated."
+  ],
+  "replication_interest": 7.4,
+  "research_score": 8,
+  "strongest_point": "Theorem 3.1 is a sharp separation result: it holds for a single smooth field whose continuous dynamics are stable and arbitrarily close in path-space TV, so the failure is specifically numerical rather than merely a bad learned SDE. The projection result is also clean: it preserves pointwise denoiser/score accuracy while yielding an explicit affine representation and grid-uniform moments.",
+  "verdict": "Strong theoretical paper and good Paper Radio material: the counterexample exposes a real certification gap, and the projection theorem gives a memorable constructive response. Present the experiments strictly as an engineered mechanism check, not evidence that ordinary diffusion models commonly fail this way. The most valuable follow-up is a natural-sampling, multi-seed comparison of projection, clipping, and stable integrators on realistically trained models.",
+  "weakest_point": "The experiments do not test the claimed rare-event failure under natural sampling. They deliberately train cascade behavior, initialize directly in the stress region, use bounded non-Gaussian perturbations for only eight updates, report one seed and selected checkpoints, and explicitly do not estimate entry probability. Thus they illustrate post-entry mechanics, not practical prevalence or Wasserstein divergence in normally trained diffusion models.",
+  "what_they_tested": "The paper proves a remote-tail score counterexample for VE diffusion: one smooth learned reverse SDE is nonexplosive, moment-finite, and arbitrarily close to the exact path law in total variation, while nested-grid Euler–Maruyama endpoints converge in probability but diverge in every positive moment and every W_p. It extends the construction to higher dimensions, probability-flow ODEs, equal score-error budgets, and a diagonal sequence of bounded globally Lipschitz denoisers in one fixed DiT architecture. It then proves grid-uniform moment bounds and W_p convergence after projection onto a known bounded convex support set. Experiments use a purpose-built 8x8 point-mass VE model, four remote cubic targets, one training seed, unconditioned accuracy diagnostics, and eight-step stress-initialized raw-versus-projected chains."
+}

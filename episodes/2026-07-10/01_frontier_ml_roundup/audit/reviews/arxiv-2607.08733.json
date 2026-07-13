@@ -1,0 +1,47 @@
+{
+  "citations": [
+    "Sections 3.1-3.2: model/task setup, magnitude ranking, optimizer settings, and six experiments.",
+    "Tables 2-3: direct and neighborhood training collapse to roughly chance on OLMo-1B/7B.",
+    "Table 6 and Section 4.8: single-seed OLMo-1B random down_proj and down_proj-LoRA controls.",
+    "Tables 4, 5, and 11: materially inconsistent LoRA accuracies across the reported experiments.",
+    "Appendix B, Table 8: verified paper coordinates are catastrophic in five models, while top-magnitude identification has no effect in five others.",
+    "Appendix E, Table 12: OLMo-1B Winogrande results; LoRA remains below the pretrained baseline.",
+    "Section 5.1: stated limitations on benchmarks, seeds, OLMo-only training, and identification strategy.",
+    "Appendix H: random-subspace, low-rank dimension-counting, and gradient-amplification arguments.",
+    "Appendix I: optimizer-suppression theorem and Qwen2.5-0.5B activation, finite-difference Hessian, and perturbation experiments."
+  ],
+  "missing_ablations": [
+    "Learning-rate and optimizer sweeps for direct selective training, including gradient clipping, relative-step or update-norm matching, weight decay, and validation-based early stopping.",
+    "Multi-seed random-coordinate controls across all parameter budgets and on OLMo-7B; the decisive control is only seed 42 at k=4,096 on OLMo-1B.",
+    "Separate training of the few activation-verified Super Weights, top-magnitude weights excluding those coordinates, and magnitude-matched non-Super-Weights; every top-k condition appears nested around the same most extreme coordinates.",
+    "Selective-training tests on non-OLMo families and harder or generative tasks; Winogrande adds one model and no method improves its pretrained baseline."
+  ],
+  "missing_baselines": [
+    "Magnitude-matched non-Super-Weight coordinates in the same down_proj layers; uniform random positions do not control for weight magnitude, curvature, or activation gain.",
+    "Full fine-tuning and established selective PEFT baselines such as BitFit, IA3, adapters, or a modern sparse-fine-tuning method.",
+    "Activation-defined Super Weights discovered independently for every model, rather than treating harmless top-magnitude weights in five models as a test of Super-Weight universality."
+  ],
+  "one_line_claim": "On OLMo-1B/7B, updating magnitude-ranked coordinates that include critical 'Super Weights' catastrophically overfits while random sparse and low-rank updates do not, but the experiments do not establish that coordinate targeting itself, rather than update scale and optimization, causes the failure.",
+  "overclaim_score": 8,
+  "paper_id": "arxiv-2607.08733",
+  "podcast_score": 7.8,
+  "positive_signals": [
+    "The collapse is large, appears on both OLMo scales, and is visible on held-out ARC-Easy and directionally on Winogrande.",
+    "The paper includes same-layer random-sparse and low-rank controls, weight-change measurements, neighborhood tests, and a 10-seed check for one LoRA-freezing comparison.",
+    "The cross-model pruning table usefully demonstrates that magnitude alone is not a valid Super-Weight detector.",
+    "The limitations section explicitly acknowledges the narrow task set and the under-replicated random-position control."
+  ],
+  "red_flags": [
+    "The non-universality claim is not supported by the negative pruning block: Appendix B shows only that magnitude ranking fails to find Super Weights in five models, not that verified Super Weights are harmless there.",
+    "The operational definition is inconsistent: Section 3.1 and Table 2 describe top-k magnitude ranking, while Section 5.1 says training uses Yu et al.'s activation-spike coordinates; the paper reports only two verified OLMo coordinates in pruning but trains up to 8,192 'Super Weights.'",
+    "LoRA results vary sharply without a clear protocol explanation: OLMo-7B vanilla LoRA is 77.3% in Table 4, 65.07% +/- 1.46 in Table 5, and 66.05% +/- 1.14 in Table 11; OLMo-1B similarly shifts from 66.88% to about 62.9%.",
+    "The theory assumes a uniformly random fine-tuning subspace and uses dimension counting to infer empirical coverage; it cannot establish the orientation of the actual task subspace or the claimed causal role of layer-wide coordination.",
+    "Appendix I proves 1/M update suppression only for a diagonal Newton-style rule, then concedes Adam behaves closer to O(1); its Qwen2.5-0.5B tests do not recover the predicted M-squared curvature (median reported as 0.86, versus 1.52 in Figure 6), and several text/figure summary statistics conflict."
+  ],
+  "replication_interest": 8.6,
+  "research_score": 4.8,
+  "strongest_point": "The same-module controls are well aimed: on OLMo-1B, 4,096 random down_proj coordinates reach 64.18% and rank-8 down_proj LoRA reaches 68.77%, versus about 25% for selected Super-Weight coordinates, making the destructive selective-training effect concrete and worth reproducing.",
+  "verdict": "A provocative and podcast-worthy negative result with a genuinely striking collapse, but not yet a convincing causal demonstration: major revision should reconcile the Super-Weight definition and LoRA tables, replicate the decisive controls, and rule out optimization-scale explanations before claiming that full-layer coordination is the key mechanism.",
+  "weakest_point": "The key random-coordinate and down_proj-LoRA controls are single-seed, OLMo-1B-only experiments, with no learning-rate, clipping, early-stopping, or update-norm matching; catastrophic validation failure after changing high-gain weights therefore does not identify 'lack of layer-wide coordination' as the cause.",
+  "what_they_tested": "They checked activation-spike consistency over 1,000 WikiText-2 samples; pruned reported Super-Weight coordinates in five models and top-magnitude coordinates in five more; and fine-tuned OLMo-1B/7B on ARC-Easy (with OLMo-1B Winogrande support) using 100-8,192 selected weights, 3x3 neighborhoods up to 36,864 weights, attention/down_proj LoRA, a 4,096-coordinate random down_proj control, and two LoRA freezing variants."
+}

@@ -1,0 +1,42 @@
+{
+  "citations": [
+    "Paper abstract: ZendoWorld requires agents to perceive visual scenes, infer a hidden logical rule, propose new scenes, and update from environmental feedback.",
+    "Paper abstract: evaluated systems include pure VLM reasoning, Bayesian particle filtering, dynamic concept discovery, and neuro-symbolic methods.",
+    "Paper abstract: the authors report that label-prediction accuracy does not imply recovery of the underlying rule, and that perception and induction bottlenecks differ by agent class.",
+    "Paper abstract: VLM agents are reported to propose near-uninformative experiments, while collected human data shows an inductive-reasoning gap on more complex rules."
+  ],
+  "missing_ablations": [
+    "Replace images with gold scene graphs or textual predicates, and separately inject controlled perception errors, to isolate perception from induction causally.",
+    "Hold inference fixed while swapping random, diversity-based, and information-gain query policies under identical budgets.",
+    "Vary the rule prior/grammar, rule complexity, query budget, and out-of-grammar rules to test whether conclusions depend on a closed hypothesis space.",
+    "Test prompt, decoding-temperature, and repeated-run sensitivity for VLM agents; near-uninformative querying may be unstable across these choices."
+  ],
+  "missing_baselines": [
+    "A random-query policy and a passive, matched-label-budget policy, needed to quantify the value of active selection rather than final inference alone.",
+    "An oracle version-space or information-gain active learner with ground-truth symbolic perception, giving a ceiling for query quality under the benchmark's rule grammar.",
+    "A standard symbolic program-synthesis/concept-learning baseline over the same grammar, separated from vision, to locate gains from the proposed agent machinery.",
+    "A simple discriminative classifier plus uncertainty or disagreement sampling baseline, even if it cannot verbalize the exact rule."
+  ],
+  "one_line_claim": "ZendoWorld exposes a useful gap between recognizing labeled visual examples, recovering the rule that generated them, and choosing experiments that reduce uncertainty, with current VLM agents weakest at the active-query step.",
+  "overclaim_score": 6.3,
+  "paper_id": "arxiv-2607.08233",
+  "podcast_score": 8.2,
+  "positive_signals": [
+    "Compares multiple agent paradigms rather than presenting only one favored method.",
+    "Includes human data as a reference point and reports that complexity narrows neither the task nor the human-agent gap to a trivial ceiling comparison.",
+    "Separates predictive fit from recovery of the generating explanation.",
+    "Treats experiment proposal as an evaluated behavior, making active learning central rather than decorative."
+  ],
+  "red_flags": [
+    "The benchmark is synthetic and closed-world, so rule recovery can reward alignment with the generator grammar rather than robust concept induction.",
+    "Calling VLM queries 'uninformative' requires a clearly specified uncertainty model; information gain measured under the evaluator's hypothesis space may not match the model's own beliefs.",
+    "The abstract foregrounds qualitative bottleneck claims but provides no uncertainty estimates, sample sizes, or robustness evidence with which to judge their strength.",
+    "The link to real scientific discovery is analogical: the task lacks noisy instruments, confounding, experiment cost, safety constraints, and open-ended theory revision."
+  ],
+  "replication_interest": 7.8,
+  "research_score": 7.1,
+  "strongest_point": "The evaluation does not collapse success into held-out label accuracy: it asks whether the latent rule is recovered and whether an agent's interventions are informative. That distinction is well aligned with active concept learning and yields a sharper diagnosis than another static VLM leaderboard.",
+  "verdict": "Promising and discussion-worthy benchmark work with a genuinely useful evaluation distinction, but its broad claims should remain confined to controlled active visual concept induction until matched passive/random/oracle baselines and robustness outside the benchmark grammar are established.",
+  "weakest_point": "The paper's scientific-discovery framing outruns the evidence summarized here: success in a synthetic, grammar-bounded binary-rule game does not establish useful experiment design under noisy measurements, open-ended hypotheses, intervention costs, or model misspecification. The human comparison indicates difficulty, but by itself does not validate that extrapolation.",
+  "what_they_tested": "A controlled visual Zendo benchmark in which agents infer a hidden logical rule from labeled scenes, propose new scenes for binary feedback, and then predict or articulate the rule. The comparison spans direct VLM reasoning, Bayesian particle filtering, dynamic concept discovery, neuro-symbolic agents, and humans; the reported analyses separate label prediction, rule recovery, perception, induction, and informativeness of proposed experiments."
+}

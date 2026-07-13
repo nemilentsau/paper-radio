@@ -1,0 +1,50 @@
+{
+  "citations": [
+    "Section 5 and Figure 4: on the 800M realistic mixture, GRAM reports core/retain/forget/elicited compute ratios of 0.96/0.97/0.54/0.63 versus filtering's 0.99/0.82/0.53/0.58.",
+    "Section 2 and Appendix M: all main outcomes are validation cross-entropy transformed through an inverted fitted baseline learning curve; curve-fit uncertainty is not included in confidence intervals.",
+    "Appendix B: elicitation finetunes on 512 sequences (about 0.5M tokens) for up to 200 epochs and selects the checkpoint with lowest validation loss.",
+    "Section 6, Figure 7, and Appendix H: 2B and 5B use one seed; the 5B GRAM run switches to heterogeneous accumulation, is anomalous, and its suggested corrected retain value is plotted as a guess.",
+    "Appendix G and Figure 13: the 50%-label GRAM result uses an all-modules update rule and a modified architecture, yielding forget 0.60 versus 0.85 for filtering and FT-LoRA.",
+    "Section 8 limitations: the authors acknowledge entangled capabilities, no frontier or production validation, unknown interaction with instruction tuning/RLHF, and that cross-entropy may be incomplete.",
+    "Section 5 and Appendix B: realistic labels come from dataset sources/categories, with 16B core tokens and only 40M tokens per auxiliary domain; no expert or downstream domain-task validation is reported.",
+    "Section 8: the deployment claim proposes authorized module activation and even open-weight release after ablation, but no authorization or routing-security mechanism is evaluated."
+  ],
+  "missing_ablations": [
+    "A clean scaling sweep with identical accumulation code and routing hyperparameters at every size; the 5B GRAM run changes accumulation regime, produces an anomalous retain result, and the plotted 'correct' value is explicitly a guess.",
+    "Capability overlap and granularity: vary how entangled the restricted and retained domains are, instead of separating coarse source-defined categories such as virology versus general papers.",
+    "Label-noise and classifier-derived labels, not just randomly hiding 50% of known labels; the partial-label experiment also changes GRAM's architecture and gives it a special all-modules rule.",
+    "Post-training effects from instruction tuning, safety tuning, RLHF, quantization, and serving optimizations, all of which may redistribute or recover the localized knowledge.",
+    "Cross-source deduplication/contamination analysis and an ablation removing auxiliary-domain material from FineWeb-Edu and general arXiv core data."
+  ],
+  "missing_baselines": [
+    "Operational safety baselines in the same threat model: refusal training, input/output classifiers, retrieval gating, and authorization-aware serving, measured on harmful-task success rather than only corpus loss.",
+    "Stronger and more varied capability-recovery attacks: prompt elicitation/jailbreaks, distillation, adapter training, longer or differently distributed finetuning, and white-box attacks against routing or module activation.",
+    "Downstream domain baselines and expert comparison: established biosecurity, cyber, and nuclear QA/task suites, practitioner judgments of actionable usefulness, and comparison with a production or previously validated domain-control system.",
+    "A realistic-domain supervised modular-expert baseline; DEMix is reported only on synthetic stories, so GRAM's advantage over related domain-routing architectures is not established on the headline setting."
+  ],
+  "one_line_claim": "GRAM routes domain-labeled pretraining gradients into removable auxiliary modules so one language model can approximate several separately data-filtered capability profiles at much lower aggregate training cost.",
+  "overclaim_score": 7.4,
+  "paper_id": "arxiv-2607.08077",
+  "podcast_score": 8.6,
+  "positive_signals": [
+    "GRAM is compared against the appropriate expensive reference, separate data filtering, as well as branching and post-hoc unlearning baselines under an explicit compute budget.",
+    "The paper reports concrete cost/capacity tradeoffs: about baseline training FLOPs, up to 1.1x active and 1.4x total MLP parameters in the four-auxiliary realistic setting, versus five filtered deployments.",
+    "Three-seed 90% intervals are used for most experiments through 800M, with routing-hyperparameter sweeps and an MLP-versus-LoRA architecture ablation.",
+    "The authors disclose important limitations, including entangled capabilities, lack of frontier/production validation, unknown post-training effects, and the anomalous 5B result.",
+    "The finding that FT-LoRA nearly matches GRAM on the main realistic aggregate is presented rather than hidden, sharpening the case that composability and partial labeling—not basic loss—are GRAM's proposed differentiators."
+  ],
+  "red_flags": [
+    "The central outcome is a fitted compute ratio derived from validation cross-entropy, not a direct measure of capability, misuse success, or access-control bypass.",
+    "The elicitation adversary is narrow and fixed at about 0.5M in-domain tokens; the authors concede that more data or compute should recover even data-filtered capabilities.",
+    "Only one run is reported at 2B and 5B, uncertainty in the fitted baseline learning curve is excluded from intervals, and the 5B accumulation change confounds the headline scaling trend.",
+    "The realistic corpora are source/category labeled, but no cross-corpus deduplication or semantic leakage audit is reported; virology, cyber, and nuclear knowledge can occur in the web and general-paper core.",
+    "The partial-label advantage is not apples-to-apples: GRAM receives a different unlabeled-data update rule and a modified 95% core/1.25%-per-module architecture, while filtering and FT-LoRA simply treat unlabeled data as core.",
+    "Calling module ablation 'access control' skips identity, authorization, routing integrity, key management, and checkpoint exposure; if restricted modules ship with an open checkpoint, ablation is not a security boundary."
+  ],
+  "replication_interest": 8.5,
+  "research_score": 7.1,
+  "strongest_point": "This is unusually broad systems evidence for a pretraining intervention: compute-matched comparisons, three-seed experiments through 800M, explicit routing and architecture ablations, composability and partial-label tests, and a 50M-to-5B scaling sweep all show that module ablation often tracks the strong data-filtering reference while preserving core loss.",
+  "verdict": "Strong, technically interesting pretraining-systems work with impressive scale and useful negative comparisons, but not yet evidence of security-grade access control. Treat the result as domain-loss localization under controlled labels and a limited finetuning adversary. A high-value replication would keep the scaling protocol fixed, audit core/auxiliary leakage, add downstream harmful-task and expert evaluation, and attack the served routing boundary. Excellent podcast material because the gap between modularization and actual authorization is consequential and easy to interrogate.",
+  "weakest_point": "The paper equates worse next-token prediction on broad scientific corpora with removal of dangerous capabilities and then calls the result access control. It never tests the real workflow's decisive failure mode: whether an unauthorized user can still obtain actionable virology, cyber, or nuclear assistance through prompting, tool use, longer adaptation, transfer from the core, or checkpoint manipulation; no domain expert or prior deployed safety system assesses outputs.",
+  "what_they_tested": "The authors train GRAM on synthetic story topics and on an 800M-parameter, 16B-token mixture with virology, cybersecurity, nuclear-physics, and Lisp auxiliaries, compare it with full-data training, separate data filtering, FT-LoRA, FT-Full, MaxEnt, and (on synthetic data) DEMix, and scale selected comparisons from 50M to 5B parameters. The implied user is a model provider that labels pretraining domains, trains once, then activates modules according to a deployment's authorization profile; the affected decision is which knowledge domain a served model should expose. Validation is next-token cross-entropy/derived compute ratio on held-out domain corpora plus recovery after finetuning on 512 sequences, not an operational access-control test, harmful-task benchmark, or expert evaluation."
+}

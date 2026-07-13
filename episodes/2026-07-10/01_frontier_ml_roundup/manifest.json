@@ -1,0 +1,33 @@
+{
+  "episode_id": "episode-2026-07-10-01-frontier-ml-roundup",
+  "title": "Frontier ML roundup for 2026-07-10",
+  "episode_type": "frontier_ml_roundup",
+  "paper_ids": [
+    "arxiv-2607.08757",
+    "arxiv-2607.08077",
+    "arxiv-2607.07946",
+    "arxiv-2607.08625",
+    "arxiv-2607.08233",
+    "arxiv-2607.08066",
+    "arxiv-2607.08173"
+  ],
+  "paper_titles": {
+    "arxiv-2607.08757": "Score Accuracy Along the Forward Diffusion Does Not Certify Numerical Stability in Diffusion Sampling",
+    "arxiv-2607.08077": "Modular Pretraining Enables Access Control",
+    "arxiv-2607.07946": "DeepSWE: Measuring Frontier Coding Agents on Original, Long-Horizon Engineering Tasks",
+    "arxiv-2607.08625": "The complexities of patient-centred conversational artificial intelligence",
+    "arxiv-2607.08233": "Playing ZendoWorld: Challenging AI Agents on Active Visual Concept Induction",
+    "arxiv-2607.08066": "Persuasion Attacks Can Decrease Effectiveness of CoT Monitoring",
+    "arxiv-2607.08173": "Overthinking: Amplifying Reasoning Weights to Extract Learned Secrets"
+  },
+  "paper_paths": {
+    "arxiv-2607.08757": "data/papers/arxiv-2607.08757.md",
+    "arxiv-2607.08077": "data/papers/arxiv-2607.08077.md",
+    "arxiv-2607.07946": "data/papers/arxiv-2607.07946.md",
+    "arxiv-2607.08625": "data/papers/arxiv-2607.08625.md",
+    "arxiv-2607.08233": "data/papers/arxiv-2607.08233.md",
+    "arxiv-2607.08066": "data/papers/arxiv-2607.08066.md",
+    "arxiv-2607.08173": "data/papers/arxiv-2607.08173.md"
+  },
+  "script_job_id": "episode-2026-07-10-01-frontier-ml-roundup-dossier"
+}

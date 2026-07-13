@@ -1,0 +1,49 @@
+{
+  "citations": [
+    "§3: one F5-TTS backbone, 1,127 LibriSpeech-PC test-clean samples, verifier/evaluator definitions, normalization, RTF setup.",
+    "Table 1 and Table 4: official-evaluator WER, RTF, N-scaling, and inconsistent p-values for matching N=3 point estimates.",
+    "Table 2 and §4.2: evaluator-dependent verifier ranking reversal on the same generated audio.",
+    "Table 3 and §4.3: oracle headroom and 26.0% vs 7.9%, 26.1% vs 18.2% recovery figures.",
+    "Table 4 and Figure 1: N=5/N=10 cross-family ensemble results and mean ASR-WER of 1.61%.",
+    "Table 5, Figure 2, and §5: six-pair CKA analysis, 500-sample pilot, and speculative identity/lineage interpretation.",
+    "§5.1 and §6 Limitations: N=3 automatic quality checks, metric saturation, and acknowledged absence of other backbones, fourth ASR family, and human MOS."
+  ],
+  "missing_ablations": [
+    "A held-out development set for choosing the verifier pair, rank rule, and N, followed by one frozen evaluation on test-clean.",
+    "Controlled separation of checkpoint identity, architecture, decoder, and training-data overlap; six CKA/evaluator pairs cannot identify a lineage mechanism.",
+    "WER-only versus WER+CER selection, ensemble weighting/tie-breaking, multiple candidate seed sets/orderings, and multiple F5-TTS runs.",
+    "Human and automatic quality checks for the headline N=5/N=10 ensembles; the explicit SIM-o/UTMOS report in §5.1 is only for N=3.",
+    "Confidence intervals and multiplicity correction across evaluators, methods, and N values."
+  ],
+  "missing_baselines": [
+    "Human transcription or expert listening for content errors, plus human MOS/preference tests for naturalness and speaker identity.",
+    "A genuinely disjoint ASR evaluator with different training data and lineage, and stronger quality estimators such as NISQA/UTMOSv2 as secondary checks.",
+    "Other TTS backbones and realistic domains (accents, noisy references, long-form text); the only prior-system comparison is a near-matched F5-TTS WER number.",
+    "Compute-matched alternatives such as single-sample decoding with additional steps/guidance, ASR-confidence reranking, or learned/human-preference rerankers."
+  ],
+  "one_line_claim": "On one F5-TTS/LibriSpeech test-clean setup, the apparent best BoN verifier changes with the ASR evaluator, while cross-family rank ensembles lower average ASR-WER; the paper does not establish that this improves human-perceived content correctness.",
+  "overclaim_score": 7.2,
+  "paper_id": "arxiv-2607.08256",
+  "podcast_score": 8.0,
+  "positive_signals": [
+    "All evaluators score the same synthesized waveforms with uniform text normalization, reducing nuisance variation.",
+    "The paper reports per-evaluator results rather than hiding disagreement behind a single aggregate.",
+    "Oracle headroom, N-scaling, paired permutation tests, real-time factor, and automatic quality metrics broaden the diagnostic beyond one headline WER.",
+    "The authors disclose the one-backbone/one-dataset limitation, acknowledge quality-metric saturation, and provide code and evaluation scripts.",
+    "The practical recommendation to triangulate evaluator families is sensible even though the evidence is preliminary."
+  ],
+  "red_flags": [
+    "Table 1 gives p=0.030 for distil-v3 and p=0.31 for w2v2-base, whereas Table 4 reports <0.001 and 0.05 for apparently identical N=3 WER comparisons (1.88 and 1.99 versus 2.06), with no reconciliation.",
+    "The abstract's '2–3x' same-family recovery summary overstates Table 3: the wav2vec same-family comparison is 26.1% versus 18.2%, only 1.4x; HuBERT has no clearly same-family verifier.",
+    "Averaging WER across three correlated, differently calibrated ASRs does not create an independent measure of transcript correctness; calling them 'independent evaluators' is too strong.",
+    "The claimed identity/lineage mechanism is post hoc and underidentified: the CKA correlation uses only six evaluator pairs on a 500-item pilot and is driven by one outlier.",
+    "One clean audiobook benchmark and one TTS backbone cannot support the recommendation as a general default for TTS evaluation.",
+    "The headline no-quality-degradation language is not clearly supported at N=10, because §5.1 explicitly reports SIM-o/UTMOS only at N=3 and acknowledges predictor saturation."
+  ],
+  "replication_interest": 8.4,
+  "research_score": 6.1,
+  "strongest_point": "Using the same generated candidate pool across several evaluators cleanly exposes evaluator-dependent ranking reversals, and the oracle-headroom table makes the practical size of the selection problem concrete.",
+  "verdict": "Promising and highly discussable diagnostic, but not yet a general validation of cross-family BoN: treat the ranking reversals as credible evidence of metric sensitivity, and the ensemble and lineage claims as hypotheses needing human-grounded, multi-backbone replication.",
+  "weakest_point": "All claims of better content fidelity are mediated by ASR judges—some lineage-aligned with the verifier—with no human transcript/intelligibility gold standard, so the study demonstrates metric dependence more convincingly than actual TTS improvement or its proposed mechanism.",
+  "what_they_tested": "Workflow/implied user: a TTS engineer generates 3, 5, or 10 F5-TTS candidates and uses wav2vec 2.0, Distil-Whisper, or a cross-family rank ensemble to choose the candidate closest to the intended transcript; the affected decisions are production candidate selection and scientific benchmark reporting. The domain baseline is single-shot public F5-TTS (2.06% WER under its official Whisper evaluator), with an oracle-over-candidates bound; there is no expert listener, human transcription, or prior production-system comparison. Validation uses one backbone and 1,127 LibriSpeech-PC test-clean cross-sentence items, scored by Whisper, wav2vec 2.0, and HuBERT ASRs plus automatic SIM-o/UTMOS; exact-reference reranking is appropriate to the synthesis task, but shared ASR lineage and choosing/reporting configurations on one test set create metric-alignment and test-set-selection leakage risks. The real-use failure is selecting fluent audio that drops or changes words because correlated ASRs agree, while paying roughly 2x inference cost and missing failures on accents, noise, or long-form speech."
+}

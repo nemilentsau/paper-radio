@@ -1,0 +1,755 @@
+{
+  "agent": "codex",
+  "artifact_sha256": {
+    "audit/candidate_universe.json": "87dca00a1c0d93a3df6ed216fc0667fb94d865e9d3ae26af1e1969ad50a585db",
+    "audit/episode_selection.json": "8aa3eb8f190012a2969f140d05d98079509723245ef7cca31eacf4bc89df74d4",
+    "audit/reviewed_papers.json": "1cadf879a6e0e32f505c388f6683bb75bf4111de28706e62a6444bdd938e795c",
+    "audit/reviews/arxiv-2607.07946.json": "3a795d31f98f69142eda736e3bd56f50612f534e2f9b853f32506a7e293a8190",
+    "audit/reviews/arxiv-2607.08003.json": "88d7564c979ed302bab843e58fefca58fe10554ebbd975dde7e494ab57b6b2da",
+    "audit/reviews/arxiv-2607.08066.json": "503c98e5e9ddc8a77f4e02ec59ebb5d39bd87511ec0d3d1ddee90cb6bb9d740a",
+    "audit/reviews/arxiv-2607.08077.json": "4d91ba60ecde3969939099136425d8cd2fb5d4470119c9d16c6bf9b1a5758e93",
+    "audit/reviews/arxiv-2607.08173.json": "3f0c4ccc7b0be3085e0ad992e4ff2827c7a9269849a2f3ba9ce39e9082647987",
+    "audit/reviews/arxiv-2607.08233.json": "0dff299dba3213b6c976ab8d1440ccd5dc950cfc0229932b1b9b3952e131a30f",
+    "audit/reviews/arxiv-2607.08256.json": "f6ec943eef5bf6b156a9a2e8c21d3b3677734af4a6e9594bc7931ecdabea6068",
+    "audit/reviews/arxiv-2607.08625.json": "f08d2e25a805f04b870a9698fc8fae88e660cf705e9f88243aff72ad9a7ca1be",
+    "audit/reviews/arxiv-2607.08733.json": "4afcd265f44abf5221fdac47b104e110c3c565ccf5090400107cf9dbd3621d05",
+    "audit/reviews/arxiv-2607.08757.json": "0c3c588851b9b6653b8e33a2e2adb037f48b9f5c48d82130ed9990dbbcdbbb17",
+    "episode_angle.json": "cd4597d21ec3fa87a5287b25e2f191045b8448bfc76d0921cef1048bd27d3e94",
+    "manifest.json": "75d2095786d927dbdd6b37379e314309a9b30f9dafe2b55e35d61013b38c66b4",
+    "memory_note.md": "568682ced2e3acf15614ea443434bf513a0ac3800b419542353e2ad0e59fecc4",
+    "notebooklm_bundle/HANDOFF.md": "74789817254b6cc6e3d381f89e3aeec22f06c14c2f018ad934e5a252db46a89c",
+    "notebooklm_bundle/research_dossier.md": "8e58b1ebcad30253498eb127e5ee4949bb13718397ecfa655dafe0a19b8dae6a",
+    "research_ideas.json": "a0acf0d86a26a3d0cb6e7f611317d30f59812efe131930428d257a241498942d",
+    "research_ideas.md": "a07d497ed3b64f27ccec01a04543bae46513de162b64d5c80bf38d8a86172999"
+  },
+  "completion_profile": "full",
+  "episode_id": "episode-2026-07-10-01-frontier-ml-roundup",
+  "episode_type": "frontier_ml_roundup",
+  "executed_at": "2026-07-13T21:28:59.762223Z",
+  "jobs": [
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "operational",
+      "input_sha256": {
+        "data/candidates/2026-07-10/arxiv.json": "87049cda4ac2baf163a0799b514c02001c9aeacf2b5a7893e61392bb64bb3b30",
+        "data/series/episode_angles.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      },
+      "job_id": "candidate-shortlist-2026-07-10-arxiv",
+      "kind": "candidate_shortlist",
+      "manifest_path": "agent_jobs/manifests/candidate-shortlists.jsonl",
+      "manifest_sha256": "43c6a988593e39d13b2cf0888b489b25cae4aa2869b1886e096ab90f9ac6c46d",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/candidates/2026-07-10/arxiv.json"
+      ],
+      "non_durable_output_paths": [
+        "data/triage/shortlists/2026-07-10/arxiv.json"
+      ],
+      "output_path": "data/triage/shortlists/2026-07-10/arxiv.json",
+      "output_schema_sha256": "b38cbb482e97c68b0f36bd95eb8eaaa695e709d829aece90fd77f87e5d8d6023",
+      "output_sha256": {
+        "data/triage/shortlists/2026-07-10/arxiv.json": "b5c8125394d2c348dc81495d3f70babe41d47876f329e8ae9c80203b5632ec69"
+      },
+      "prompt_contract": "candidate_shortlist_v1",
+      "stage": "candidate_shortlist",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "episode",
+      "input_sha256": {
+        "data/papers/arxiv-2607.08173.md": "1200d2c49f0def72d4b4e4cada7f60069a9f11a8ea721240e1969d8ce0433dae",
+        "data/papers/fulltext/arxiv-2607.08173.txt": "13d31ffae526f9ea636e1833f07ccfbabd9399dee76e975f04bf581239aa95f9"
+      },
+      "job_id": "review-arxiv-2607.08173",
+      "kind": "review",
+      "manifest_path": "agent_jobs/manifests/reviews.jsonl",
+      "manifest_sha256": "8d7b935e368877e31a91781141e0097c70d261aa3e9e758c512ffb240cf89608",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/papers/arxiv-2607.08173.md",
+        "data/papers/fulltext/arxiv-2607.08173.txt"
+      ],
+      "non_durable_output_paths": [
+        "data/reviews/arxiv-2607.08173.json"
+      ],
+      "output_path": "data/reviews/arxiv-2607.08173.json",
+      "output_schema_sha256": "dc6a5088eb6ce11fb5305cd01e0b01828380684ea4c572242b16c524cd16ec51",
+      "output_sha256": {
+        "data/reviews/arxiv-2607.08173.json": "3f0c4ccc7b0be3085e0ad992e4ff2827c7a9269849a2f3ba9ce39e9082647987"
+      },
+      "paper_id": "arxiv-2607.08173",
+      "prompt_contract": "paper_review_v1",
+      "review_output_link": {
+        "durable_path": "audit/reviews/arxiv-2607.08173.json",
+        "runtime_path": "data/reviews/arxiv-2607.08173.json",
+        "sha256": "3f0c4ccc7b0be3085e0ad992e4ff2827c7a9269849a2f3ba9ce39e9082647987"
+      },
+      "stage": "review",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "episode",
+      "input_sha256": {
+        "data/papers/arxiv-2607.08066.md": "0d00d58c2c389a383a3e1276045752ef021ab328d929d0b62d32a25a715e769a",
+        "data/papers/fulltext/arxiv-2607.08066.txt": "d3b839291bcaecd5df558c0aa551a85c13276d11e2830aad5db7bfe2a6036b50"
+      },
+      "job_id": "review-arxiv-2607.08066",
+      "kind": "review",
+      "manifest_path": "agent_jobs/manifests/reviews.jsonl",
+      "manifest_sha256": "8d7b935e368877e31a91781141e0097c70d261aa3e9e758c512ffb240cf89608",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/papers/arxiv-2607.08066.md",
+        "data/papers/fulltext/arxiv-2607.08066.txt"
+      ],
+      "non_durable_output_paths": [
+        "data/reviews/arxiv-2607.08066.json"
+      ],
+      "output_path": "data/reviews/arxiv-2607.08066.json",
+      "output_schema_sha256": "dc6a5088eb6ce11fb5305cd01e0b01828380684ea4c572242b16c524cd16ec51",
+      "output_sha256": {
+        "data/reviews/arxiv-2607.08066.json": "503c98e5e9ddc8a77f4e02ec59ebb5d39bd87511ec0d3d1ddee90cb6bb9d740a"
+      },
+      "paper_id": "arxiv-2607.08066",
+      "prompt_contract": "paper_review_v1",
+      "review_output_link": {
+        "durable_path": "audit/reviews/arxiv-2607.08066.json",
+        "runtime_path": "data/reviews/arxiv-2607.08066.json",
+        "sha256": "503c98e5e9ddc8a77f4e02ec59ebb5d39bd87511ec0d3d1ddee90cb6bb9d740a"
+      },
+      "stage": "review",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "episode",
+      "input_sha256": {
+        "data/papers/arxiv-2607.08733.md": "c98ee664217cece03cb2f93503b4bfb6cccb50a2b3d0674bd8ad65af4781628f",
+        "data/papers/fulltext/arxiv-2607.08733.txt": "357b8d7f99d0d03f7e37da6dd615163174cd7d1ed75a92cce5c556d92c13b12c"
+      },
+      "job_id": "review-arxiv-2607.08733",
+      "kind": "review",
+      "manifest_path": "agent_jobs/manifests/reviews.jsonl",
+      "manifest_sha256": "8d7b935e368877e31a91781141e0097c70d261aa3e9e758c512ffb240cf89608",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/papers/arxiv-2607.08733.md",
+        "data/papers/fulltext/arxiv-2607.08733.txt"
+      ],
+      "non_durable_output_paths": [
+        "data/reviews/arxiv-2607.08733.json"
+      ],
+      "output_path": "data/reviews/arxiv-2607.08733.json",
+      "output_schema_sha256": "dc6a5088eb6ce11fb5305cd01e0b01828380684ea4c572242b16c524cd16ec51",
+      "output_sha256": {
+        "data/reviews/arxiv-2607.08733.json": "4afcd265f44abf5221fdac47b104e110c3c565ccf5090400107cf9dbd3621d05"
+      },
+      "paper_id": "arxiv-2607.08733",
+      "prompt_contract": "paper_review_v1",
+      "review_output_link": {
+        "durable_path": "audit/reviews/arxiv-2607.08733.json",
+        "runtime_path": "data/reviews/arxiv-2607.08733.json",
+        "sha256": "4afcd265f44abf5221fdac47b104e110c3c565ccf5090400107cf9dbd3621d05"
+      },
+      "stage": "review",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "episode",
+      "input_sha256": {
+        "data/papers/arxiv-2607.08256.md": "6df55523c26e825c94f8a725bed87112900ea8492ddbd869327d678d608ead97",
+        "data/papers/fulltext/arxiv-2607.08256.txt": "e43fcde6f67d143bb579d5e9b337966925d1d736e760bcc02e39483fa7d6eca6"
+      },
+      "job_id": "review-arxiv-2607.08256",
+      "kind": "review",
+      "manifest_path": "agent_jobs/manifests/reviews.jsonl",
+      "manifest_sha256": "8d7b935e368877e31a91781141e0097c70d261aa3e9e758c512ffb240cf89608",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/papers/arxiv-2607.08256.md",
+        "data/papers/fulltext/arxiv-2607.08256.txt"
+      ],
+      "non_durable_output_paths": [
+        "data/reviews/arxiv-2607.08256.json"
+      ],
+      "output_path": "data/reviews/arxiv-2607.08256.json",
+      "output_schema_sha256": "dc6a5088eb6ce11fb5305cd01e0b01828380684ea4c572242b16c524cd16ec51",
+      "output_sha256": {
+        "data/reviews/arxiv-2607.08256.json": "f6ec943eef5bf6b156a9a2e8c21d3b3677734af4a6e9594bc7931ecdabea6068"
+      },
+      "paper_id": "arxiv-2607.08256",
+      "prompt_contract": "paper_review_v1",
+      "review_output_link": {
+        "durable_path": "audit/reviews/arxiv-2607.08256.json",
+        "runtime_path": "data/reviews/arxiv-2607.08256.json",
+        "sha256": "f6ec943eef5bf6b156a9a2e8c21d3b3677734af4a6e9594bc7931ecdabea6068"
+      },
+      "stage": "review",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "episode",
+      "input_sha256": {
+        "data/papers/arxiv-2607.08625.md": "7ebead1e7c34a8f3dde61f7386ee4ddbe71a973022dbe8c76b5843dfb5cb7ed2",
+        "data/papers/fulltext/arxiv-2607.08625.txt": "0b2529e5de531c8b1c94d849adf74550265cf7e6032030fa69ad4006c8a1c6f3"
+      },
+      "job_id": "review-arxiv-2607.08625",
+      "kind": "review",
+      "manifest_path": "agent_jobs/manifests/reviews.jsonl",
+      "manifest_sha256": "8d7b935e368877e31a91781141e0097c70d261aa3e9e758c512ffb240cf89608",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/papers/arxiv-2607.08625.md",
+        "data/papers/fulltext/arxiv-2607.08625.txt"
+      ],
+      "non_durable_output_paths": [
+        "data/reviews/arxiv-2607.08625.json"
+      ],
+      "output_path": "data/reviews/arxiv-2607.08625.json",
+      "output_schema_sha256": "dc6a5088eb6ce11fb5305cd01e0b01828380684ea4c572242b16c524cd16ec51",
+      "output_sha256": {
+        "data/reviews/arxiv-2607.08625.json": "f08d2e25a805f04b870a9698fc8fae88e660cf705e9f88243aff72ad9a7ca1be"
+      },
+      "paper_id": "arxiv-2607.08625",
+      "prompt_contract": "paper_review_v1",
+      "review_output_link": {
+        "durable_path": "audit/reviews/arxiv-2607.08625.json",
+        "runtime_path": "data/reviews/arxiv-2607.08625.json",
+        "sha256": "f08d2e25a805f04b870a9698fc8fae88e660cf705e9f88243aff72ad9a7ca1be"
+      },
+      "stage": "review",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "episode",
+      "input_sha256": {
+        "data/papers/arxiv-2607.07946.md": "2a4815233f7f2708ff49e868202c7e8a541e400302cc68cd19c619808eabd460",
+        "data/papers/fulltext/arxiv-2607.07946.txt": "bac0cd85fefb945706a21e1a6c402fc79f34a57adb178d0d613482dbe3cbf8fe"
+      },
+      "job_id": "review-arxiv-2607.07946",
+      "kind": "review",
+      "manifest_path": "agent_jobs/manifests/reviews.jsonl",
+      "manifest_sha256": "8d7b935e368877e31a91781141e0097c70d261aa3e9e758c512ffb240cf89608",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/papers/arxiv-2607.07946.md",
+        "data/papers/fulltext/arxiv-2607.07946.txt"
+      ],
+      "non_durable_output_paths": [
+        "data/reviews/arxiv-2607.07946.json"
+      ],
+      "output_path": "data/reviews/arxiv-2607.07946.json",
+      "output_schema_sha256": "dc6a5088eb6ce11fb5305cd01e0b01828380684ea4c572242b16c524cd16ec51",
+      "output_sha256": {
+        "data/reviews/arxiv-2607.07946.json": "3a795d31f98f69142eda736e3bd56f50612f534e2f9b853f32506a7e293a8190"
+      },
+      "paper_id": "arxiv-2607.07946",
+      "prompt_contract": "paper_review_v1",
+      "review_output_link": {
+        "durable_path": "audit/reviews/arxiv-2607.07946.json",
+        "runtime_path": "data/reviews/arxiv-2607.07946.json",
+        "sha256": "3a795d31f98f69142eda736e3bd56f50612f534e2f9b853f32506a7e293a8190"
+      },
+      "stage": "review",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "episode",
+      "input_sha256": {
+        "data/papers/arxiv-2607.08233.md": "1ac3f2bae50515490551642b4d481e6ef90d0f307ff87cf6c5d9336a76fca7ee",
+        "data/papers/fulltext/arxiv-2607.08233.txt": "df2ac8a23b3889b06521a481fb1e382a94373c06bb0ebd258917b88484a18af1"
+      },
+      "job_id": "review-arxiv-2607.08233",
+      "kind": "review",
+      "manifest_path": "agent_jobs/manifests/reviews.jsonl",
+      "manifest_sha256": "8d7b935e368877e31a91781141e0097c70d261aa3e9e758c512ffb240cf89608",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/papers/arxiv-2607.08233.md",
+        "data/papers/fulltext/arxiv-2607.08233.txt"
+      ],
+      "non_durable_output_paths": [
+        "data/reviews/arxiv-2607.08233.json"
+      ],
+      "output_path": "data/reviews/arxiv-2607.08233.json",
+      "output_schema_sha256": "dc6a5088eb6ce11fb5305cd01e0b01828380684ea4c572242b16c524cd16ec51",
+      "output_sha256": {
+        "data/reviews/arxiv-2607.08233.json": "0dff299dba3213b6c976ab8d1440ccd5dc950cfc0229932b1b9b3952e131a30f"
+      },
+      "paper_id": "arxiv-2607.08233",
+      "prompt_contract": "paper_review_v1",
+      "review_output_link": {
+        "durable_path": "audit/reviews/arxiv-2607.08233.json",
+        "runtime_path": "data/reviews/arxiv-2607.08233.json",
+        "sha256": "0dff299dba3213b6c976ab8d1440ccd5dc950cfc0229932b1b9b3952e131a30f"
+      },
+      "stage": "review",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "episode",
+      "input_sha256": {
+        "data/papers/arxiv-2607.08077.md": "839af76c0032d17a250879baffddbbce935b41b4f17269dc4920a6a5f266918a",
+        "data/papers/fulltext/arxiv-2607.08077.txt": "976aecfa89db28adcddbd375106de8ee55b8f73c2d86170d3a67704964b4147a"
+      },
+      "job_id": "review-arxiv-2607.08077",
+      "kind": "review",
+      "manifest_path": "agent_jobs/manifests/reviews.jsonl",
+      "manifest_sha256": "8d7b935e368877e31a91781141e0097c70d261aa3e9e758c512ffb240cf89608",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/papers/arxiv-2607.08077.md",
+        "data/papers/fulltext/arxiv-2607.08077.txt"
+      ],
+      "non_durable_output_paths": [
+        "data/reviews/arxiv-2607.08077.json"
+      ],
+      "output_path": "data/reviews/arxiv-2607.08077.json",
+      "output_schema_sha256": "dc6a5088eb6ce11fb5305cd01e0b01828380684ea4c572242b16c524cd16ec51",
+      "output_sha256": {
+        "data/reviews/arxiv-2607.08077.json": "4d91ba60ecde3969939099136425d8cd2fb5d4470119c9d16c6bf9b1a5758e93"
+      },
+      "paper_id": "arxiv-2607.08077",
+      "prompt_contract": "paper_review_v1",
+      "review_output_link": {
+        "durable_path": "audit/reviews/arxiv-2607.08077.json",
+        "runtime_path": "data/reviews/arxiv-2607.08077.json",
+        "sha256": "4d91ba60ecde3969939099136425d8cd2fb5d4470119c9d16c6bf9b1a5758e93"
+      },
+      "stage": "review",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "episode",
+      "input_sha256": {
+        "data/papers/arxiv-2607.08003.md": "1a6d98d24c6dbd3e3cd4ac5f9f844fda2cbd203b0bc5362613e2c6b6565f1476",
+        "data/papers/fulltext/arxiv-2607.08003.txt": "ecaf3f9a618faab58d694351c4315d2b3188c690f45e5762170555fcf9094676"
+      },
+      "job_id": "review-arxiv-2607.08003",
+      "kind": "review",
+      "manifest_path": "agent_jobs/manifests/reviews.jsonl",
+      "manifest_sha256": "8d7b935e368877e31a91781141e0097c70d261aa3e9e758c512ffb240cf89608",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/papers/arxiv-2607.08003.md",
+        "data/papers/fulltext/arxiv-2607.08003.txt"
+      ],
+      "non_durable_output_paths": [
+        "data/reviews/arxiv-2607.08003.json"
+      ],
+      "output_path": "data/reviews/arxiv-2607.08003.json",
+      "output_schema_sha256": "dc6a5088eb6ce11fb5305cd01e0b01828380684ea4c572242b16c524cd16ec51",
+      "output_sha256": {
+        "data/reviews/arxiv-2607.08003.json": "88d7564c979ed302bab843e58fefca58fe10554ebbd975dde7e494ab57b6b2da"
+      },
+      "paper_id": "arxiv-2607.08003",
+      "prompt_contract": "paper_review_v1",
+      "review_output_link": {
+        "durable_path": "audit/reviews/arxiv-2607.08003.json",
+        "runtime_path": "data/reviews/arxiv-2607.08003.json",
+        "sha256": "88d7564c979ed302bab843e58fefca58fe10554ebbd975dde7e494ab57b6b2da"
+      },
+      "stage": "review",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "episode",
+      "input_sha256": {
+        "data/papers/arxiv-2607.08757.md": "a1f1cb6ad195852dc42c1496c25e7320b10c837149cc5c5d59ac81e8edf95c8a",
+        "data/papers/fulltext/arxiv-2607.08757.txt": "6c56c04be8be410cd1b22fdec40d888b6f8134ee10c68845fd919189d3ac3279"
+      },
+      "job_id": "review-arxiv-2607.08757",
+      "kind": "review",
+      "manifest_path": "agent_jobs/manifests/reviews.jsonl",
+      "manifest_sha256": "8d7b935e368877e31a91781141e0097c70d261aa3e9e758c512ffb240cf89608",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/papers/arxiv-2607.08757.md",
+        "data/papers/fulltext/arxiv-2607.08757.txt"
+      ],
+      "non_durable_output_paths": [
+        "data/reviews/arxiv-2607.08757.json"
+      ],
+      "output_path": "data/reviews/arxiv-2607.08757.json",
+      "output_schema_sha256": "dc6a5088eb6ce11fb5305cd01e0b01828380684ea4c572242b16c524cd16ec51",
+      "output_sha256": {
+        "data/reviews/arxiv-2607.08757.json": "0c3c588851b9b6653b8e33a2e2adb037f48b9f5c48d82130ed9990dbbcdbbb17"
+      },
+      "paper_id": "arxiv-2607.08757",
+      "prompt_contract": "paper_review_v1",
+      "review_output_link": {
+        "durable_path": "audit/reviews/arxiv-2607.08757.json",
+        "runtime_path": "data/reviews/arxiv-2607.08757.json",
+        "sha256": "0c3c588851b9b6653b8e33a2e2adb037f48b9f5c48d82130ed9990dbbcdbbb17"
+      },
+      "stage": "review",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 139.17669000010937,
+      "episode_id": "episode-2026-07-10-01-frontier-ml-roundup",
+      "identity_scope": "episode",
+      "input_sha256": {
+        "data/reviews/arxiv-2607.07946.json": "3a795d31f98f69142eda736e3bd56f50612f534e2f9b853f32506a7e293a8190",
+        "data/reviews/arxiv-2607.08003.json": "88d7564c979ed302bab843e58fefca58fe10554ebbd975dde7e494ab57b6b2da",
+        "data/reviews/arxiv-2607.08066.json": "503c98e5e9ddc8a77f4e02ec59ebb5d39bd87511ec0d3d1ddee90cb6bb9d740a",
+        "data/reviews/arxiv-2607.08077.json": "4d91ba60ecde3969939099136425d8cd2fb5d4470119c9d16c6bf9b1a5758e93",
+        "data/reviews/arxiv-2607.08173.json": "3f0c4ccc7b0be3085e0ad992e4ff2827c7a9269849a2f3ba9ce39e9082647987",
+        "data/reviews/arxiv-2607.08233.json": "0dff299dba3213b6c976ab8d1440ccd5dc950cfc0229932b1b9b3952e131a30f",
+        "data/reviews/arxiv-2607.08256.json": "f6ec943eef5bf6b156a9a2e8c21d3b3677734af4a6e9594bc7931ecdabea6068",
+        "data/reviews/arxiv-2607.08625.json": "f08d2e25a805f04b870a9698fc8fae88e660cf705e9f88243aff72ad9a7ca1be",
+        "data/reviews/arxiv-2607.08733.json": "4afcd265f44abf5221fdac47b104e110c3c565ccf5090400107cf9dbd3621d05",
+        "data/reviews/arxiv-2607.08757.json": "0c3c588851b9b6653b8e33a2e2adb037f48b9f5c48d82130ed9990dbbcdbbb17"
+      },
+      "job_id": "episode-2026-07-10-01-frontier-ml-roundup-selection",
+      "kind": "episode_selection",
+      "manifest_path": "agent_jobs/manifests/episode-selections.jsonl",
+      "manifest_sha256": "36dd2ffda2ed497c49e5bb4d98499ef380311c59519bc488709f2dbfa88d2893",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/reviews/arxiv-2607.07946.json",
+        "data/reviews/arxiv-2607.08003.json",
+        "data/reviews/arxiv-2607.08066.json",
+        "data/reviews/arxiv-2607.08077.json",
+        "data/reviews/arxiv-2607.08173.json",
+        "data/reviews/arxiv-2607.08233.json",
+        "data/reviews/arxiv-2607.08256.json",
+        "data/reviews/arxiv-2607.08625.json",
+        "data/reviews/arxiv-2607.08733.json",
+        "data/reviews/arxiv-2607.08757.json"
+      ],
+      "non_durable_output_paths": [
+        "episodes/2026-07-10/01_frontier_ml_roundup/episode_selection.json"
+      ],
+      "output_path": "episodes/2026-07-10/01_frontier_ml_roundup/episode_selection.json",
+      "output_schema_sha256": "a89e8433dd6a25618d2754c829c0ad24b002a5cb69c3e8da5d46ead8492c98a2",
+      "output_sha256": {
+        "episodes/2026-07-10/01_frontier_ml_roundup/episode_selection.json": "8aa3eb8f190012a2969f140d05d98079509723245ef7cca31eacf4bc89df74d4"
+      },
+      "paper_ids": [
+        "arxiv-2607.08173",
+        "arxiv-2607.08066",
+        "arxiv-2607.08733",
+        "arxiv-2607.08256",
+        "arxiv-2607.08625",
+        "arxiv-2607.07946",
+        "arxiv-2607.08233",
+        "arxiv-2607.08077",
+        "arxiv-2607.08003",
+        "arxiv-2607.08757"
+      ],
+      "prompt_contract": "review_backed_episode_selection_v1",
+      "review_paths": [
+        "data/reviews/arxiv-2607.08173.json",
+        "data/reviews/arxiv-2607.08066.json",
+        "data/reviews/arxiv-2607.08733.json",
+        "data/reviews/arxiv-2607.08256.json",
+        "data/reviews/arxiv-2607.08625.json",
+        "data/reviews/arxiv-2607.07946.json",
+        "data/reviews/arxiv-2607.08233.json",
+        "data/reviews/arxiv-2607.08077.json",
+        "data/reviews/arxiv-2607.08003.json",
+        "data/reviews/arxiv-2607.08757.json"
+      ],
+      "selection_output_link": {
+        "canonical_sha256": "d95326663d6a2fdeddfc46fd2ffa8399fa8f378f4ef6f22aefc058326e74651d",
+        "durable_path": "audit/episode_selection.json",
+        "runtime_path": "episodes/2026-07-10/01_frontier_ml_roundup/episode_selection.json",
+        "sha256": "8aa3eb8f190012a2969f140d05d98079509723245ef7cca31eacf4bc89df74d4"
+      },
+      "stage": "episode_selection",
+      "status": "executed",
+      "usage": {
+        "cached_input_tokens": 149248,
+        "input_tokens": 212991,
+        "output_tokens": 6833,
+        "reasoning_output_tokens": 1712
+      }
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 29.07143491716124,
+      "episode_id": "episode-2026-07-10-01-frontier-ml-roundup",
+      "identity_scope": "episode",
+      "input_sha256": {
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.07946.json": "3a795d31f98f69142eda736e3bd56f50612f534e2f9b853f32506a7e293a8190",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08066.json": "503c98e5e9ddc8a77f4e02ec59ebb5d39bd87511ec0d3d1ddee90cb6bb9d740a",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08077.json": "4d91ba60ecde3969939099136425d8cd2fb5d4470119c9d16c6bf9b1a5758e93",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08173.json": "3f0c4ccc7b0be3085e0ad992e4ff2827c7a9269849a2f3ba9ce39e9082647987",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08233.json": "0dff299dba3213b6c976ab8d1440ccd5dc950cfc0229932b1b9b3952e131a30f",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08625.json": "f08d2e25a805f04b870a9698fc8fae88e660cf705e9f88243aff72ad9a7ca1be",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08757.json": "0c3c588851b9b6653b8e33a2e2adb037f48b9f5c48d82130ed9990dbbcdbbb17",
+        "episodes/2026-07-10/01_frontier_ml_roundup/manifest.json": "75d2095786d927dbdd6b37379e314309a9b30f9dafe2b55e35d61013b38c66b4"
+      },
+      "job_id": "episode-2026-07-10-01-frontier-ml-roundup-memory-card-selection",
+      "kind": "memory_card_selection",
+      "manifest_path": "agent_jobs/manifests/memory-card-selections.jsonl",
+      "manifest_sha256": "97dd5125f611fa48a4fd9e371b96bc72a8f28cd2ba6a6c0fdf06886ee23202c0",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [],
+      "non_durable_output_paths": [
+        "episodes/2026-07-10/01_frontier_ml_roundup/memory_card_selection.json"
+      ],
+      "output_path": "episodes/2026-07-10/01_frontier_ml_roundup/memory_card_selection.json",
+      "output_schema_sha256": "ffb42afceb60441b0e984746f57594a9e95fd6edffe361bfe3217fae9b928423",
+      "output_sha256": {
+        "episodes/2026-07-10/01_frontier_ml_roundup/memory_card_selection.json": "2f42a216691a6116eafc900024452e994f8ff8349c3b4d712d963f2e67d4f1f9"
+      },
+      "paper_ids": [
+        "arxiv-2607.08757",
+        "arxiv-2607.08077",
+        "arxiv-2607.07946",
+        "arxiv-2607.08625",
+        "arxiv-2607.08233",
+        "arxiv-2607.08066",
+        "arxiv-2607.08173"
+      ],
+      "prompt_contract": "memory_card_selection_v1",
+      "review_paths": [
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08757.json",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08077.json",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.07946.json",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08625.json",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08233.json",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08066.json",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08173.json"
+      ],
+      "stage": "memory_card_selection",
+      "status": "executed",
+      "usage": {
+        "cached_input_tokens": 22272,
+        "input_tokens": 47188,
+        "output_tokens": 1254,
+        "reasoning_output_tokens": 663
+      }
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 164.01438200008124,
+      "episode_id": "episode-2026-07-10-01-frontier-ml-roundup",
+      "identity_scope": "episode",
+      "input_sha256": {
+        "data/series/episode_angles.jsonl": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.07946.json": "3a795d31f98f69142eda736e3bd56f50612f534e2f9b853f32506a7e293a8190",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08066.json": "503c98e5e9ddc8a77f4e02ec59ebb5d39bd87511ec0d3d1ddee90cb6bb9d740a",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08077.json": "4d91ba60ecde3969939099136425d8cd2fb5d4470119c9d16c6bf9b1a5758e93",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08173.json": "3f0c4ccc7b0be3085e0ad992e4ff2827c7a9269849a2f3ba9ce39e9082647987",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08233.json": "0dff299dba3213b6c976ab8d1440ccd5dc950cfc0229932b1b9b3952e131a30f",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08625.json": "f08d2e25a805f04b870a9698fc8fae88e660cf705e9f88243aff72ad9a7ca1be",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08757.json": "0c3c588851b9b6653b8e33a2e2adb037f48b9f5c48d82130ed9990dbbcdbbb17",
+        "episodes/2026-07-10/01_frontier_ml_roundup/manifest.json": "75d2095786d927dbdd6b37379e314309a9b30f9dafe2b55e35d61013b38c66b4",
+        "episodes/2026-07-10/01_frontier_ml_roundup/memory_card_selection.json": "2f42a216691a6116eafc900024452e994f8ff8349c3b4d712d963f2e67d4f1f9"
+      },
+      "job_id": "episode-2026-07-10-01-frontier-ml-roundup-dossier",
+      "kind": "source_dossier",
+      "manifest_path": "agent_jobs/manifests/source-dossiers.jsonl",
+      "manifest_sha256": "744f40d5b2a8091e4fce30f065ff9c389ab898026ce14f1bc14694ecc0cf392a",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "episodes/2026-07-10/01_frontier_ml_roundup/memory_card_selection.json"
+      ],
+      "non_durable_output_paths": [
+        "episodes/2026-07-10/01_frontier_ml_roundup/script.json"
+      ],
+      "output_path": "episodes/2026-07-10/01_frontier_ml_roundup/script.json",
+      "output_schema_sha256": "73b502dc8c870290e00a3ad8573a3316a4e3ec47efce7969bc83dbd0ef613e4d",
+      "output_sha256": {
+        "episodes/2026-07-10/01_frontier_ml_roundup/episode_angle.json": "cd4597d21ec3fa87a5287b25e2f191045b8448bfc76d0921cef1048bd27d3e94",
+        "episodes/2026-07-10/01_frontier_ml_roundup/memory_note.md": "568682ced2e3acf15614ea443434bf513a0ac3800b419542353e2ad0e59fecc4",
+        "episodes/2026-07-10/01_frontier_ml_roundup/notebooklm_bundle/HANDOFF.md": "74789817254b6cc6e3d381f89e3aeec22f06c14c2f018ad934e5a252db46a89c",
+        "episodes/2026-07-10/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md": "8e58b1ebcad30253498eb127e5ee4949bb13718397ecfa655dafe0a19b8dae6a",
+        "episodes/2026-07-10/01_frontier_ml_roundup/script.json": "e1cc1d1d9717e59e8d91b465c0992b1cbf2e315e9967401bdc8bc63bb48cc39c"
+      },
+      "paper_ids": [
+        "arxiv-2607.08757",
+        "arxiv-2607.08077",
+        "arxiv-2607.07946",
+        "arxiv-2607.08625",
+        "arxiv-2607.08233",
+        "arxiv-2607.08066",
+        "arxiv-2607.08173"
+      ],
+      "prompt_contract": "notebooklm_factual_source_dossier_v1",
+      "review_paths": [
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08757.json",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08077.json",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.07946.json",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08625.json",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08233.json",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08066.json",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08173.json"
+      ],
+      "stage": "source_dossier",
+      "status": "executed",
+      "usage": {
+        "cached_input_tokens": 0,
+        "input_tokens": 49445,
+        "output_tokens": 7111,
+        "reasoning_output_tokens": 1483
+      }
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 152.63148341700435,
+      "episode_id": "episode-2026-07-10-01-frontier-ml-roundup",
+      "identity_scope": "episode",
+      "input_sha256": {
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.07946.json": "3a795d31f98f69142eda736e3bd56f50612f534e2f9b853f32506a7e293a8190",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08066.json": "503c98e5e9ddc8a77f4e02ec59ebb5d39bd87511ec0d3d1ddee90cb6bb9d740a",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08077.json": "4d91ba60ecde3969939099136425d8cd2fb5d4470119c9d16c6bf9b1a5758e93",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08173.json": "3f0c4ccc7b0be3085e0ad992e4ff2827c7a9269849a2f3ba9ce39e9082647987",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08233.json": "0dff299dba3213b6c976ab8d1440ccd5dc950cfc0229932b1b9b3952e131a30f",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08625.json": "f08d2e25a805f04b870a9698fc8fae88e660cf705e9f88243aff72ad9a7ca1be",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08757.json": "0c3c588851b9b6653b8e33a2e2adb037f48b9f5c48d82130ed9990dbbcdbbb17",
+        "episodes/2026-07-10/01_frontier_ml_roundup/manifest.json": "75d2095786d927dbdd6b37379e314309a9b30f9dafe2b55e35d61013b38c66b4",
+        "episodes/2026-07-10/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md": "8e58b1ebcad30253498eb127e5ee4949bb13718397ecfa655dafe0a19b8dae6a",
+        "episodes/2026-07-10/01_frontier_ml_roundup/script.json": "e1cc1d1d9717e59e8d91b465c0992b1cbf2e315e9967401bdc8bc63bb48cc39c"
+      },
+      "job_id": "episode-2026-07-10-01-frontier-ml-roundup-research-ideas",
+      "kind": "research_ideas",
+      "manifest_path": "agent_jobs/manifests/research-ideas.jsonl",
+      "manifest_sha256": "9af4099e02391ce6d331f65fec1aa2045d1b9842a0596aac58536e6c068e2716",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "episodes/2026-07-10/01_frontier_ml_roundup/script.json"
+      ],
+      "non_durable_output_paths": [],
+      "output_path": "episodes/2026-07-10/01_frontier_ml_roundup/research_ideas.json",
+      "output_schema_sha256": "3d563b6abcb61a61ed060305a32bd84347ab5e40926a9c88b2cfd4e2bd129ad9",
+      "output_sha256": {
+        "episodes/2026-07-10/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md": "8e58b1ebcad30253498eb127e5ee4949bb13718397ecfa655dafe0a19b8dae6a",
+        "episodes/2026-07-10/01_frontier_ml_roundup/research_ideas.json": "a0acf0d86a26a3d0cb6e7f611317d30f59812efe131930428d257a241498942d",
+        "episodes/2026-07-10/01_frontier_ml_roundup/research_ideas.md": "a07d497ed3b64f27ccec01a04543bae46513de162b64d5c80bf38d8a86172999"
+      },
+      "paper_ids": [
+        "arxiv-2607.08757",
+        "arxiv-2607.08077",
+        "arxiv-2607.07946",
+        "arxiv-2607.08625",
+        "arxiv-2607.08233",
+        "arxiv-2607.08066",
+        "arxiv-2607.08173"
+      ],
+      "prompt_contract": "small_research_ideas_v1",
+      "review_paths": [
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08757.json",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08077.json",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.07946.json",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08625.json",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08233.json",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08066.json",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08173.json"
+      ],
+      "stage": "research_ideas",
+      "status": "executed",
+      "usage": {
+        "cached_input_tokens": 0,
+        "input_tokens": 69067,
+        "output_tokens": 5821,
+        "reasoning_output_tokens": 3418
+      }
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 36.98913441714831,
+      "episode_id": "episode-2026-07-10-01-frontier-ml-roundup",
+      "identity_scope": "episode",
+      "input_sha256": {
+        "data/memory/vocab.json": "89ef9ac70ba730c90de840df4ecb275432ef07f67633a12b541554931bf76a10",
+        "episodes/2026-07-10/01_frontier_ml_roundup/manifest.json": "75d2095786d927dbdd6b37379e314309a9b30f9dafe2b55e35d61013b38c66b4",
+        "episodes/2026-07-10/01_frontier_ml_roundup/memory_note.md": "568682ced2e3acf15614ea443434bf513a0ac3800b419542353e2ad0e59fecc4",
+        "episodes/2026-07-10/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md": "8e58b1ebcad30253498eb127e5ee4949bb13718397ecfa655dafe0a19b8dae6a",
+        "episodes/2026-07-10/01_frontier_ml_roundup/script.json": "e1cc1d1d9717e59e8d91b465c0992b1cbf2e315e9967401bdc8bc63bb48cc39c"
+      },
+      "job_id": "episode-2026-07-10-01-frontier-ml-roundup-promote-memory",
+      "kind": "promote_memory",
+      "manifest_path": "agent_jobs/manifests/memory-updates.jsonl",
+      "manifest_sha256": "6f51db2999f00a7c9f76a16836863f2050325136c7f010207da8ede2e111080f",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "episodes/2026-07-10/01_frontier_ml_roundup/script.json"
+      ],
+      "non_durable_output_paths": [
+        "episodes/2026-07-10/01_frontier_ml_roundup/memory_update.json"
+      ],
+      "output_path": "episodes/2026-07-10/01_frontier_ml_roundup/memory_update.json",
+      "output_schema_sha256": "1ea4631bfb964967a015454b2ae392ac1a771bc135a16bb61dd4994f35d4bc7a",
+      "output_sha256": {
+        "episodes/2026-07-10/01_frontier_ml_roundup/memory_note.md": "568682ced2e3acf15614ea443434bf513a0ac3800b419542353e2ad0e59fecc4",
+        "episodes/2026-07-10/01_frontier_ml_roundup/memory_update.json": "477feeecda1db3146affe9c402e19a4f0287060c53e518cd3ef599bf8d08540f",
+        "episodes/2026-07-10/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md": "8e58b1ebcad30253498eb127e5ee4949bb13718397ecfa655dafe0a19b8dae6a"
+      },
+      "paper_ids": [
+        "arxiv-2607.08757",
+        "arxiv-2607.08077",
+        "arxiv-2607.07946",
+        "arxiv-2607.08625",
+        "arxiv-2607.08233",
+        "arxiv-2607.08066",
+        "arxiv-2607.08173"
+      ],
+      "prompt_contract": "memory_update_v1",
+      "stage": "promote_memory",
+      "status": "executed",
+      "usage": {
+        "cached_input_tokens": 0,
+        "input_tokens": 21109,
+        "output_tokens": 1304,
+        "reasoning_output_tokens": 286
+      }
+    }
+  ],
+  "listing_date": "2026-07-10",
+  "schema_version": 1,
+  "source_git": {
+    "commit": "a9ceacd72a74aa888d47ddc7dc56bd7a09ba1f5e",
+    "dirty": false
+  },
+  "usage": {
+    "call_count": 16,
+    "elapsed_seconds_total": 521.8831247515045,
+    "run_id": "20260713T212013.306019Z-3ec94d2460d8",
+    "token_usage_totals": {
+      "cached_input_tokens": 171520,
+      "input_tokens": 399800,
+      "output_tokens": 22323,
+      "reasoning_output_tokens": 7562
+    }
+  },
+  "usage_log_path": "logs/agent-runs/20260713T212013.306019Z-3ec94d2460d8/usage.jsonl",
+  "usage_log_policy": "transient",
+  "usage_log_sha256": "7932aeff146295b1e80b1825c2e6719d8df1ecd5ae06ff2090bb12cdd116f622",
+  "validation_status": "valid"
+}

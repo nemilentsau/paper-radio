@@ -1,0 +1,110 @@
+{
+  "citations": [
+    "episodes/2026-07-10/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md",
+    "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08757.json",
+    "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08077.json",
+    "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.07946.json",
+    "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08625.json",
+    "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08233.json",
+    "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08066.json",
+    "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08173.json"
+  ],
+  "episode_id": "episode-2026-07-10-01-frontier-ml-roundup",
+  "episode_type": "frontier_ml_roundup",
+  "ideas": [
+    {
+      "citations": [
+        "episodes/2026-07-10/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08757.json"
+      ],
+      "estimated_effort": "large",
+      "priority": "primary",
+      "project_shape": "ambitious_direction",
+      "research_question": "Can learned vector fields and numerical solvers share a verifiable tail-risk contract that guarantees moment stability without requiring a known bounded data support?",
+      "scenario": "A diffusion or flow model samples images, molecules, or physical states whose distribution is effectively unbounded. A learned Lyapunov critic identifies regions where the model's drift and the solver's update rule jointly threaten moment stability, and the sampler responds through adaptive stepping, drift taming, or a minimally invasive correction.",
+      "seed_papers": [
+        "arxiv-2607.08757"
+      ],
+      "serious_version": "Develop a solver-aware training and certification framework in which the model supplies a computable stability certificate over both typical and adversarially discovered tail states. Prove Wasserstein or moment bounds for explicit adaptive samplers under realistic approximation error, then test whether the contract prevents rare catastrophic trajectories in conventionally trained image and molecular models while preserving sample quality and speed.",
+      "title": "Tail-Risk Contracts for Learned Dynamics",
+      "tractable_first_step": "Add a learned Lyapunov critic and adaptive drift-taming rule to a small conventionally trained diffusion model, search for dangerous states without directly initializing evaluation chains inside them, and compare natural endpoint quantiles and empirical moments with an unchanged sampler across several random seeds.",
+      "why_it_is_interesting": "Learned continuous dynamics are deployed through discrete numerical algorithms, yet the model and solver are usually trained and certified separately. A shared stability contract could provide a reusable safety primitive for diffusion models, neural ODEs, learned simulators, and other systems where rare numerical excursions dominate consequential risk."
+    },
+    {
+      "citations": [
+        "episodes/2026-07-10/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08077.json"
+      ],
+      "estimated_effort": "large",
+      "priority": "primary",
+      "project_shape": "ambitious_direction",
+      "research_question": "Can removable capability modules be turned into enforceable, revocable capability leases rather than merely producing domain-specific changes in language-model loss?",
+      "scenario": "One foundation model serves analysts with different permissions for biological, cybersecurity, and general assistance. Sensitive modules are encrypted and loaded only inside an attested serving process; routing decisions are authorization-bound, logged, and revocable, while the core model remains useful without those modules.",
+      "seed_papers": [
+        "arxiv-2607.08077"
+      ],
+      "serious_version": "Co-design modular pretraining, isolated module storage, authenticated routing, serving-time attestation, and adaptation controls as an end-to-end least-privilege architecture. Evaluate both utility and capability leakage under prompt attacks, malicious adapters, routing manipulation, extraction attempts, checkpoint access, and post-training, using task-level harmful-capability measures rather than corpus loss alone.",
+      "title": "Capability Leases for Modular Models",
+      "tractable_first_step": "Train a modest open model with two routed capability modules, place module activation behind a signed authorization interface, and measure whether unauthorized task success can be recovered through prompting, small adapters, routing tampering, or information retained in the core model.",
+      "why_it_is_interesting": "Organizations increasingly want one model to support users with different privileges, but current model access controls operate mostly around an indivisible checkpoint. Capability-bearing modules could make least privilege, revocation, and auditability architectural properties—if capability leakage and serving integrity can be controlled together."
+    },
+    {
+      "citations": [
+        "episodes/2026-07-10/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08625.json"
+      ],
+      "estimated_effort": "medium",
+      "priority": "primary",
+      "project_shape": "focused_project",
+      "research_question": "Can a high-stakes conversational agent optimize each question against the user's probability of abandoning the interaction, rather than treating information gain and completion as independent objectives?",
+      "scenario": "A mobile symptom checker must decide after each patient message whether to ask another diagnostic question, give an immediate safety-net warning, recommend escalation, or stop. The user's dropout hazard varies with urgency, literacy, anxiety, question burden, and prior conversational experience.",
+      "seed_papers": [
+        "arxiv-2607.08625"
+      ],
+      "serious_version": "Formulate abandonment-aware triage as a risk-sensitive sequential decision problem with asymmetric under-triage costs, uncertain patient state, persona-dependent dropout, and an explicit option to escalate early. Learn and prospectively evaluate policies on real consented conversations with clinician adjudication, comparing safety, completion, question burden, and subgroup outcomes against fixed-length and information-gain-only interviews.",
+      "title": "Ask Now or Warn Now?",
+      "tractable_first_step": "Build an offline replay environment from clinician-labeled vignettes and an empirically calibrated range of dropout hazards, then compare fixed five-question interviews with policies that trade expected diagnostic value against the cost of losing the user before any recommendation is delivered.",
+      "why_it_is_interesting": "In many medical, benefits, legal-aid, and crisis-support interfaces, the dominant failure is not a wrong final answer but the absence of any answer because the user leaves. Treating engagement as part of the safety objective could fundamentally change optimal questioning and escalation policies."
+    },
+    {
+      "citations": [
+        "episodes/2026-07-10/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08066.json",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08173.json"
+      ],
+      "estimated_effort": "medium",
+      "priority": "primary",
+      "project_shape": "focused_project",
+      "research_question": "Can an audit quantify when its own intervention reveals a pre-existing model property versus manufacturing the evidence it is meant to detect?",
+      "scenario": "A pre-deployment auditor may expose scratchpads, add prefills, perturb weights, amplify task vectors, or solicit repeated justifications. Each intervention produces more observable evidence but may also create persuasion, disclosure, or incoherence that the unmodified system did not possess.",
+      "seed_papers": [
+        "arxiv-2607.08066",
+        "arxiv-2607.08173"
+      ],
+      "serious_version": "Develop a causal measurement framework for audit back-action using intervention dose-response, behavioral preservation, target specificity, orthogonal negative controls, and replication across observation channels. Establish identifiability conditions and calibrated decision rules, then evaluate them on planted model organisms, naturally emerging failures, and blinded audits where the target behavior is unknown.",
+      "title": "Audit Back-Action Curves",
+      "tractable_first_step": "On a small open model, compare semantically aligned and norm- or length-matched orthogonal interventions across both text-channel and weight-space audits. Plot disclosure or policy-violation gains against degradation of unrelated behavior to test whether a target-specific signal can be distinguished from generic disruption or added opportunities to emit the target.",
+      "why_it_is_interesting": "Auditing powerful systems is an intervention, not passive observation. Without a theory of measurement back-action, stronger elicitation can simultaneously increase detection and false evidence, making both positive findings and reassuring null results hard to interpret."
+    },
+    {
+      "citations": [
+        "episodes/2026-07-10/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md",
+        "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08233.json"
+      ],
+      "estimated_effort": "tiny",
+      "priority": "secondary",
+      "project_shape": "quick_probe",
+      "research_question": "Do the experiments a model proposes reveal its implicit hypothesis class well enough to predict concept-learning failures before its final answers fail?",
+      "scenario": "A visual concept learner proposes new scenes to distinguish candidate rules, including cases where the true rule lies outside the benchmark designer's grammar. An inverse model infers what distinctions the learner appears to believe are possible from its sequence of proposed experiments.",
+      "seed_papers": [
+        "arxiv-2607.08233"
+      ],
+      "serious_version": "Create query-trace tomography methods that reconstruct an agent's effective hypothesis space from interventions rather than verbal explanations. Use the reconstruction to detect misspecification, separate perceptual from conceptual uncertainty, and drive a meta-controller that proposes experiments informative under both the agent's apparent beliefs and a broader external hypothesis family.",
+      "title": "Query-Trace Tomography",
+      "tractable_first_step": "Collect query sequences from several VLMs on a compact visual-rule suite, fit simple surrogate posteriors from those queries, and test whether surrogate mismatch predicts rule-recovery errors on held-out and deliberately out-of-grammar concepts better than answer confidence does.",
+      "why_it_is_interesting": "An agent's chosen experiment is a behavioral trace of what distinctions it considers plausible. Recovering that latent hypothesis space could make active learners easier to diagnose and supervise even when their natural-language explanations are unreliable."
+    }
+  ],
+  "missing_inputs": [],
+  "title": "Frontier ML roundup for 2026-07-10"
+}
