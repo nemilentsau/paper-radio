@@ -18,8 +18,10 @@ from paper_radio.episodes.audit_capsule import (
     AuditCapsuleError,
     EpisodePublicationTransaction,
     audit_capsule_paths,
+    confirm_episode_replacement,
     finalize_audit_capsule,
     prepare_episode_replacement,
+    preview_episode_replacement,
     publish_replacement_episode,
     publish_staged_episode,
     stage_audit_capsule_evidence,
@@ -943,6 +945,102 @@ class AuditCapsuleTest(unittest.TestCase):
             self.assertTrue(first["dossier"]["content_changed"])  # type: ignore[index]
             self.assertIn("scores", first["selection"])  # type: ignore[operator]
             self.assertTrue(new_transaction.staging_root.exists())
+
+    def test_tokenized_replacement_preview_reports_bound_trees_and_reviewable_changes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old_transaction, old_fixture = self._finalized_transaction_fixture(root, "old-token-preview")
+            logical_episode = old_fixture.episode.relative_to(old_transaction.staging_root)
+            final_episode = publish_staged_episode(root, old_fixture.episode, logical_episode)
+            old_bytes = _tree_bytes(final_episode)
+            _new_transaction, new_fixture = self._finalized_transaction_fixture(
+                root,
+                "new-token-preview",
+                reviewed_ids=["arxiv-2607.00001", "arxiv-2607.00003"],
+                dossier_text="# Token-bound replacement dossier\n",
+            )
+            staged_bytes = _tree_bytes(new_fixture.episode)
+
+            preview = preview_episode_replacement(root, new_fixture.episode, logical_episode)
+
+            self.assertEqual(preview["episode_path"], logical_episode.as_posix())
+            self.assertEqual(preview["staged_episode_path"], new_fixture.episode.relative_to(root).as_posix())
+            self.assertRegex(str(preview["existing_tree_sha256"]), r"^[0-9a-f]{64}$")
+            self.assertRegex(str(preview["staged_tree_sha256"]), r"^[0-9a-f]{64}$")
+            self.assertRegex(str(preview["confirmation"]), r"^[0-9a-f]{64}$")
+            self.assertIn("candidate_universe", preview)
+            self.assertIn("reviewed_papers", preview)
+            self.assertIn("selected", cast(dict[str, object], preview["selection"]))
+            self.assertIn("scores", cast(dict[str, object], preview["selection"]))
+            self.assertTrue(cast(dict[str, object], preview["dossier"])["content_changed"])
+
+            with self.assertRaisesRegex(AuditCapsuleError, "confirmation|stale"):
+                confirm_episode_replacement(
+                    root,
+                    new_fixture.episode,
+                    logical_episode,
+                    confirmation="0" * 64,
+                )
+
+            self.assertEqual(_tree_bytes(final_episode), old_bytes)
+            self.assertEqual(_tree_bytes(new_fixture.episode), staged_bytes)
+
+    def test_replacement_confirmation_rejects_staged_or_existing_tree_changes(self) -> None:
+        for changed_tree in ("staged", "existing"):
+            with self.subTest(changed_tree=changed_tree), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                old_transaction, old_fixture = self._finalized_transaction_fixture(
+                    root,
+                    f"old-stale-{changed_tree}",
+                )
+                logical_episode = old_fixture.episode.relative_to(old_transaction.staging_root)
+                final_episode = publish_staged_episode(root, old_fixture.episode, logical_episode)
+                _new_transaction, new_fixture = self._finalized_transaction_fixture(
+                    root,
+                    f"new-stale-{changed_tree}",
+                    reviewed_ids=["arxiv-2607.00001", "arxiv-2607.00003"],
+                )
+                preview = preview_episode_replacement(root, new_fixture.episode, logical_episode)
+                changed = new_fixture.episode if changed_tree == "staged" else final_episode
+                (changed / "operator-note.txt").write_text("changed after preview\n", encoding="utf-8")
+                existing_bytes = _tree_bytes(final_episode)
+                staged_bytes = _tree_bytes(new_fixture.episode)
+
+                with self.assertRaisesRegex(AuditCapsuleError, "confirmation|stale|changed"):
+                    confirm_episode_replacement(
+                        root,
+                        new_fixture.episode,
+                        logical_episode,
+                        confirmation=str(preview["confirmation"]),
+                    )
+
+                self.assertEqual(_tree_bytes(final_episode), existing_bytes)
+                self.assertEqual(_tree_bytes(new_fixture.episode), staged_bytes)
+
+    def test_token_confirmed_replacement_preserves_every_staged_byte(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old_transaction, old_fixture = self._finalized_transaction_fixture(root, "old-token-confirm")
+            logical_episode = old_fixture.episode.relative_to(old_transaction.staging_root)
+            final_episode = publish_staged_episode(root, old_fixture.episode, logical_episode)
+            _new_transaction, new_fixture = self._finalized_transaction_fixture(
+                root,
+                "new-token-confirm",
+                reviewed_ids=["arxiv-2607.00001", "arxiv-2607.00003"],
+                dossier_text="# Exact staged bytes\n",
+            )
+            expected = _tree_bytes(new_fixture.episode)
+            preview = preview_episode_replacement(root, new_fixture.episode, logical_episode)
+
+            published = confirm_episode_replacement(
+                root,
+                new_fixture.episode,
+                logical_episode,
+                confirmation=str(preview["confirmation"]),
+            )
+
+            self.assertEqual(published, final_episode)
+            self.assertEqual(_tree_bytes(final_episode), expected)
 
     def test_replacement_diff_path_cannot_alias_final_or_staged_episode_files(self) -> None:
         for target_kind in ("final", "staged"):

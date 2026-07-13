@@ -894,6 +894,115 @@ class CliTest(unittest.TestCase):
         self.assertEqual(idea_args.command, "editorial-save-research-idea")
         self.assertEqual(idea_args.paper_id, ["arxiv-2605.20158"])
 
+    def test_lifecycle_commands_require_exactly_one_noninteractive_mode(self):
+        parser = build_parser()
+        common_replace = [
+            "replace-episode",
+            "--episode-path",
+            "episodes/2026-07-10/01_frontier_ml_roundup",
+            "--staged-episode-path",
+            ".paper-radio/staging/run/episodes/2026-07-10/01_frontier_ml_roundup",
+        ]
+
+        for argv in (
+            ["reset-editorial-baseline"],
+            ["reset-editorial-baseline", "--preview", "--confirm", "0" * 64],
+            common_replace,
+            [*common_replace, "--preview", "--confirm", "0" * 64],
+        ):
+            with self.subTest(argv=argv), self.assertRaises(SystemExit):
+                parser.parse_args(argv)
+
+    def test_reset_lifecycle_command_previews_and_confirms_json_result(self):
+        parser = build_parser()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            history = root / "data/series/episode_angles.jsonl"
+            history.parent.mkdir(parents=True)
+            history.write_text('{"episode_id":"old"}\n', encoding="utf-8")
+            vocab = root / "data/memory/vocab.json"
+            vocab.parent.mkdir(parents=True)
+            vocab.write_text("{}\n", encoding="utf-8")
+
+            preview_output = StringIO()
+            preview_args = parser.parse_args(["reset-editorial-baseline", "--preview"])
+            with patch("paper_radio.cli.PROJECT_ROOT", root), redirect_stdout(preview_output):
+                preview_args.func(preview_args)
+            preview = json.loads(preview_output.getvalue())
+
+            self.assertEqual(preview["tracked_paths"], ["data/series/episode_angles.jsonl"])
+            self.assertEqual(preview["ignored_paths"], [])
+            self.assertRegex(preview["confirmation"], r"^[0-9a-f]{64}$")
+
+            confirm_output = StringIO()
+            confirm_args = parser.parse_args(
+                ["reset-editorial-baseline", "--confirm", preview["confirmation"]]
+            )
+            with patch("paper_radio.cli.PROJECT_ROOT", root), redirect_stdout(confirm_output):
+                confirm_args.func(confirm_args)
+            result = json.loads(confirm_output.getvalue())
+
+            self.assertEqual(result["deleted"], ["data/series/episode_angles.jsonl"])
+            self.assertIn("data/reviews", result["already_absent"])
+            self.assertEqual(result["retained"], ["data/memory/vocab.json"])
+            self.assertEqual(history.read_bytes(), b"")
+
+    def test_replace_lifecycle_command_prints_preview_and_confirmed_path(self):
+        parser = build_parser()
+        episode_path = "episodes/2026-07-10/01_frontier_ml_roundup"
+        staged_path = f".paper-radio/staging/run/{episode_path}"
+        preview_record = {
+            "schema_version": 1,
+            "episode_path": episode_path,
+            "candidate_universe": {"changed": True},
+            "reviewed_papers": {"changed": True},
+            "selection": {"selected": {"changed": True}, "scores": {"changed": True}},
+            "dossier": {"content_changed": True},
+            "existing_tree_sha256": "1" * 64,
+            "staged_tree_sha256": "2" * 64,
+            "confirmation": "3" * 64,
+        }
+
+        preview_output = StringIO()
+        preview_args = parser.parse_args(
+            [
+                "replace-episode",
+                "--episode-path",
+                episode_path,
+                "--staged-episode-path",
+                staged_path,
+                "--preview",
+            ]
+        )
+        with (
+            patch("paper_radio.cli.preview_episode_replacement", return_value=preview_record),
+            redirect_stdout(preview_output),
+        ):
+            preview_args.func(preview_args)
+        self.assertEqual(json.loads(preview_output.getvalue()), preview_record)
+
+        confirm_output = StringIO()
+        confirm_args = parser.parse_args(
+            [
+                "replace-episode",
+                "--episode-path",
+                episode_path,
+                "--staged-episode-path",
+                staged_path,
+                "--confirm",
+                "3" * 64,
+            ]
+        )
+        with (
+            patch(
+                "paper_radio.cli.confirm_episode_replacement",
+                return_value=Path("/repo") / episode_path,
+            ),
+            redirect_stdout(confirm_output),
+        ):
+            confirm_args.func(confirm_args)
+        self.assertEqual(json.loads(confirm_output.getvalue()), {"episode_path": episode_path})
+
 
 if __name__ == "__main__":
     unittest.main()

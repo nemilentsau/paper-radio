@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import unittest
 from collections.abc import Callable
+from dataclasses import FrozenInstanceError
 from pathlib import Path
 from unittest.mock import patch
 
@@ -40,6 +41,11 @@ from paper_radio.episodes.daily import (
     run_daily,
 )
 from paper_radio.episodes.planning import EpisodeJobPlan
+from paper_radio.episodes.reset import (
+    ResetError,
+    preview_editorial_baseline_reset,
+    reset_editorial_baseline,
+)
 from paper_radio.records.candidates import CandidatePaths
 from paper_radio.records.papers import PaperRecord, write_paper_record
 from tests.test_audit_capsule import AuditCapsuleFixture
@@ -2883,6 +2889,166 @@ class DailyRunTest(unittest.TestCase):
                     episode_type="frontier_ml_roundup",
                     agent="codex",
                 )
+
+
+class EditorialBaselineResetTest(unittest.TestCase):
+    def _write_reset_fixture(self, root: Path) -> None:
+        episode = root / "episodes/2026-05-21/01_frontier_ml_roundup"
+        episode.mkdir(parents=True)
+        (episode / "manifest.json").write_text('{"episode_id":"old"}\n', encoding="utf-8")
+        card = root / "data/memory/cards/red-flag/old.md"
+        card.parent.mkdir(parents=True)
+        card.write_text("old card\n", encoding="utf-8")
+        vocab = root / "data/memory/vocab.json"
+        vocab.write_text('{"version":1}\n', encoding="utf-8")
+        for relative in (
+            "data/series/episode_angles.jsonl",
+            "data/editorial/paper_decisions.jsonl",
+            "data/editorial/episode_reviews.jsonl",
+            "data/editorial/research_ideas.jsonl",
+            "data/editorial/future_overlay.jsonl",
+        ):
+            path = root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('{"historical":true}\n', encoding="utf-8")
+        for relative in (
+            "agent_jobs/manifests/reviews.jsonl",
+            "data/candidates/2026-05-21/arxiv.json",
+            "data/papers/records/old.json",
+            "data/reviews/old.json",
+            "data/triage/old.json",
+            "logs/agent-runs/old/usage.jsonl",
+        ):
+            path = root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("runtime\n", encoding="utf-8")
+        keep = root / "docs/keep.md"
+        keep.parent.mkdir(parents=True)
+        keep.write_text("keep\n", encoding="utf-8")
+        raw_pdf = root / "data/raw/pdfs/keep.pdf"
+        raw_pdf.parent.mkdir(parents=True)
+        raw_pdf.write_bytes(b"keep raw")
+
+    def test_preview_is_immutable_sorted_and_lists_exact_owned_mutations(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_reset_fixture(root)
+
+            preview = preview_editorial_baseline_reset(root)
+
+            self.assertEqual(
+                preview.tracked_paths,
+                tuple(
+                    sorted(
+                        (
+                            "data/editorial/episode_reviews.jsonl",
+                            "data/editorial/future_overlay.jsonl",
+                            "data/editorial/paper_decisions.jsonl",
+                            "data/editorial/research_ideas.jsonl",
+                            "data/memory/cards/red-flag/old.md",
+                            "data/series/episode_angles.jsonl",
+                            "episodes/2026-05-21/01_frontier_ml_roundup",
+                        )
+                    )
+                ),
+            )
+            self.assertEqual(
+                preview.ignored_paths,
+                tuple(
+                    sorted(
+                        (
+                            "agent_jobs/manifests",
+                            "data/candidates",
+                            "data/papers",
+                            "data/reviews",
+                            "data/triage",
+                            "logs",
+                        )
+                    )
+                ),
+            )
+            self.assertEqual(preview.retained_paths, ("data/memory/vocab.json",))
+            self.assertRegex(preview.confirmation, r"^[0-9a-f]{64}$")
+            with self.assertRaises(FrozenInstanceError):
+                preview.confirmation = "0" * 64  # type: ignore[misc]
+
+    def test_confirmed_reset_preserves_unowned_files_and_second_reset_is_noop(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_reset_fixture(root)
+            preview = preview_editorial_baseline_reset(root)
+
+            with self.assertRaisesRegex(ResetError, "confirmation"):
+                reset_editorial_baseline(root)
+            with self.assertRaisesRegex(ResetError, "confirmation"):
+                reset_editorial_baseline(root, confirmation="0" * 64)
+
+            result = reset_editorial_baseline(root, confirmation=preview.confirmation)
+
+            self.assertEqual(result.deleted, tuple(sorted((*preview.tracked_paths, *preview.ignored_paths))))
+            self.assertEqual(result.already_absent, ())
+            self.assertEqual(result.retained, ("data/memory/vocab.json",))
+            self.assertTrue((root / "data/memory/vocab.json").is_file())
+            self.assertEqual((root / "docs/keep.md").read_text(encoding="utf-8"), "keep\n")
+            self.assertEqual((root / "data/raw/pdfs/keep.pdf").read_bytes(), b"keep raw")
+            self.assertFalse((root / "episodes/2026-05-21/01_frontier_ml_roundup").exists())
+            self.assertFalse((root / "data/memory/cards/red-flag/old.md").exists())
+            for relative in (
+                "data/series/episode_angles.jsonl",
+                "data/editorial/paper_decisions.jsonl",
+                "data/editorial/episode_reviews.jsonl",
+                "data/editorial/research_ideas.jsonl",
+                "data/editorial/future_overlay.jsonl",
+            ):
+                self.assertEqual((root / relative).read_bytes(), b"")
+
+            second_preview = preview_editorial_baseline_reset(root)
+            second = reset_editorial_baseline(root, confirmation=second_preview.confirmation)
+
+            self.assertEqual(second_preview.tracked_paths, ())
+            self.assertEqual(second_preview.ignored_paths, ())
+            self.assertEqual(second.deleted, ())
+            self.assertIn("data/reviews", second.already_absent)
+            self.assertEqual(second.retained, ("data/memory/vocab.json",))
+
+    def test_stale_reset_token_fails_before_any_mutation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._write_reset_fixture(root)
+            preview = preview_editorial_baseline_reset(root)
+            new_episode = root / "episodes/2026-05-22/01_frontier_ml_roundup"
+            new_episode.mkdir(parents=True)
+            (new_episode / "manifest.json").write_text("{}\n", encoding="utf-8")
+
+            with self.assertRaisesRegex(ResetError, "stale|confirmation"):
+                reset_editorial_baseline(root, confirmation=preview.confirmation)
+
+            self.assertTrue((root / "episodes/2026-05-21/01_frontier_ml_roundup").is_dir())
+            self.assertTrue(new_episode.is_dir())
+            self.assertTrue((root / "data/reviews/old.json").is_file())
+
+    def test_symlinked_owned_namespace_or_ancestor_fails_before_mutation(self) -> None:
+        for case in ("namespace", "ancestor"):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp) / "project"
+                outside = Path(tmp) / "outside"
+                root.mkdir()
+                outside.mkdir()
+                self._write_reset_fixture(root)
+                if case == "namespace":
+                    shutil.rmtree(root / "data/reviews")
+                    (root / "data/reviews").symlink_to(outside, target_is_directory=True)
+                else:
+                    shutil.rmtree(root / "data/memory")
+                    (outside / "cards").mkdir()
+                    (outside / "cards/old.md").write_text("outside\n", encoding="utf-8")
+                    (root / "data/memory").symlink_to(outside, target_is_directory=True)
+
+                with self.assertRaisesRegex(ResetError, "symlink"):
+                    preview_editorial_baseline_reset(root)
+
+                self.assertTrue((root / "episodes/2026-05-21/01_frontier_ml_roundup").is_dir())
+                self.assertTrue((root / "docs/keep.md").is_file())
 
 
 if __name__ == "__main__":

@@ -28,6 +28,11 @@ from paper_radio.editorial.index import build_editorial_index
 from paper_radio.editorial.records import save_episode_review, save_paper_decision, save_research_idea
 from paper_radio.episodes.audio_review import write_audio_review_template
 from paper_radio.episodes.audit import audit_episodes, validate_episode_artifacts
+from paper_radio.episodes.audit_capsule import (
+    AuditCapsuleError,
+    confirm_episode_replacement,
+    preview_episode_replacement,
+)
 from paper_radio.episodes.daily import (
     DEFAULT_DAILY_PAGE_SIZE,
     DEFAULT_DAILY_REQUEST_TIMEOUT_SECONDS,
@@ -36,6 +41,7 @@ from paper_radio.episodes.daily import (
 )
 from paper_radio.episodes.manifest import create_episode_manifest
 from paper_radio.episodes.planning import write_episode_job_manifests
+from paper_radio.episodes.reset import preview_editorial_baseline_reset, reset_editorial_baseline
 from paper_radio.episodes.runner import run_episode
 from paper_radio.triage.report import build_triage_report, write_triage_report
 
@@ -325,6 +331,37 @@ def cmd_editorial_save_research_idea(args: argparse.Namespace) -> None:
     print(json.dumps(row, indent=2))
 
 
+def cmd_reset_editorial_baseline(args: argparse.Namespace) -> None:
+    if args.preview:
+        result = preview_editorial_baseline_reset(PROJECT_ROOT).to_dict()
+    else:
+        result = reset_editorial_baseline(
+            PROJECT_ROOT,
+            confirmation=args.confirmation,
+        ).to_dict()
+    print(json.dumps(result, indent=2))
+
+
+def cmd_replace_episode(args: argparse.Namespace) -> None:
+    episode_path = Path(args.episode_path)
+    staged_episode_path = Path(args.staged_episode_path)
+    if args.preview:
+        result = preview_episode_replacement(
+            PROJECT_ROOT,
+            staged_episode_path,
+            episode_path,
+        )
+    else:
+        confirm_episode_replacement(
+            PROJECT_ROOT,
+            staged_episode_path,
+            episode_path,
+            confirmation=args.confirmation,
+        )
+        result = {"episode_path": episode_path.as_posix()}
+    print(json.dumps(result, indent=2))
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Paper Radio production pipeline")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -601,6 +638,40 @@ def build_parser() -> argparse.ArgumentParser:
     research_idea_parser.add_argument("--tags", default="", help="Comma-separated tags")
     research_idea_parser.set_defaults(func=cmd_editorial_save_research_idea)
 
+    reset_parser = subparsers.add_parser(
+        "reset-editorial-baseline",
+        help="Preview or confirm deletion of owned historical editorial state",
+    )
+    reset_mode = reset_parser.add_mutually_exclusive_group(required=True)
+    reset_mode.add_argument("--preview", action="store_true", help="Print the exact reset manifest and token")
+    reset_mode.add_argument(
+        "--confirm",
+        dest="confirmation",
+        metavar="TOKEN",
+        help="Execute only the exact reset manifest bound to TOKEN",
+    )
+    reset_parser.set_defaults(func=cmd_reset_editorial_baseline)
+
+    replace_parser = subparsers.add_parser(
+        "replace-episode",
+        help="Preview or confirm a validated atomic episode replacement",
+    )
+    replace_parser.add_argument("--episode-path", required=True, help="Published episode path")
+    replace_parser.add_argument(
+        "--staged-episode-path",
+        required=True,
+        help="Validated episode path beneath .paper-radio/staging/<run-id>",
+    )
+    replace_mode = replace_parser.add_mutually_exclusive_group(required=True)
+    replace_mode.add_argument("--preview", action="store_true", help="Print the change report and token")
+    replace_mode.add_argument(
+        "--confirm",
+        dest="confirmation",
+        metavar="TOKEN",
+        help="Commit only the exact existing and staged trees bound to TOKEN",
+    )
+    replace_parser.set_defaults(func=cmd_replace_episode)
+
     return parser
 
 
@@ -613,7 +684,7 @@ def main() -> None:
         raise SystemExit(str(error)) from error
     except ArxivApiError as error:
         raise SystemExit(str(error)) from error
-    except RuntimeError as error:
+    except (RuntimeError, AuditCapsuleError, FileNotFoundError) as error:
         raise SystemExit(str(error)) from error
 
 

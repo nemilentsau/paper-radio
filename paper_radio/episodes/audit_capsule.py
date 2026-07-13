@@ -4,6 +4,7 @@ import ctypes
 import errno
 import fcntl
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -3705,6 +3706,112 @@ def prepare_episode_replacement(
             final_episode_relative,
             diff_path=diff_path,
         )
+
+
+def _tokenized_replacement_preview_unlocked(
+    project_root: Path,
+    staged_episode: Path | str,
+    final_episode_relative: Path | str,
+) -> dict[str, object]:
+    report = _prepare_episode_replacement_unlocked(
+        project_root,
+        staged_episode,
+        final_episode_relative,
+    )
+    logical_episode, final_episode = _publication_final_episode(project_root, final_episode_relative)
+    _staging_root, physical_staged_episode = _publication_staged_episode(
+        project_root,
+        staged_episode,
+        logical_episode,
+    )
+    existing_binding = _capture_directory_binding(project_root, final_episode, "approved destination")
+    staged_binding = _capture_directory_binding(project_root, physical_staged_episode, "validated source")
+    token_payload = {
+        "episode_path": logical_episode.as_posix(),
+        "existing_tree_sha256": existing_binding.tree_sha256,
+        "staged_tree_sha256": staged_binding.tree_sha256,
+        "report": report,
+    }
+    confirmation = _canonical_sha256(token_payload)
+    return {
+        **report,
+        "staged_episode_path": physical_staged_episode.relative_to(project_root).as_posix(),
+        "existing_tree_sha256": existing_binding.tree_sha256,
+        "staged_tree_sha256": staged_binding.tree_sha256,
+        "confirmation": confirmation,
+    }
+
+
+def preview_episode_replacement(
+    project_root: Path,
+    staged_episode: Path | str,
+    final_episode_relative: Path | str,
+) -> dict[str, object]:
+    """Validate both trees and bind a reviewable replacement report to a token."""
+
+    project = _publication_project_root(project_root)
+    with _publication_lock(project):
+        return _tokenized_replacement_preview_unlocked(
+            project,
+            staged_episode,
+            final_episode_relative,
+        )
+
+
+def confirm_episode_replacement(
+    project_root: Path,
+    staged_episode: Path | str,
+    final_episode_relative: Path | str,
+    *,
+    confirmation: str,
+) -> Path:
+    """Commit only the exact staged and existing trees approved by a fresh preview."""
+
+    project = _publication_project_root(project_root)
+    with _publication_lock(project):
+        preview = _tokenized_replacement_preview_unlocked(
+            project,
+            staged_episode,
+            final_episode_relative,
+        )
+        expected_confirmation = preview["confirmation"]
+        if (
+            not isinstance(confirmation, str)
+            or not isinstance(expected_confirmation, str)
+            or not hmac.compare_digest(confirmation, expected_confirmation)
+        ):
+            raise AuditCapsuleError(
+                "Episode replacement confirmation is wrong or stale; run --preview again"
+            )
+
+        logical_episode, final_episode = _publication_final_episode(project, final_episode_relative)
+        staging_root, physical_staged_episode = _publication_staged_episode(
+            project,
+            staged_episode,
+            logical_episode,
+        )
+        _validate_episode_for_publication(staging_root, logical_episode, "staged episode")
+        expected_source = _capture_directory_binding(project, physical_staged_episode, "validated source")
+        expected_destination = _capture_directory_binding(project, final_episode, "approved destination")
+        if expected_source.tree_sha256 != preview["staged_tree_sha256"]:
+            raise AuditCapsuleError("Staged episode changed after replacement confirmation")
+        if expected_destination.tree_sha256 != preview["existing_tree_sha256"]:
+            raise AuditCapsuleError("Existing episode changed after replacement confirmation")
+        try:
+            _exchange_directories(
+                project,
+                physical_staged_episode,
+                final_episode,
+                expected_source=expected_source,
+                expected_destination=expected_destination,
+            )
+        except OSError as error:
+            raise RuntimeError(
+                f"Failed to atomically exchange staged episode {physical_staged_episode}; "
+                f"no replacement was committed: {error}"
+            ) from error
+        _cleanup_after_committed_publication(project, staging_root, final_episode, "replacement")
+        return final_episode
 
 
 def publish_replacement_episode(
