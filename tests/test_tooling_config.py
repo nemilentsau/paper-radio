@@ -40,6 +40,16 @@ class ToolingConfigTest(unittest.TestCase):
                     "audit/reviews/paper-a.json"
                 )
             )
+            self.assertTrue(
+                is_ignored(
+                    "episodes/2026-07-10/01_frontier_ml_roundup/episode_selection.json"
+                )
+            )
+            self.assertFalse(
+                is_ignored(
+                    "episodes/2026-07-10/01_frontier_ml_roundup/audit/episode_selection.json"
+                )
+            )
 
     def test_project_uses_uv_with_repo_venv_and_quality_tools(self):
         pyproject = tomllib.loads((PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
