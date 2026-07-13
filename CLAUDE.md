@@ -38,12 +38,22 @@ uv run python -m unittest discover -s tests -v
 - This is the `paper-radio` repo.
 - This repo is standalone for now. Reuse proven patterns from `landscape_of_consciousness`, but do not add a runtime dependency on that project until a shared boundary is obvious.
 - `agent_jobs/manifests/*.jsonl` and `agent_jobs/schemas/*.json` are generated artifacts. Derive schema paths from `paper_radio.agents.contracts`, not from job rows.
-- Do not commit PDFs, extracted paper fulltext, candidate batches, triage records, review JSON, generated job manifests, `script.json`, or NotebookLM audio exports. Keep shareable episode dossiers, `episode_angle.json`, `data/series/episode_angles.jsonl`, and curated memory in Git.
+- Do not commit PDFs, extracted paper fulltext, candidate batches, triage records, runtime `data/reviews` JSON, generated job manifests, `script.json`, or NotebookLM audio exports. Commit every published episode's durable evidence under `episodes/<listing-date>/<slug>/audit/`, including the full review JSON for every reviewed paper. Keep shareable episode dossiers, `episode_angle.json`, `data/series/episode_angles.jsonl`, and curated memory in Git.
 - NotebookLM is only the final audio handoff target. Research, triage, review, scoring, and source-dossier generation should run through local Python plus headless Codex CLI or Claude Code jobs.
 - For NotebookLM audio, use Deep Dive format with Long length. Do not choose Debate as the NotebookLM format; critique and adversarial framing belong in the custom prompt and factual source dossier.
 - When asked to generate NotebookLM audio, use the already-open Google Chrome window through Chrome automation so the logged-in NotebookLM session can upload the handoff files and start generation. Do not substitute `open https://notebooklm.google.com`, manual instructions, or a local audio-generation workaround. If Chrome automation is unavailable after the documented extension checks, say that plainly and stop.
 - Keep generated paper, review, and episode records schema-shaped so they can be validated, resumed, and used as NotebookLM bundle inputs.
 - `script.json` is a historical artifact name borrowed from the reference project. Its content must be factual NotebookLM source material, especially `research_dossier_markdown`; do not create dialogue, host banter, stage directions, or performed scripts.
+
+## Artifact Durability Policy
+
+Use three explicit storage tiers:
+
+1. Commit published episode evidence under `episodes/<listing-date>/<slug>/audit/`. The capsule contains the candidate-universe receipt, reviewed-paper snapshot, full paper and review records for selected and rejected papers, the exact episode selection, and the final run receipt.
+2. Commit compact editorial and memory state, including `data/editorial/*.jsonl`, `data/series/episode_angles.jsonl`, `data/memory/cards/`, and `data/memory/vocab.json`.
+3. Keep raw sources and reproducible runtime state ignored: `.paper-radio/`, `agent_jobs/manifests/`, `data/candidates/`, `data/papers/`, runtime `data/reviews/`, `data/triage/`, `logs/`, PDFs, extracted full text, `script.json`, and NotebookLM audio.
+
+An episode is not production-complete until its audit capsule is finalized, validates successfully, and is published with the episode. `--fresh` may clear ignored runtime caches, but it must never delete or replace a published episode. Use the token-confirmed lifecycle commands for an intentional baseline reset or episode replacement.
 
 ## Production Pipeline Rules
 
@@ -57,10 +67,12 @@ uv run python -m unittest discover -s tests -v
   4. run the single source-dossier job for the episode
   5. prepare the `notebooklm_bundle/research_dossier.md`, `notebooklm_bundle/HANDOFF.md`, and `episode_angle.json` handoff artifacts
   6. run post-dossier research-ideas and memory-promotion jobs unless `--dossier-only` was requested
+  7. finalize and validate the audit capsule before publishing the episode
 - `run-job` is low-level debugging/comparison only. Do not use it as the production path for a whole episode.
 
 ## Candidate Discovery Rules
 
+- Production discovery is identified by the arXiv `--listing-date`, which also defines the episode date. `--candidate-date` is diagnostic compatibility only and must not be used to define a production announcement batch.
 - Production discovery must pull the full intended arXiv submitted-date window before any shortlist, review, or episode selection work starts.
 - Do not use `--max-candidates-per-query`, `max_candidates_per_query`, `min_candidates`, or any other size setting as a production candidate-universe cap. Size caps are only for explicit smoke tests, diagnostics, or unit tests.
 - `--page-size` is only an arXiv pagination/request-size setting. It must not change the semantic candidate universe.

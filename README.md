@@ -33,7 +33,10 @@ Working today:
 - ordered single-episode production runner
 - NotebookLM handoff bundle with recommended sources and prompt
 - quality gates for review and dossier outputs
-- episode artifact auditing via `validate-episode` and `audit-episodes`
+- durable per-episode audit capsules containing the complete candidate receipt,
+  every reviewed paper and full review, the exact selection, and the run receipt
+- episode artifact auditing via `validate-episode` and `audit-episodes`, without
+  relying on ignored runtime caches
 - basic promoted memory: episode notes, durable cards, vocab validation, and
   explicit memory-card selection before dossier generation
 - arXiv discovery presets for frontier ML and applied-domain ML
@@ -92,32 +95,60 @@ uv run pyright
 uv run python -m unittest discover -s tests -v
 ```
 
+## Artifact Policy
+
+Paper Radio uses three storage tiers:
+
+1. **Committed episode evidence.** Every published episode keeps its audit
+   capsule under `episodes/<listing-date>/<slug>/audit/`. This includes the
+   candidate-universe receipt, the reviewed-paper snapshot, full paper and
+   review records for selected and rejected papers, the exact episode
+   selection, and the final run receipt.
+2. **Committed compact editorial and memory state.** Human decisions under
+   `data/editorial/`, compact episode-angle history, memory cards, and memory
+   vocabulary remain reviewable in Git.
+3. **Ignored raw and runtime state.** `.paper-radio/` staging, candidate batches,
+   runtime paper and review caches, triage output, generated job manifests,
+   logs, PDFs, extracted full text, `script.json`, and NotebookLM audio are local
+   reproducible artifacts.
+
+Runtime `data/reviews/<paper-id>.json` files are disposable. Published
+`episodes/**/audit/reviews/<paper-id>.json` files are durable evidence and must
+be committed. An episode is not production-complete until its capsule is
+finalized, validates successfully, and is published with the episode.
+
 ## Daily Episode Run
 
 The simplest production path is `daily-run`.
 
-The candidate batch is stored under `--run-date`, while the arXiv
-submitted-date window starts with the previous day. For example,
-`--run-date 2026-05-25 --preset frontier` first pulls arXiv metadata submitted
-on `2026-05-24` and writes `data/candidates/2026-05-25/arxiv.json`. If fewer
-than 10 candidates are found, it falls back to `2026-05-23`, then `2026-05-22`,
-and stores the combined metadata-only batch under the run date. Each submitted
-date is fetched until exhausted; size caps are for explicit smoke tests or
-diagnostics only. Use `--candidate-date` for an exact one-day backfill or rerun.
+Production discovery starts from the arXiv `--listing-date`. That date defines
+the episode identity and resolves to one exact submitted-at interval using
+`config/arxiv_announcement_schedule.yaml`; candidate artifacts are stored under
+the same listing date. `--run-date` records when the pipeline executed and
+defaults to today.
+
+For example, the July 10, 2026 listing covers the inclusive UTC interval
+`2026-07-08T18:00:00Z` through `2026-07-09T17:59:59Z`. The production command is:
 
 ```bash
 uv run python -m paper_radio.cli daily-run \
-  --run-date 2026-05-19 \
-  --candidate-date 2026-05-18 \
+  --run-date 2026-07-13 \
+  --listing-date 2026-07-10 \
   --preset frontier \
   --episode-slug 01_frontier_ml_roundup \
-  --title "Frontier ML roundup" \
+  --title "Frontier ML roundup for 2026-07-10" \
   --episode-type frontier_ml_roundup \
   --agent codex
 ```
 
-Add `--fresh` when you want to delete the run-date candidate batch, episode
-folder, and candidate-derived artifacts before rerunning.
+`--candidate-date` is diagnostic compatibility for an explicit submitted-date
+window. It does not carry production announcement-batch or episode-date
+semantics and must not be used for production discovery.
+
+Add `--fresh` to clear the listing-date candidate batch and ignored
+candidate-derived runtime caches before a new run. It never deletes or replaces
+a published episode. If the final episode path already exists, the run stops
+before discovery and directs the operator to the explicit replacement flow.
 
 For applied-domain episodes, switch the preset. The production path is:
 
@@ -139,16 +170,16 @@ enrichment or review, but remain auditable in the original candidate batch and
 assessment outputs. The shortlist may send at most two `hold` candidates and
 at most ten total papers to isolated full review.
 
-For example, this exact-date applied run discovers all configured domain papers
-submitted on July 9, 2026, while storing run artifacts under July 11:
+The corresponding July 10 applied-domain production run uses the same complete
+announcement batch:
 
 ```bash
 uv run python -m paper_radio.cli daily-run \
-  --run-date 2026-07-11 \
-  --candidate-date 2026-07-09 \
+  --run-date 2026-07-13 \
+  --listing-date 2026-07-10 \
   --preset applied \
   --episode-slug 02_applied_domain_ml_roundup \
-  --title "Applied-domain ML roundup" \
+  --title "Applied-domain ML roundup for 2026-07-10" \
   --episode-type applied_domain_ml_roundup \
   --agent codex
 ```
@@ -181,7 +212,7 @@ To fetch candidates without running an episode:
 ```bash
 uv run python -m paper_radio.cli candidate-preset \
   --preset applied \
-  --run-date 2026-05-21
+  --listing-date 2026-07-10
 ```
 
 You can also reuse an existing candidate batch:
@@ -287,6 +318,50 @@ uv run python -m paper_radio.cli validate-episode \
 uv run python -m paper_radio.cli audit-episodes
 ```
 
+`validate-episode` must succeed before an episode is considered complete. The
+validation reads the committed capsule, not runtime `data/papers`,
+`data/reviews`, or generated job manifests.
+
+### Explicit reset and replacement
+
+Destructive lifecycle operations require a fresh preview token. To clear the
+owned editorial baseline, first inspect the exact tracked and ignored paths:
+
+```bash
+uv run python -m paper_radio.cli reset-editorial-baseline --preview
+```
+
+If the manifest is correct, pass its `confirmation` value unchanged:
+
+```bash
+uv run python -m paper_radio.cli reset-editorial-baseline --confirm "$TOKEN"
+```
+
+The token is bound to the previewed filesystem state and becomes stale if a
+target changes. Reset removes published episode directories, memory cards,
+compact editorial history, and owned ignored runtime namespaces; it retains
+`data/memory/vocab.json`.
+
+Replacing one published episode is a separate operation. Build and validate the
+new capsule under `.paper-radio/staging/<run-id>/`, then preview the exact old
+and new trees:
+
+```bash
+uv run python -m paper_radio.cli replace-episode \
+  --episode-path episodes/2026-07-10/01_frontier_ml_roundup \
+  --staged-episode-path ".paper-radio/staging/$RUN_ID/episodes/2026-07-10/01_frontier_ml_roundup" \
+  --preview
+```
+
+Commit only the token-bound replacement:
+
+```bash
+uv run python -m paper_radio.cli replace-episode \
+  --episode-path episodes/2026-07-10/01_frontier_ml_roundup \
+  --staged-episode-path ".paper-radio/staging/$RUN_ID/episodes/2026-07-10/01_frontier_ml_roundup" \
+  --confirm "$TOKEN"
+```
+
 When the NotebookLM audio has been listened to, create a feedback scaffold:
 
 ```bash
@@ -303,8 +378,7 @@ Discover recent arXiv candidates:
 ```bash
 uv run python -m paper_radio.cli candidate-preset \
   --preset frontier \
-  --run-date 2026-05-25 \
-  --candidate-date 2026-05-24
+  --listing-date 2026-07-10
 ```
 
 Discover the complete domain-only applied candidate universe without running
@@ -313,7 +387,7 @@ assessment or episode production:
 ```bash
 uv run python -m paper_radio.cli candidate-preset \
   --preset applied \
-  --run-date 2026-05-20
+  --listing-date 2026-07-10
 ```
 
 Available discovery presets are `frontier` and `applied`.
@@ -400,22 +474,13 @@ agent_jobs/       headless agent contracts and generated output schemas
   manifests/      local generated JSONL manifests for headless agent jobs
   schemas/        generated JSON schemas for generated records
 config/           source-signal configuration
-data/             local caches plus curated memory cards
-episodes/         dated episode manifests, dossiers, and NotebookLM bundles
+data/             local caches plus compact editorial and memory state
+episodes/         published manifests, audit capsules, dossiers, and NotebookLM bundles
 docs/             product notes and implementation planning
 tests/            unit tests
 ```
 
-## Artifact Policy
-
-Keep shareable episode outputs in Git, especially episode manifests, memory notes,
-`episode_angle.json`, and `notebooklm_bundle/*.md`. Keep durable curated memory
-under `data/memory/`, and keep the compact angle index under `data/series/`.
-
-Do not commit raw or easily reproduced pipeline caches: arXiv PDFs, extracted
-paper fulltext, candidate batches, shortlist records, review JSON, generated job
-manifests, `script.json`, or NotebookLM audio exports. These remain local and
-can be regenerated from the production runner.
+## Generated Job Contracts
 
 Generated job manifests should not carry schema paths; the runner derives them
 from `paper_radio.agents.contracts`.
