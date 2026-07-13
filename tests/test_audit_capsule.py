@@ -1413,6 +1413,149 @@ class AuditCapsuleTest(unittest.TestCase):
                 errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
                 self.assertTrue(any("identity" in error for error in errors), errors)
 
+    def test_extra_episode_jobs_receive_the_same_authoritative_identity_contract(self) -> None:
+        for mutation in ("episode", "paper-order", "review-path-order"):
+            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as tmp:
+                fixture = AuditCapsuleFixture(Path(tmp), selected_count=2)
+                fixture.stage()
+                fixture.write_downstream()
+                summary, usage_path = fixture.usage()
+                rows = [json.loads(line) for line in usage_path.read_text(encoding="utf-8").splitlines()]
+                source_usage = next(row for row in rows if row["kind"] == "source_dossier")
+                extra_usage = {**source_usage, "job_id": f"{source_usage['job_id']}-extra"}
+                rows.append(extra_usage)
+                manifest_path = fixture.root / source_usage["manifest_path"]
+                manifest_rows = [json.loads(line) for line in manifest_path.read_text(encoding="utf-8").splitlines()]
+                source_job = next(row for row in manifest_rows if row["job_id"] == source_usage["job_id"])
+                extra_job = {**source_job, "job_id": extra_usage["job_id"]}
+                if mutation == "episode":
+                    extra_job["episode_id"] = "wrong-episode"
+                elif mutation == "paper-order":
+                    extra_job["paper_ids"] = list(reversed(extra_job["paper_ids"]))
+                else:
+                    extra_job["review_paths"] = list(reversed(extra_job["review_paths"]))
+                manifest_rows.append(extra_job)
+                manifest_path.write_text(
+                    "".join(json.dumps(row) + "\n" for row in manifest_rows),
+                    encoding="utf-8",
+                )
+                usage_path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+                summary["call_count"] = cast(int, summary["call_count"]) + 1
+                summary["executed_call_count"] = cast(int, summary["executed_call_count"]) + 1
+                summary["elapsed_seconds_total"] = cast(float, summary["elapsed_seconds_total"]) + 1.0
+                totals = dict(cast(dict[str, int], summary["token_usage_totals"]))
+                totals["input_tokens"] += 10
+                totals["output_tokens"] += 2
+                summary["token_usage_totals"] = totals
+
+                with self.assertRaisesRegex(AuditCapsuleError, "identity"):
+                    finalize_audit_capsule(
+                        fixture.root,
+                        fixture.episode.relative_to(fixture.root),
+                        summary,
+                        usage_path,
+                        "codex",
+                    )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp), selected_count=2)
+            paths = fixture.stage()
+            fixture.write_downstream()
+            summary, usage_path = fixture.usage()
+            rows = [json.loads(line) for line in usage_path.read_text(encoding="utf-8").splitlines()]
+            source_usage = next(row for row in rows if row["kind"] == "source_dossier")
+            extra_usage = {**source_usage, "job_id": f"{source_usage['job_id']}-extra"}
+            rows.append(extra_usage)
+            manifest_path = fixture.root / source_usage["manifest_path"]
+            manifest_rows = [json.loads(line) for line in manifest_path.read_text(encoding="utf-8").splitlines()]
+            source_job = next(row for row in manifest_rows if row["job_id"] == source_usage["job_id"])
+            manifest_rows.append({**source_job, "job_id": extra_usage["job_id"]})
+            manifest_path.write_text(
+                "".join(json.dumps(row) + "\n" for row in manifest_rows),
+                encoding="utf-8",
+            )
+            usage_path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+            summary["call_count"] = cast(int, summary["call_count"]) + 1
+            summary["executed_call_count"] = cast(int, summary["executed_call_count"]) + 1
+            summary["elapsed_seconds_total"] = cast(float, summary["elapsed_seconds_total"]) + 1.0
+            totals = dict(cast(dict[str, int], summary["token_usage_totals"]))
+            totals["input_tokens"] += 10
+            totals["output_tokens"] += 2
+            summary["token_usage_totals"] = totals
+
+            finalize_audit_capsule(
+                fixture.root,
+                fixture.episode.relative_to(fixture.root),
+                summary,
+                usage_path,
+                "codex",
+            )
+            receipt = json.loads(paths.run_receipt.read_text(encoding="utf-8"))
+            extra_receipt = next(job for job in receipt["jobs"] if job["job_id"] == extra_usage["job_id"])
+            self.assertEqual(extra_receipt["identity_scope"], "episode")
+            self.assertEqual(extra_receipt["episode_id"], "episode-2026-07-10-01-frontier-ml-roundup")
+            self.assertEqual(extra_receipt["paper_ids"], fixture.reviewed_ids)
+            self.assertEqual(extra_receipt["review_paths"], fixture.review_paths)
+            shutil.rmtree(fixture.root / "agent_jobs" / "manifests")
+            self.assertEqual(validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root)), [])
+
+            extra_receipt["paper_ids"] = list(reversed(extra_receipt["paper_ids"]))
+            paths.run_receipt.write_text(json.dumps(receipt), encoding="utf-8")
+            errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
+            self.assertTrue(any("identity" in error for error in errors), errors)
+
+    def test_non_episode_job_contract_is_explicitly_operational(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            paths = fixture.stage()
+            fixture.write_downstream()
+            summary, usage_path = fixture.usage()
+            output_path = fixture.root / "data" / "candidates" / "operational.json"
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            output_path.write_text("{}\n", encoding="utf-8")
+            operational = fixture._usage_row(
+                "operational-candidate-shortlist",
+                "candidate_shortlist",
+                output_path.relative_to(fixture.root).as_posix(),
+            )
+            with usage_path.open("a", encoding="utf-8") as usage_file:
+                usage_file.write(json.dumps(operational) + "\n")
+            manifest_path = fixture.root / str(operational["manifest_path"])
+            manifest_path.parent.mkdir(parents=True, exist_ok=True)
+            manifest_path.write_text(
+                json.dumps(
+                    {
+                        "job_id": operational["job_id"],
+                        "kind": operational["kind"],
+                        "input_paths": [fixture.episode.relative_to(fixture.root).joinpath("manifest.json").as_posix()],
+                        "output_path": operational["output_path"],
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            summary["call_count"] = cast(int, summary["call_count"]) + 1
+            summary["executed_call_count"] = cast(int, summary["executed_call_count"]) + 1
+            summary["elapsed_seconds_total"] = cast(float, summary["elapsed_seconds_total"]) + 1.0
+            totals = dict(cast(dict[str, int], summary["token_usage_totals"]))
+            totals["input_tokens"] += 10
+            totals["output_tokens"] += 2
+            summary["token_usage_totals"] = totals
+
+            finalize_audit_capsule(
+                fixture.root,
+                fixture.episode.relative_to(fixture.root),
+                summary,
+                usage_path,
+                "codex",
+            )
+            receipt = json.loads(paths.run_receipt.read_text(encoding="utf-8"))
+            receipt_job = next(job for job in receipt["jobs"] if job["job_id"] == operational["job_id"])
+            self.assertEqual(receipt_job["identity_scope"], "operational")
+            self.assertNotIn("episode_id", receipt_job)
+            shutil.rmtree(fixture.root / "agent_jobs" / "manifests")
+            self.assertEqual(validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root)), [])
+
     def test_usage_rows_are_bound_to_unique_manifest_jobs(self) -> None:
         cases = ("kind", "output", "duplicate-manifest", "duplicate-usage")
         for case in cases:
