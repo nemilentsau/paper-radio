@@ -60,9 +60,26 @@ class ResetResult:
 
 
 @dataclass(frozen=True)
+class _ApprovedBinding:
+    device: int
+    inode: int
+    kind: str
+    tree_sha256: str
+    children: tuple[tuple[str, _ApprovedBinding], ...] = ()
+
+    def token_dict(self) -> dict[str, object]:
+        return {
+            "device": self.device,
+            "inode": self.inode,
+            "kind": self.kind,
+            "tree_sha256": self.tree_sha256,
+        }
+
+
+@dataclass(frozen=True)
 class _ResetState:
     preview: ResetPreview
-    fingerprints: tuple[tuple[str, str], ...]
+    bindings: tuple[tuple[str, _ApprovedBinding], ...]
     already_absent: tuple[str, ...]
 
 
@@ -142,34 +159,191 @@ def _regular_file(path: Path, label: str) -> os.stat_result:
     return metadata
 
 
-def _fingerprint(project: Path, relative: Path) -> str:
-    path = _validate_path_ancestors(project, relative, "reset target")
-    digest = hashlib.sha256()
-    digest.update(_relative(relative).encode("utf-8"))
+def _metadata_identity(metadata: os.stat_result) -> tuple[int, int]:
+    return metadata.st_dev, metadata.st_ino
+
+
+def _metadata_stability(metadata: os.stat_result) -> tuple[int, int, int, int, int, int, int]:
+    return (
+        metadata.st_dev,
+        metadata.st_ino,
+        metadata.st_mode,
+        metadata.st_nlink,
+        metadata.st_size,
+        metadata.st_mtime_ns,
+        metadata.st_ctime_ns,
+    )
+
+
+def _binding_digest(value: object) -> str:
+    canonical = json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+    return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+
+
+def _regular_binding_from_descriptor(
+    descriptor: int,
+    expected_metadata: os.stat_result,
+    label: str,
+) -> _ApprovedBinding:
+    opened = os.fstat(descriptor)
+    if (
+        not stat.S_ISREG(opened.st_mode)
+        or opened.st_nlink != 1
+        or _metadata_identity(opened) != _metadata_identity(expected_metadata)
+    ):
+        raise ResetError(f"{label} changed identity before its approved binding was captured")
+    content_digest = hashlib.sha256()
+    os.lseek(descriptor, 0, os.SEEK_SET)
+    while block := os.read(descriptor, 1024 * 1024):
+        content_digest.update(block)
+    os.lseek(descriptor, 0, os.SEEK_SET)
+    after = os.fstat(descriptor)
+    if _metadata_stability(after) != _metadata_stability(opened):
+        raise ResetError(f"{label} changed while its approved binding was captured")
+    tree_sha256 = _binding_digest(
+        {
+            "device": opened.st_dev,
+            "inode": opened.st_ino,
+            "kind": "file",
+            "mode": stat.S_IMODE(opened.st_mode),
+            "size": opened.st_size,
+            "content_sha256": content_digest.hexdigest(),
+        }
+    )
+    return _ApprovedBinding(
+        device=opened.st_dev,
+        inode=opened.st_ino,
+        kind="file",
+        tree_sha256=tree_sha256,
+    )
+
+
+def _directory_binding_from_descriptor(
+    descriptor: int,
+    expected_metadata: os.stat_result,
+    label: str,
+) -> _ApprovedBinding:
+    opened = os.fstat(descriptor)
+    if not stat.S_ISDIR(opened.st_mode) or _metadata_identity(opened) != _metadata_identity(
+        expected_metadata
+    ):
+        raise ResetError(f"{label} changed identity before its approved binding was captured")
+    names = sorted(os.listdir(descriptor), key=os.fsencode)
+    children: list[tuple[str, _ApprovedBinding]] = []
+    directory_flags = _anchored_directory_flags()
+    file_flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0)
+    for name in names:
+        metadata = os.stat(name, dir_fd=descriptor, follow_symlinks=False)
+        if stat.S_ISDIR(metadata.st_mode):
+            child_fd = os.open(name, directory_flags, dir_fd=descriptor)
+            try:
+                child = _directory_binding_from_descriptor(
+                    child_fd,
+                    metadata,
+                    f"{label}/{name}",
+                )
+            finally:
+                os.close(child_fd)
+        elif stat.S_ISREG(metadata.st_mode) and metadata.st_nlink == 1:
+            child_fd = os.open(name, file_flags, dir_fd=descriptor)
+            try:
+                child = _regular_binding_from_descriptor(
+                    child_fd,
+                    metadata,
+                    f"{label}/{name}",
+                )
+            finally:
+                os.close(child_fd)
+        elif stat.S_ISLNK(metadata.st_mode):
+            raise ResetError(f"Refusing reset because {label} contains a symlink: {name}")
+        else:
+            raise ResetError(f"Refusing reset because {label} contains a non-regular entry: {name}")
+        current = os.stat(name, dir_fd=descriptor, follow_symlinks=False)
+        if _metadata_identity(current) != (child.device, child.inode):
+            raise ResetError(f"{label}/{name} changed identity while its binding was captured")
+        children.append((name, child))
+    names_after = sorted(os.listdir(descriptor), key=os.fsencode)
+    after = os.fstat(descriptor)
+    if names_after != names or _metadata_stability(after) != _metadata_stability(opened):
+        raise ResetError(f"{label} changed while its approved binding was captured")
+    tree_sha256 = _binding_digest(
+        {
+            "device": opened.st_dev,
+            "inode": opened.st_ino,
+            "kind": "directory",
+            "mode": stat.S_IMODE(opened.st_mode),
+            "children": [
+                {"name": name, **child.token_dict()}
+                for name, child in children
+            ],
+        }
+    )
+    return _ApprovedBinding(
+        device=opened.st_dev,
+        inode=opened.st_ino,
+        kind="directory",
+        tree_sha256=tree_sha256,
+        children=tuple(children),
+    )
+
+
+def _assert_name_binding(
+    parent_fd: int,
+    name: str,
+    expected: _ApprovedBinding,
+    label: str,
+) -> None:
     try:
-        metadata = os.lstat(path)
-    except FileNotFoundError:
-        digest.update(b"\0absent")
-        return digest.hexdigest()
-    if stat.S_ISDIR(metadata.st_mode):
-        digest.update(b"\0directory")
-        for file_path in _regular_tree_entries(path, "reset target"):
-            file_relative = file_path.relative_to(path).as_posix()
-            file_metadata = _regular_file(file_path, "reset target file")
-            digest.update(file_relative.encode("utf-8"))
-            digest.update(stat.S_IMODE(file_metadata.st_mode).to_bytes(4, "big"))
-            with file_path.open("rb") as handle:
-                while block := handle.read(1024 * 1024):
-                    digest.update(block)
-        return digest.hexdigest()
-    if stat.S_ISREG(metadata.st_mode) and metadata.st_nlink == 1:
-        digest.update(b"\0file")
-        digest.update(stat.S_IMODE(metadata.st_mode).to_bytes(4, "big"))
-        with path.open("rb") as handle:
-            while block := handle.read(1024 * 1024):
-                digest.update(block)
-        return digest.hexdigest()
-    raise ResetError(f"Reset target must be a non-aliased regular file or directory: {path}")
+        metadata = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+    except OSError as error:
+        raise ResetError(f"{label} changed before the approved mutation: {error}") from error
+    if _metadata_identity(metadata) != (expected.device, expected.inode):
+        raise ResetError(f"{label} identity changed before the approved mutation")
+    if expected.kind == "file" and not stat.S_ISREG(metadata.st_mode):
+        raise ResetError(f"{label} changed from the approved regular file")
+    if expected.kind == "directory" and not stat.S_ISDIR(metadata.st_mode):
+        raise ResetError(f"{label} changed from the approved directory")
+
+
+def _capture_approved_binding(project: Path, relative: Path) -> _ApprovedBinding:
+    root_fd, parent_fd = _open_parent(project, relative)
+    descriptor = -1
+    try:
+        metadata = os.stat(relative.name, dir_fd=parent_fd, follow_symlinks=False)
+        if stat.S_ISDIR(metadata.st_mode):
+            descriptor = os.open(relative.name, _anchored_directory_flags(), dir_fd=parent_fd)
+            binding = _directory_binding_from_descriptor(
+                descriptor,
+                metadata,
+                f"reset target {relative.as_posix()}",
+            )
+        elif stat.S_ISREG(metadata.st_mode) and metadata.st_nlink == 1:
+            descriptor = os.open(
+                relative.name,
+                os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0),
+                dir_fd=parent_fd,
+            )
+            binding = _regular_binding_from_descriptor(
+                descriptor,
+                metadata,
+                f"reset target {relative.as_posix()}",
+            )
+        else:
+            raise ResetError(
+                f"Reset target must be a non-aliased regular file or directory: {relative.as_posix()}"
+            )
+        _assert_name_binding(parent_fd, relative.name, binding, f"reset target {relative.as_posix()}")
+        return binding
+    except ResetError:
+        raise
+    except OSError as error:
+        raise ResetError(f"Could not capture approved reset target {relative.as_posix()}: {error}") from error
+    finally:
+        if descriptor >= 0:
+            os.close(descriptor)
+        if parent_fd != root_fd:
+            os.close(parent_fd)
+        os.close(root_fd)
 
 
 def _episode_directories(project: Path) -> list[Path]:
@@ -239,13 +413,13 @@ def _scan_reset_state(root: Path) -> _ResetState:
     tracked = sorted(set(tracked), key=_relative)
     ignored = sorted(set(ignored), key=_relative)
     targets = [*tracked, *ignored]
-    fingerprints = tuple((_relative(path), _fingerprint(project, path)) for path in targets)
+    bindings = tuple((_relative(path), _capture_approved_binding(project, path)) for path in targets)
     payload = {
         "schema_version": 1,
         "tracked_paths": [_relative(path) for path in tracked],
         "ignored_paths": [_relative(path) for path in ignored],
         "retained_paths": [_relative(path) for path in retained],
-        "fingerprints": dict(fingerprints),
+        "bindings": {path: binding.token_dict() for path, binding in bindings},
     }
     canonical = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
     confirmation = hashlib.sha256(canonical.encode("utf-8")).hexdigest()
@@ -256,7 +430,7 @@ def _scan_reset_state(root: Path) -> _ResetState:
             retained_paths=tuple(payload["retained_paths"]),
             confirmation=confirmation,
         ),
-        fingerprints=fingerprints,
+        bindings=bindings,
         already_absent=tuple(sorted(_relative(path) for path in already_absent)),
     )
 
@@ -287,71 +461,160 @@ def _open_parent(project: Path, relative: Path) -> tuple[int, int]:
         raise
 
 
-def _remove_directory_contents(directory_fd: int) -> None:
-    flags = _anchored_directory_flags()
-    for name in sorted(os.listdir(directory_fd), key=os.fsencode):
-        metadata = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
-        if stat.S_ISDIR(metadata.st_mode):
-            child_fd = os.open(name, flags, dir_fd=directory_fd)
-            try:
-                _remove_directory_contents(child_fd)
-            finally:
-                os.close(child_fd)
-            os.rmdir(name, dir_fd=directory_fd)
-        elif stat.S_ISREG(metadata.st_mode) and metadata.st_nlink == 1:
-            os.unlink(name, dir_fd=directory_fd)
-        elif stat.S_ISLNK(metadata.st_mode):
-            raise ResetError(f"Refusing reset because a target changed into a symlink: {name}")
-        else:
-            raise ResetError(f"Refusing reset because a target changed into a non-regular entry: {name}")
-
-
-def _remove_directory(project: Path, relative: Path) -> None:
-    root_fd, parent_fd = _open_parent(project, relative)
-    try:
-        flags = _anchored_directory_flags()
-        directory_fd = os.open(relative.name, flags, dir_fd=parent_fd)
-        try:
-            _remove_directory_contents(directory_fd)
-        finally:
-            os.close(directory_fd)
-        os.rmdir(relative.name, dir_fd=parent_fd)
-    finally:
-        if parent_fd != root_fd:
-            os.close(parent_fd)
-        os.close(root_fd)
-
-
-def _remove_file(project: Path, relative: Path) -> None:
-    root_fd, parent_fd = _open_parent(project, relative)
-    try:
-        metadata = os.stat(relative.name, dir_fd=parent_fd, follow_symlinks=False)
-        if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
-            raise ResetError(f"Reset file changed into an unsafe entry: {relative.as_posix()}")
-        os.unlink(relative.name, dir_fd=parent_fd)
-    finally:
-        if parent_fd != root_fd:
-            os.close(parent_fd)
-        os.close(root_fd)
-
-
-def _clear_file(project: Path, relative: Path) -> None:
+def _open_approved_regular(
+    project: Path,
+    relative: Path,
+    expected: _ApprovedBinding,
+    *,
+    writable: bool,
+) -> tuple[int, int, int]:
+    if expected.kind != "file":
+        raise ResetError(f"Approved reset binding is not a regular file: {relative.as_posix()}")
     root_fd, parent_fd = _open_parent(project, relative)
     descriptor = -1
     try:
+        _assert_name_binding(parent_fd, relative.name, expected, f"reset target {relative.as_posix()}")
+        metadata = os.stat(relative.name, dir_fd=parent_fd, follow_symlinks=False)
+        access_mode = os.O_RDWR if writable else os.O_RDONLY
         descriptor = os.open(
             relative.name,
-            os.O_WRONLY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0),
+            access_mode | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0),
             dir_fd=parent_fd,
         )
-        metadata = os.fstat(descriptor)
-        if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
-            raise ResetError(f"Tracked reset file changed into an unsafe entry: {relative.as_posix()}")
-        os.ftruncate(descriptor, 0)
-        os.fsync(descriptor)
-    finally:
+        actual = _regular_binding_from_descriptor(
+            descriptor,
+            metadata,
+            f"reset target {relative.as_posix()}",
+        )
+        if actual != expected:
+            raise ResetError(f"Reset target changed from its approved binding: {relative.as_posix()}")
+        _assert_name_binding(parent_fd, relative.name, expected, f"reset target {relative.as_posix()}")
+        return root_fd, parent_fd, descriptor
+    except Exception:
         if descriptor >= 0:
             os.close(descriptor)
+        if parent_fd != root_fd:
+            os.close(parent_fd)
+        os.close(root_fd)
+        raise
+
+
+def _open_approved_directory(
+    project: Path,
+    relative: Path,
+    expected: _ApprovedBinding,
+) -> tuple[int, int, int]:
+    if expected.kind != "directory":
+        raise ResetError(f"Approved reset binding is not a directory: {relative.as_posix()}")
+    root_fd, parent_fd = _open_parent(project, relative)
+    descriptor = -1
+    try:
+        _assert_name_binding(parent_fd, relative.name, expected, f"reset target {relative.as_posix()}")
+        metadata = os.stat(relative.name, dir_fd=parent_fd, follow_symlinks=False)
+        descriptor = os.open(relative.name, _anchored_directory_flags(), dir_fd=parent_fd)
+        actual = _directory_binding_from_descriptor(
+            descriptor,
+            metadata,
+            f"reset target {relative.as_posix()}",
+        )
+        if actual != expected:
+            raise ResetError(f"Reset target changed from its approved binding: {relative.as_posix()}")
+        _assert_name_binding(parent_fd, relative.name, expected, f"reset target {relative.as_posix()}")
+        return root_fd, parent_fd, descriptor
+    except Exception:
+        if descriptor >= 0:
+            os.close(descriptor)
+        if parent_fd != root_fd:
+            os.close(parent_fd)
+        os.close(root_fd)
+        raise
+
+
+def _remove_directory_contents(
+    directory_fd: int,
+    expected: _ApprovedBinding,
+    label: str,
+) -> None:
+    current_names = sorted(os.listdir(directory_fd), key=os.fsencode)
+    expected_names = [name for name, _binding in expected.children]
+    if current_names != expected_names:
+        raise ResetError(f"{label} changed before its approved contents could be removed")
+    for name, child in expected.children:
+        _assert_name_binding(directory_fd, name, child, f"{label}/{name}")
+        metadata = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+        if child.kind == "directory":
+            child_fd = os.open(name, _anchored_directory_flags(), dir_fd=directory_fd)
+            try:
+                actual = _directory_binding_from_descriptor(child_fd, metadata, f"{label}/{name}")
+                if actual != child:
+                    raise ResetError(f"{label}/{name} changed from its approved binding")
+                _remove_directory_contents(child_fd, child, f"{label}/{name}")
+                _assert_name_binding(directory_fd, name, child, f"{label}/{name}")
+                os.rmdir(name, dir_fd=directory_fd)
+            finally:
+                os.close(child_fd)
+        elif child.kind == "file":
+            child_fd = os.open(
+                name,
+                os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0),
+                dir_fd=directory_fd,
+            )
+            try:
+                actual = _regular_binding_from_descriptor(child_fd, metadata, f"{label}/{name}")
+                if actual != child:
+                    raise ResetError(f"{label}/{name} changed from its approved binding")
+                _assert_name_binding(directory_fd, name, child, f"{label}/{name}")
+                os.unlink(name, dir_fd=directory_fd)
+            finally:
+                os.close(child_fd)
+        else:
+            raise ResetError(f"{label}/{name} has an unknown approved binding kind")
+
+
+def _remove_directory(project: Path, relative: Path, expected: _ApprovedBinding) -> None:
+    root_fd, parent_fd, directory_fd = _open_approved_directory(project, relative, expected)
+    try:
+        _remove_directory_contents(directory_fd, expected, f"reset target {relative.as_posix()}")
+        _assert_name_binding(parent_fd, relative.name, expected, f"reset target {relative.as_posix()}")
+        os.rmdir(relative.name, dir_fd=parent_fd)
+    finally:
+        os.close(directory_fd)
+        if parent_fd != root_fd:
+            os.close(parent_fd)
+        os.close(root_fd)
+
+
+def _remove_file(project: Path, relative: Path, expected: _ApprovedBinding) -> None:
+    root_fd, parent_fd, descriptor = _open_approved_regular(
+        project,
+        relative,
+        expected,
+        writable=False,
+    )
+    try:
+        _assert_name_binding(parent_fd, relative.name, expected, f"reset target {relative.as_posix()}")
+        os.unlink(relative.name, dir_fd=parent_fd)
+    finally:
+        os.close(descriptor)
+        if parent_fd != root_fd:
+            os.close(parent_fd)
+        os.close(root_fd)
+
+
+def _clear_file(project: Path, relative: Path, expected: _ApprovedBinding) -> None:
+    root_fd, parent_fd, descriptor = _open_approved_regular(
+        project,
+        relative,
+        expected,
+        writable=True,
+    )
+    try:
+        _assert_name_binding(parent_fd, relative.name, expected, f"reset target {relative.as_posix()}")
+        os.ftruncate(descriptor, 0)
+        os.fsync(descriptor)
+        _assert_name_binding(parent_fd, relative.name, expected, f"reset target {relative.as_posix()}")
+    finally:
+        os.close(descriptor)
         if parent_fd != root_fd:
             os.close(parent_fd)
         os.close(root_fd)
@@ -365,22 +628,20 @@ def reset_editorial_baseline(root: Path, *, confirmation: str | None = None) -> 
     if not hmac.compare_digest(confirmation, state.preview.confirmation):
         raise ResetError("Editorial baseline reset confirmation is wrong or stale; run --preview again")
 
-    expected = dict(state.fingerprints)
+    approved = dict(state.bindings)
     for raw_path in (*state.preview.tracked_paths, *state.preview.ignored_paths):
         relative = Path(raw_path)
-        if _fingerprint(project, relative) != expected[raw_path]:
-            raise ResetError(f"Reset target changed after confirmation validation: {raw_path}")
-        path = project / relative
+        expected = approved[raw_path]
         if (
             relative == Path("data/series/episode_angles.jsonl")
             or relative.parent == Path("data/editorial")
             and relative.suffix == ".jsonl"
         ):
-            _clear_file(project, relative)
-        elif path.is_dir():
-            _remove_directory(project, relative)
+            _clear_file(project, relative, expected)
+        elif expected.kind == "directory":
+            _remove_directory(project, relative, expected)
         else:
-            _remove_file(project, relative)
+            _remove_file(project, relative, expected)
 
     return ResetResult(
         deleted=tuple(sorted((*state.preview.tracked_paths, *state.preview.ignored_paths))),

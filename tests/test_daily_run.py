@@ -11,6 +11,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 import paper_radio.episodes.daily as daily_module
+import paper_radio.episodes.reset as reset_module
 from paper_radio.agents.contracts import job_contract, manifest_path_for_kind
 from paper_radio.agents.jobs import find_job
 from paper_radio.agents.usage import AgentUsageRecorder, activate_agent_usage
@@ -3049,6 +3050,93 @@ class EditorialBaselineResetTest(unittest.TestCase):
 
                 self.assertTrue((root / "episodes/2026-05-21/01_frontier_ml_roundup").is_dir())
                 self.assertTrue((root / "docs/keep.md").is_file())
+
+    def test_tracked_jsonl_rename_swap_cannot_truncate_unapproved_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "data/series/episode_angles.jsonl"
+            target.parent.mkdir(parents=True)
+            approved_bytes = b'{"episode_id":"approved-history"}\n'
+            target.write_bytes(approved_bytes)
+            sentinel = root / "docs/unowned-sentinel.jsonl"
+            sentinel.parent.mkdir(parents=True)
+            sentinel_bytes = b'{"must":"survive"}\n'
+            sentinel.write_bytes(sentinel_bytes)
+            displaced = target.with_name("approved-history.jsonl")
+            preview = preview_editorial_baseline_reset(root)
+            original_clear = reset_module._clear_file
+
+            def swap_name_then_clear(*args: object, **kwargs: object) -> None:
+                target.rename(displaced)
+                sentinel.rename(target)
+                original_clear(*args, **kwargs)  # type: ignore[arg-type]
+
+            with (
+                patch.object(reset_module, "_clear_file", side_effect=swap_name_then_clear),
+                self.assertRaisesRegex(ResetError, "identity|approved|changed"),
+            ):
+                reset_editorial_baseline(root, confirmation=preview.confirmation)
+
+            self.assertEqual(target.read_bytes(), sentinel_bytes)
+            self.assertEqual(displaced.read_bytes(), approved_bytes)
+
+    def test_memory_card_rename_swap_cannot_delete_unapproved_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "data/memory/cards/topic/approved.md"
+            target.parent.mkdir(parents=True)
+            approved_bytes = b"approved card\n"
+            target.write_bytes(approved_bytes)
+            sentinel = root / "docs/unowned-sentinel.md"
+            sentinel.parent.mkdir(parents=True)
+            sentinel_bytes = b"must survive\n"
+            sentinel.write_bytes(sentinel_bytes)
+            displaced = target.with_name("approved-displaced.md")
+            preview = preview_editorial_baseline_reset(root)
+            original_remove = reset_module._remove_file
+
+            def swap_name_then_remove(*args: object, **kwargs: object) -> None:
+                target.rename(displaced)
+                sentinel.rename(target)
+                original_remove(*args, **kwargs)  # type: ignore[arg-type]
+
+            with (
+                patch.object(reset_module, "_remove_file", side_effect=swap_name_then_remove),
+                self.assertRaisesRegex(ResetError, "identity|approved|changed"),
+            ):
+                reset_editorial_baseline(root, confirmation=preview.confirmation)
+
+            self.assertEqual(target.read_bytes(), sentinel_bytes)
+            self.assertEqual(displaced.read_bytes(), approved_bytes)
+
+    def test_runtime_directory_rename_swap_cannot_delete_unapproved_tree(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "data/reviews"
+            target.mkdir(parents=True)
+            (target / "approved.json").write_bytes(b"approved review\n")
+            sentinel = root / "docs/unowned-sentinel-tree"
+            sentinel.mkdir(parents=True)
+            sentinel_file = sentinel / "must-survive.txt"
+            sentinel_bytes = b"must survive\n"
+            sentinel_file.write_bytes(sentinel_bytes)
+            displaced = target.with_name("reviews-approved-displaced")
+            preview = preview_editorial_baseline_reset(root)
+            original_remove = reset_module._remove_directory
+
+            def swap_name_then_remove(*args: object, **kwargs: object) -> None:
+                target.rename(displaced)
+                sentinel.rename(target)
+                original_remove(*args, **kwargs)  # type: ignore[arg-type]
+
+            with (
+                patch.object(reset_module, "_remove_directory", side_effect=swap_name_then_remove),
+                self.assertRaisesRegex(ResetError, "identity|approved|changed"),
+            ):
+                reset_editorial_baseline(root, confirmation=preview.confirmation)
+
+            self.assertEqual((target / "must-survive.txt").read_bytes(), sentinel_bytes)
+            self.assertEqual((displaced / "approved.json").read_bytes(), b"approved review\n")
 
 
 if __name__ == "__main__":
