@@ -3002,6 +3002,11 @@ class EditorialBaselineResetTest(unittest.TestCase):
                 "data/editorial/future_overlay.jsonl",
             ):
                 self.assertEqual((root / relative).read_bytes(), b"")
+            quarantine_root = root / ".paper-radio/reset-quarantine"
+            quarantine_directories = tuple(quarantine_root.iterdir())
+            self.assertEqual(len(quarantine_directories), 1)
+            self.assertTrue(quarantine_directories[0].is_dir())
+            self.assertEqual(tuple(quarantine_directories[0].iterdir()), ())
 
             second_preview = preview_editorial_baseline_reset(root)
             second = reset_editorial_baseline(root, confirmation=second_preview.confirmation)
@@ -3011,6 +3016,7 @@ class EditorialBaselineResetTest(unittest.TestCase):
             self.assertEqual(second.deleted, ())
             self.assertIn("data/reviews", second.already_absent)
             self.assertEqual(second.retained, ("data/memory/vocab.json",))
+            self.assertEqual(tuple(quarantine_root.iterdir()), quarantine_directories)
 
     def test_stale_reset_token_fails_before_any_mutation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -3280,6 +3286,106 @@ class EditorialBaselineResetTest(unittest.TestCase):
             self.assertTrue(attack_complete)
             self.assertEqual(target.read_bytes(), sentinel_bytes)
             self.assertEqual(displaced.read_bytes(), approved_bytes)
+
+    def test_atomic_restore_never_overwrites_recreated_destination(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "data/memory/cards/topic/approved.md"
+            target.parent.mkdir(parents=True)
+            approved_bytes = b"approved card\n"
+            target.write_bytes(approved_bytes)
+            wrong = root / "docs/unowned-wrong-inode.md"
+            wrong.parent.mkdir(parents=True)
+            wrong_bytes = b"wrong inode must survive\n"
+            wrong.write_bytes(wrong_bytes)
+            displaced = root / "docs/approved-displaced.md"
+            recreated_bytes = b"recreated destination must survive\n"
+            preview = preview_editorial_baseline_reset(root)
+            original_rename = os.rename
+            native_no_replace = getattr(reset_module, "_native_rename_no_replace", None)
+            moved_wrong_inode = False
+            restore_boundary_reached = False
+
+            def swap_then_rename(
+                source: str,
+                destination: str,
+                *,
+                src_dir_fd: int | None = None,
+                dst_dir_fd: int | None = None,
+            ) -> None:
+                nonlocal moved_wrong_inode
+                if not moved_wrong_inode and src_dir_fd is not None and dst_dir_fd is not None:
+                    moved_wrong_inode = True
+                    original_rename(target, displaced)
+                    original_rename(wrong, target)
+                original_rename(
+                    source,
+                    destination,
+                    src_dir_fd=src_dir_fd,
+                    dst_dir_fd=dst_dir_fd,
+                )
+
+            def recreate_at_restore_boundary(*args: object, **kwargs: object) -> None:
+                nonlocal restore_boundary_reached
+                restore_boundary_reached = True
+                target.write_bytes(recreated_bytes)
+                if native_no_replace is None:
+                    raise AssertionError("atomic no-replace primitive is missing")
+                native_no_replace(*args, **kwargs)
+
+            with (
+                patch.object(reset_module.os, "rename", side_effect=swap_then_rename),
+                patch.object(
+                    reset_module,
+                    "_native_rename_no_replace",
+                    side_effect=recreate_at_restore_boundary,
+                    create=True,
+                ),
+                self.assertRaisesRegex(ResetError, "restore|changed|replacing"),
+            ):
+                reset_editorial_baseline(root, confirmation=preview.confirmation)
+
+            self.assertTrue(moved_wrong_inode)
+            self.assertTrue(restore_boundary_reached)
+            self.assertEqual(target.read_bytes(), recreated_bytes)
+            self.assertEqual(displaced.read_bytes(), approved_bytes)
+            quarantined_entries = tuple(
+                (root / ".paper-radio/reset-quarantine").glob("*/entry-*")
+            )
+            self.assertEqual(len(quarantined_entries), 1)
+            self.assertEqual(quarantined_entries[0].read_bytes(), wrong_bytes)
+
+    def test_empty_quarantine_directory_is_never_removed_by_name(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "data/memory/cards/topic/approved.md"
+            target.parent.mkdir(parents=True)
+            target.write_bytes(b"approved card\n")
+            sentinel = root / "docs/unowned-empty-directory"
+            sentinel.mkdir(parents=True)
+            displaced = root / "docs/approved-quarantine-displaced"
+            preview = preview_editorial_baseline_reset(root)
+            original_rmdir = os.rmdir
+            cleanup_boundary_reached = False
+
+            def substitute_then_rmdir(path: str, *, dir_fd: int | None = None) -> None:
+                nonlocal cleanup_boundary_reached
+                cleanup_boundary_reached = True
+                quarantine = root / path
+                quarantine.rename(displaced)
+                sentinel.rename(quarantine)
+                original_rmdir(path, dir_fd=dir_fd)
+
+            with patch.object(reset_module.os, "rmdir", side_effect=substitute_then_rmdir):
+                reset_editorial_baseline(root, confirmation=preview.confirmation)
+
+            self.assertFalse(cleanup_boundary_reached)
+            self.assertTrue(sentinel.is_dir())
+            quarantine_directories = tuple(
+                (root / ".paper-radio/reset-quarantine").iterdir()
+            )
+            self.assertEqual(len(quarantine_directories), 1)
+            self.assertEqual(tuple(quarantine_directories[0].iterdir()), ())
 
 
 if __name__ == "__main__":

@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import ctypes
+import errno
 import hashlib
 import hmac
 import json
 import os
 import secrets
 import stat
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -89,8 +92,6 @@ class _ResetQuarantine:
     root_fd: int
     directory_fd: int
     name: str
-    device: int
-    inode: int
 
 
 def _project_root(root: Path) -> Path:
@@ -471,40 +472,87 @@ def _open_parent(project: Path, relative: Path) -> tuple[int, int]:
         raise
 
 
+def _open_or_create_directory(
+    parent_fd: int,
+    name: str,
+    label: str,
+    *,
+    private: bool,
+) -> int:
+    try:
+        os.mkdir(name, mode=0o700, dir_fd=parent_fd)
+    except FileExistsError:
+        pass
+    except OSError as error:
+        raise ResetError(f"Could not create {label}: {error}") from error
+    try:
+        metadata = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+        descriptor = os.open(name, _anchored_directory_flags(), dir_fd=parent_fd)
+    except OSError as error:
+        raise ResetError(f"Could not open {label}: {error}") from error
+    opened = os.fstat(descriptor)
+    if (
+        not stat.S_ISDIR(metadata.st_mode)
+        or not stat.S_ISDIR(opened.st_mode)
+        or _metadata_identity(metadata) != _metadata_identity(opened)
+        or private
+        and stat.S_IMODE(opened.st_mode) & 0o077
+    ):
+        os.close(descriptor)
+        raise ResetError(f"{label} is not a stable private directory")
+    return descriptor
+
+
 def _create_reset_quarantine(project: Path) -> _ResetQuarantine:
-    root_fd = os.open(project, _anchored_directory_flags())
+    project_fd = os.open(project, _anchored_directory_flags())
+    paper_radio_fd = -1
+    reset_root_fd = -1
     directory_fd = -1
     name = ""
     try:
+        paper_radio_fd = _open_or_create_directory(
+            project_fd,
+            ".paper-radio",
+            "reset infrastructure directory .paper-radio",
+            private=False,
+        )
+        reset_root_fd = _open_or_create_directory(
+            paper_radio_fd,
+            "reset-quarantine",
+            "private reset quarantine root .paper-radio/reset-quarantine",
+            private=True,
+        )
         for _attempt in range(100):
-            name = f".paper-radio-reset-{secrets.token_hex(16)}"
+            name = secrets.token_hex(16)
             try:
-                os.mkdir(name, mode=0o700, dir_fd=root_fd)
+                os.mkdir(name, mode=0o700, dir_fd=reset_root_fd)
             except FileExistsError:
                 continue
             break
         else:
             raise ResetError("Could not allocate a private reset quarantine")
-        directory_fd = os.open(name, _anchored_directory_flags(), dir_fd=root_fd)
+        directory_fd = os.open(name, _anchored_directory_flags(), dir_fd=reset_root_fd)
         metadata = os.fstat(directory_fd)
         if not stat.S_ISDIR(metadata.st_mode) or stat.S_IMODE(metadata.st_mode) & 0o077:
             raise ResetError("Reset quarantine is not a private directory")
+        os.close(paper_radio_fd)
+        paper_radio_fd = -1
+        os.close(project_fd)
+        project_fd = -1
         return _ResetQuarantine(
-            root_fd=root_fd,
+            root_fd=reset_root_fd,
             directory_fd=directory_fd,
             name=name,
-            device=metadata.st_dev,
-            inode=metadata.st_ino,
         )
     except Exception:
         if directory_fd >= 0:
             os.close(directory_fd)
-        if name:
-            try:
-                os.rmdir(name, dir_fd=root_fd)
-            except OSError:
-                pass
-        os.close(root_fd)
+        if reset_root_fd >= 0:
+            os.close(reset_root_fd)
+        if paper_radio_fd >= 0:
+            os.close(paper_radio_fd)
+        if project_fd >= 0:
+            os.close(project_fd)
         raise
 
 
@@ -513,23 +561,13 @@ def _finish_reset_quarantine(quarantine: _ResetQuarantine) -> None:
         names = os.listdir(quarantine.directory_fd)
         if names:
             raise ResetError(
-                f"Reset quarantine retained entries after a failed mutation: {quarantine.name}"
+                "Reset quarantine retained entries after a failed mutation: "
+                f".paper-radio/reset-quarantine/{quarantine.name}"
             )
-        metadata = os.stat(
-            quarantine.name,
-            dir_fd=quarantine.root_fd,
-            follow_symlinks=False,
-        )
-        if (
-            not stat.S_ISDIR(metadata.st_mode)
-            or _metadata_identity(metadata) != (quarantine.device, quarantine.inode)
-        ):
-            raise ResetError("Reset quarantine identity changed before cleanup")
-        os.rmdir(quarantine.name, dir_fd=quarantine.root_fd)
     except ResetError:
         raise
     except OSError as error:
-        raise ResetError(f"Could not clean the private reset quarantine: {error}") from error
+        raise ResetError(f"Could not inspect the private reset quarantine: {error}") from error
     finally:
         os.close(quarantine.directory_fd)
         os.close(quarantine.root_fd)
@@ -565,6 +603,73 @@ def _binding_at(
         raise ResetError(f"Could not inspect {label}: {error}") from error
 
 
+def _native_rename_no_replace(
+    source_parent_fd: int,
+    source_name: str,
+    destination_parent_fd: int,
+    destination_name: str,
+) -> None:
+    libc = ctypes.CDLL(None, use_errno=True)
+    if sys.platform == "darwin":
+        try:
+            rename_function = libc.renameatx_np
+        except AttributeError as error:
+            raise ResetError(
+                "Atomic no-replace reset restoration is unavailable on this macOS system"
+            ) from error
+        rename_function.argtypes = [
+            ctypes.c_int,
+            ctypes.c_char_p,
+            ctypes.c_int,
+            ctypes.c_char_p,
+            ctypes.c_uint,
+        ]
+        rename_function.restype = ctypes.c_int
+        flags = 0x00000004
+    elif sys.platform.startswith("linux"):
+        try:
+            rename_function = libc.renameat2
+        except AttributeError as error:
+            raise ResetError(
+                "Atomic no-replace reset restoration is unavailable on this Linux system"
+            ) from error
+        rename_function.argtypes = [
+            ctypes.c_int,
+            ctypes.c_char_p,
+            ctypes.c_int,
+            ctypes.c_char_p,
+            ctypes.c_uint,
+        ]
+        rename_function.restype = ctypes.c_int
+        flags = 0x00000001
+    else:
+        raise ResetError(
+            f"Atomic no-replace reset restoration is unsupported on {sys.platform}"
+        )
+    ctypes.set_errno(0)
+    result = rename_function(
+        source_parent_fd,
+        os.fsencode(source_name),
+        destination_parent_fd,
+        os.fsencode(destination_name),
+        flags,
+    )
+    if result == 0:
+        return
+    error_number = ctypes.get_errno()
+    if error_number in {errno.EEXIST, errno.ENOTEMPTY}:
+        raise FileExistsError(error_number, os.strerror(error_number), destination_name)
+    unavailable_errors = {errno.ENOSYS, errno.EINVAL}
+    for name in ("ENOTSUP", "EOPNOTSUPP"):
+        if hasattr(errno, name):
+            unavailable_errors.add(getattr(errno, name))
+    if error_number in unavailable_errors:
+        raise ResetError(
+            f"Atomic no-replace reset restoration is unavailable on {sys.platform}"
+        )
+    raise OSError(error_number, os.strerror(error_number), destination_name)
+
+
 def _restore_wrong_quarantine_move(
     quarantine: _ResetQuarantine,
     tombstone: str,
@@ -584,11 +689,11 @@ def _restore_wrong_quarantine_move(
             f"Could not restore changed {label} without replacing another filesystem entry"
         )
     try:
-        os.rename(
+        _native_rename_no_replace(
+            quarantine.directory_fd,
             tombstone,
+            parent_fd,
             original_name,
-            src_dir_fd=quarantine.directory_fd,
-            dst_dir_fd=parent_fd,
         )
         restored = os.stat(original_name, dir_fd=parent_fd, follow_symlinks=False)
     except OSError as error:
