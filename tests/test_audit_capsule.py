@@ -1820,6 +1820,59 @@ class AuditCapsuleTest(unittest.TestCase):
                 [],
             )
 
+    def test_selection_output_links_runtime_selection_to_durable_copy(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            fixture.stage()
+            fixture.write_downstream()
+            summary, usage_path = fixture.usage()
+            drifted = fixture.selection()
+            selected = cast(list[dict[str, object]], drifted["selected_papers"])
+            rejected = cast(list[dict[str, object]], drifted["rejected_papers"])
+            selected[0]["paper_id"] = fixture.reviewed_ids[1]
+            rejected[0]["paper_id"] = fixture.reviewed_ids[0]
+            fixture.write_selection(drifted)
+
+            with self.assertRaisesRegex(AuditCapsuleError, "selection output.*durable audit selection"):
+                finalize_audit_capsule(
+                    fixture.root,
+                    fixture.episode.relative_to(fixture.root),
+                    summary,
+                    usage_path,
+                    "codex",
+                )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            paths = fixture.stage()
+            fixture.write_downstream()
+            summary, usage_path = fixture.usage()
+            finalize_audit_capsule(
+                fixture.root,
+                fixture.episode.relative_to(fixture.root),
+                summary,
+                usage_path,
+                "codex",
+            )
+            receipt = json.loads(paths.run_receipt.read_text(encoding="utf-8"))
+            selection_job = next(job for job in receipt["jobs"] if job["kind"] == "episode_selection")
+            link = selection_job["selection_output_link"]
+            self.assertEqual(link["runtime_path"], fixture.selection_path.relative_to(fixture.root).as_posix())
+            self.assertEqual(link["durable_path"], "audit/episode_selection.json")
+            self.assertRegex(link["canonical_sha256"], r"^[0-9a-f]{64}$")
+
+            fixture.selection_path.unlink()
+            self.assertEqual(
+                validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root)),
+                [],
+            )
+            receipt["jobs"][receipt["jobs"].index(selection_job)]["selection_output_link"][
+                "canonical_sha256"
+            ] = "0" * 64
+            paths.run_receipt.write_text(json.dumps(receipt), encoding="utf-8")
+            errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
+            self.assertTrue(any("selection output" in error and "linkage" in error for error in errors), errors)
+
     def test_historical_receipt_usage_aggregates_and_log_digest_are_self_consistent(self) -> None:
         mutations = ("call_count", "tokens", "elapsed", "log-digest", "duplicate-job")
         for mutation in mutations:
