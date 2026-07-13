@@ -1,3 +1,4 @@
+import hashlib
 import json
 import os
 import shutil
@@ -8,9 +9,11 @@ from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import patch
 
+from paper_radio.agents.contracts import job_contract, manifest_path_for_kind
 from paper_radio.agents.jobs import find_job
 from paper_radio.agents.usage import AgentUsageRecorder, activate_agent_usage
 from paper_radio.core.io import load_jsonl
+from paper_radio.discovery.announcement_batches import resolve_announcement_batch
 from paper_radio.discovery.applied_assessment import (
     AppliedAssessmentPlan,
     AppliedPoolSummary,
@@ -21,6 +24,7 @@ from paper_radio.episodes.audit_capsule import (
     AuditCapsuleError,
     EpisodePublicationTransaction,
     finalize_audit_capsule,
+    stage_audit_capsule_evidence,
     validate_audit_capsule,
 )
 from paper_radio.episodes.daily import (
@@ -61,6 +65,35 @@ def make_paper(paper_id: str) -> PaperRecord:
 
 
 class DailyRunTest(unittest.TestCase):
+    def test_usage_snapshot_rebases_staged_manifests_without_mutating_original_log(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            staging_root = root / ".paper-radio" / "staging" / "daily-run"
+            manifest_path = staging_root / "agent_jobs" / "manifests" / "reviews.jsonl"
+            manifest_path.parent.mkdir(parents=True)
+            recorder = AgentUsageRecorder(root)
+            recorder.record_reused_job(
+                job={
+                    "job_id": "review-arxiv-2607.00001",
+                    "kind": "review",
+                    "paper_id": "arxiv-2607.00001",
+                    "output_path": "data/reviews/arxiv-2607.00001.json",
+                },
+                manifest_path=manifest_path,
+                agent="codex",
+                model="gpt-5.6-sol",
+            )
+            original_bytes = recorder.usage_log_path.read_bytes()
+
+            summary, usage_path = recorder.snapshot_for_project(staging_root)
+
+            self.assertEqual(recorder.usage_log_path.read_bytes(), original_bytes)
+            self.assertEqual(summary["usage_log_path"], f"logs/agent-runs/{recorder.run_id}/usage.jsonl")
+            self.assertEqual(
+                load_jsonl(usage_path)[0]["manifest_path"],
+                "agent_jobs/manifests/reviews.jsonl",
+            )
+
     def test_positional_page_size_compatibility_is_preserved(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -90,7 +123,7 @@ class DailyRunTest(unittest.TestCase):
         ):
             with self.subTest(preset=preset_name), tempfile.TemporaryDirectory() as tmp:
                 root = Path(tmp)
-                run_date = "2026-07-12"
+                run_date = "2026-07-13"
                 fixture_date = "2026-07-10"
                 paper_ids = [f"arxiv-2607.800{index:02d}" for index in range(10)]
                 candidate_path = self.write_candidates(
@@ -98,6 +131,7 @@ class DailyRunTest(unittest.TestCase):
                     fixture_date,
                     paper_ids,
                     source=source,
+                    listing_date=run_date,
                 )
                 shortlist_path = root / f"data/triage/shortlists/{run_date}/{source}.json"
                 shortlist_job_id = (
@@ -185,9 +219,16 @@ class DailyRunTest(unittest.TestCase):
                         kwargs["episode_id"],
                         f"episode-{expected_run_date}-{expected_slug.replace('_', '-')}",
                     )
-                    output_path = staging_root / kwargs["episode_path"] / "episode_selection.json"
-                    output_path.parent.mkdir(parents=True, exist_ok=True)
-                    output_path.write_text("{}\n", encoding="utf-8")
+                    output_path = self.write_episode_selection_record(
+                        staging_root,
+                        expected_run_date,
+                        expected_slug,
+                        kwargs["title"],
+                        kwargs["episode_type"],
+                        expected_paper_ids,
+                        expected_paper_ids[:1],
+                        max_selected=kwargs["max_selected"],
+                    )
                     return (
                         expected_job_id,
                         output_path,
@@ -484,7 +525,26 @@ class DailyRunTest(unittest.TestCase):
         paper_ids: list[str],
         *,
         source: str = "arxiv",
+        listing_date: str | None = None,
     ) -> Path:
+        listing_date = listing_date or run_date
+        schedule = root / "config" / "arxiv_announcement_schedule.yaml"
+        schedule.parent.mkdir(parents=True, exist_ok=True)
+        schedule.write_text(
+            'timezone: "America/New_York"\ncutoff: "14:00"\nclosed_announcement_dates: []\nlisting_overrides: {}\n',
+            encoding="utf-8",
+        )
+        try:
+            announcement_batch = resolve_announcement_batch(schedule, listing_date)
+            submitted_at_start = announcement_batch.submitted_at_start
+            submitted_at_end = announcement_batch.submitted_at_end
+            schedule_kind = announcement_batch.schedule_kind
+            timezone = announcement_batch.timezone
+        except ValueError:
+            submitted_at_start = f"{listing_date}T00:00:00Z"
+            submitted_at_end = f"{listing_date}T23:59:59Z"
+            schedule_kind = "normal"
+            timezone = "America/New_York"
         candidate_dir = root / "data" / "candidates" / run_date
         candidate_dir.mkdir(parents=True, exist_ok=True)
         candidate_path = candidate_dir / f"{source}.json"
@@ -493,6 +553,52 @@ class DailyRunTest(unittest.TestCase):
             encoding="utf-8",
         )
         (candidate_dir / f"{source}.md").write_text("# candidates\n", encoding="utf-8")
+        universe_rows = [
+            {
+                "paper_id": paper_id,
+                "query_memberships": [source],
+                "exclusion_reason": None,
+            }
+            for paper_id in sorted(paper_ids)
+        ]
+        canonical_rows = json.dumps(
+            universe_rows,
+            sort_keys=True,
+            separators=(",", ":"),
+            ensure_ascii=False,
+        ).encode("utf-8")
+        candidate_path.with_suffix(".universe.json").write_text(
+            json.dumps(
+                {
+                    "schema_version": 1,
+                    "listing_date": listing_date,
+                    "submitted_at_start": submitted_at_start,
+                    "submitted_at_end": submitted_at_end,
+                    "schedule_kind": schedule_kind,
+                    "timezone": timezone,
+                    "preset": {
+                        "name": source,
+                        "source": source,
+                        "config_sha256": "a" * 64,
+                    },
+                    "queries": [
+                        {
+                            "name": source,
+                            "query_text_sha256": "b" * 64,
+                            "raw_count": len(paper_ids),
+                        }
+                    ],
+                    "deduplicated_count": len(universe_rows),
+                    "eligible_count": len(universe_rows),
+                    "papers": universe_rows,
+                    "candidate_id_rows_sha256": hashlib.sha256(canonical_rows).hexdigest(),
+                },
+                indent=2,
+                sort_keys=True,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
         self.initialize_publication_seed_repository(root)
         return candidate_path
 
@@ -765,6 +871,64 @@ class DailyRunTest(unittest.TestCase):
         )
         return output_path
 
+    def record_test_job(
+        self,
+        recorder: AgentUsageRecorder,
+        manifest_path: Path,
+        job_id: str,
+    ) -> None:
+        job = find_job(manifest_path, job_id)
+        recorder.record_executed_job(
+            job=job,
+            manifest_path=manifest_path,
+            agent="codex",
+            model=job_contract(str(job["kind"])).codex_model,
+            stdout=(
+                json.dumps(
+                    {
+                        "type": "turn.completed",
+                        "usage": {"input_tokens": 1, "output_tokens": 1},
+                    }
+                )
+                + "\n"
+            ),
+            stderr="",
+            returncode=0,
+            elapsed_seconds=0.1,
+        )
+
+    def write_completed_staged_episode_jobs(
+        self,
+        staging_root: Path,
+        episode_path: Path,
+        reviewed_ids: list[str],
+        selected_count: int,
+        recorder: AgentUsageRecorder,
+    ) -> list[list[str]]:
+        fixture = object.__new__(AuditCapsuleFixture)
+        fixture.root = staging_root
+        fixture.episode = staging_root / episode_path
+        fixture.reviewed_ids = reviewed_ids
+        fixture.selected_count = selected_count
+        fixture.review_paths = [f"data/reviews/{paper_id}.json" for paper_id in reviewed_ids]
+        fixture.selection_path = fixture.episode / "episode_selection.json"
+        fixture.write_downstream()
+        for relative in ("memory_card_selection.json", "script.json", "memory_update.json"):
+            (fixture.episode / relative).write_text("{}\n", encoding="utf-8")
+        episode_id = "episode-2026-07-10-01-frontier-ml-roundup"
+        for kind, job_id in (
+            ("memory_card_selection", f"{episode_id}-memory-card-selection"),
+            ("source_dossier", f"{episode_id}-dossier"),
+            ("research_ideas", f"{episode_id}-research-ideas"),
+            ("promote_memory", f"{episode_id}-promote-memory"),
+        ):
+            self.record_test_job(
+                recorder,
+                manifest_path_for_kind(staging_root, kind),
+                job_id,
+            )
+        return []
+
     def fake_fetch_source(self, root: Path, paper_id: str) -> None:
         paper = make_paper(paper_id)
         pdf_path = root / "data" / "papers" / "pdfs" / f"{paper_id}.pdf"
@@ -887,8 +1051,17 @@ class DailyRunTest(unittest.TestCase):
                 self.assertEqual(selected_ids, ["arxiv-2607.00001"])
                 self.assertEqual(agent, "codex")
                 self.assertFalse((root / logical_episode).exists())
-                fixture = AuditCapsuleFixture(staging_root)
-                fixture.stage()
+                fixture = object.__new__(AuditCapsuleFixture)
+                fixture.root = staging_root
+                fixture.episode = staging_root / logical_episode
+                fixture.reviewed_ids = ["arxiv-2607.00001", "arxiv-2607.00002"] + [
+                    f"arxiv-2607.100{index:02d}" for index in range(8)
+                ]
+                fixture.selected_count = 1
+                fixture.review_paths = [
+                    f"data/reviews/{paper_id}.json" for paper_id in fixture.reviewed_ids
+                ]
+                fixture.selection_path = fixture.episode / "episode_selection.json"
                 fixture.write_downstream()
                 summary, usage_path = fixture.usage()
                 finalize_audit_capsule(
@@ -959,6 +1132,110 @@ class DailyRunTest(unittest.TestCase):
                 "inspect me\n",
             )
 
+    def test_run_daily_missing_usage_keeps_preliminary_capsule_unpublished(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            logical_episode = Path("episodes/2026-07-10/01_frontier_ml_roundup")
+            reviewed_ids = ["arxiv-2607.00001", "arxiv-2607.00002"] + [
+                f"arxiv-2607.100{index:02d}" for index in range(8)
+            ]
+
+            def assemble_without_usage(
+                staging_root: Path,
+                episode_path: Path,
+                title: str,
+                episode_type: str,
+                selected_ids: list[str],
+                agent: str,
+            ) -> tuple[EpisodeJobPlan, list[list[str]]]:
+                fixture = object.__new__(AuditCapsuleFixture)
+                fixture.root = staging_root
+                fixture.episode = staging_root / episode_path
+                fixture.reviewed_ids = reviewed_ids
+                fixture.selected_count = 1
+                fixture.review_paths = [
+                    f"data/reviews/{paper_id}.json" for paper_id in reviewed_ids
+                ]
+                fixture.selection_path = fixture.episode / "episode_selection.json"
+                fixture.write_downstream()
+                for relative in (
+                    "memory_card_selection.json",
+                    "script.json",
+                    "memory_update.json",
+                ):
+                    (fixture.episode / relative).write_text("{}\n", encoding="utf-8")
+                return (
+                    EpisodeJobPlan(
+                        review_job_ids=[f"review-{selected_ids[0]}"],
+                        source_dossier_job_id="episode-2026-07-10-01-frontier-ml-roundup-dossier",
+                    ),
+                    [],
+                )
+
+            recorder = AgentUsageRecorder(root)
+            with (
+                activate_agent_usage(recorder),
+                self.assertRaisesRegex(RuntimeError, "usage log contains no job records"),
+            ):
+                self.run_transactional_daily_fixture(root, assemble_without_usage)
+
+            self.assertFalse((root / logical_episode).exists())
+            staging_roots = list((root / ".paper-radio/staging").iterdir())
+            self.assertEqual(len(staging_roots), 1)
+            self.assertEqual(
+                sorted(
+                    path.name
+                    for path in (staging_roots[0] / logical_episode / "audit/reviews").glob("*.json")
+                ),
+                [f"{paper_id}.json" for paper_id in reviewed_ids],
+            )
+
+    def test_run_daily_missing_review_keeps_staging_unpublished(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            logical_episode = Path("episodes/2026-07-10/01_frontier_ml_roundup")
+
+            def stage_without_last_review(
+                staging_root: Path,
+                episode_path: Path,
+                candidate_universe_path: Path,
+                reviewed_ids: list[str],
+                selection_path: Path,
+            ):
+                missing_review = staging_root / "data/reviews" / f"{reviewed_ids[-1]}.json"
+                missing_review.unlink()
+                return stage_audit_capsule_evidence(
+                    staging_root,
+                    episode_path,
+                    candidate_universe_path,
+                    reviewed_ids,
+                    selection_path,
+                )
+
+            def unexpected_assembly(
+                staging_root: Path,
+                episode_path: Path,
+                title: str,
+                episode_type: str,
+                selected_ids: list[str],
+                agent: str,
+            ) -> tuple[EpisodeJobPlan, list[list[str]]]:
+                raise AssertionError("assembly must not run without every review")
+
+            with (
+                patch(
+                    "paper_radio.episodes.daily.stage_audit_capsule_evidence",
+                    side_effect=stage_without_last_review,
+                ),
+                self.assertRaisesRegex(RuntimeError, "review source"),
+            ):
+                self.run_transactional_daily_fixture(root, unexpected_assembly)
+
+            self.assertFalse((root / logical_episode).exists())
+            staging_roots = list((root / ".paper-radio/staging").iterdir())
+            self.assertEqual(len(staging_roots), 1)
+            self.assertTrue((staging_roots[0] / logical_episode / "episode_selection.json").is_file())
+
     def test_run_daily_seed_failure_reports_existing_staging_for_inspection(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -1022,8 +1299,14 @@ class DailyRunTest(unittest.TestCase):
             title = "Frontier ML roundup for 2026-07-10"
             episode_type = "frontier_ml_roundup"
             paper_ids = [f"arxiv-2605.000{index:02d}" for index in range(1, 11)]
-            candidate_path = self.write_candidates(root, run_date, paper_ids)
-            selected_ids = ["arxiv-2605.00002"]
+            candidate_path = self.write_candidates(
+                root,
+                run_date,
+                paper_ids,
+                listing_date=listing_date,
+            )
+            reviewed_ids = paper_ids[:3]
+            selected_ids = reviewed_ids[:2]
 
             def fake_run_job(manifest_path: Path, job_id: str, agent: str, *, root: Path):
                 if job_id == "candidate-shortlist-2026-07-10-arxiv":
@@ -1031,7 +1314,7 @@ class DailyRunTest(unittest.TestCase):
                         root,
                         listing_date,
                         "arxiv",
-                        paper_ids,
+                        reviewed_ids,
                         episode_type=episode_type,
                         candidate_run_date=run_date,
                     )
@@ -1046,9 +1329,9 @@ class DailyRunTest(unittest.TestCase):
                         episode_slug,
                         title,
                         episode_type,
-                        paper_ids,
+                        reviewed_ids,
                         selected_ids,
-                        max_selected=10,
+                        max_selected=3,
                     )
                     return []
                 raise AssertionError(f"unexpected job {job_id}")
@@ -1119,11 +1402,164 @@ class DailyRunTest(unittest.TestCase):
             self.assertEqual(report.applied_assessment_jobs_run, 0)
             self.assertIsNone(report.applied_pool_path)
             self.assertEqual(report.applied_pool_counts, {})
-            self.assertEqual(report.shortlisted_paper_ids, paper_ids)
+            self.assertEqual(report.shortlisted_paper_ids, reviewed_ids)
             self.assertEqual(report.selected_paper_ids, selected_ids)
-            self.assertEqual(report.fetched_source_paper_ids, paper_ids)
-            for paper_id in paper_ids:
+            self.assertEqual(report.fetched_source_paper_ids, reviewed_ids)
+            for paper_id in reviewed_ids:
                 self.assertTrue((root / "data" / "reviews" / f"{paper_id}.json").exists())
+
+            episode = root / report.episode_path
+            self.assertEqual(manifest["paper_ids"], selected_ids)
+            self.assertEqual(
+                sorted(path.name for path in (episode / "audit" / "reviews").glob("*.json")),
+                [f"{paper_id}.json" for paper_id in reviewed_ids],
+            )
+            selection = json.loads((episode / "audit" / "episode_selection.json").read_text())
+            self.assertEqual(
+                (episode / "audit" / "episode_selection.json").read_bytes(),
+                (episode / "episode_selection.json").read_bytes(),
+            )
+            self.assertEqual(
+                [paper["paper_id"] for paper in selection["selected_papers"]],
+                selected_ids,
+            )
+            self.assertEqual(
+                [paper["paper_id"] for paper in selection["rejected_papers"]],
+                reviewed_ids[2:],
+            )
+
+    def test_default_daily_assembler_finalizes_all_reviewed_evidence(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            listing_date = "2026-07-10"
+            episode_slug = "01_frontier_ml_roundup"
+            title = "Frontier ML roundup for July 10"
+            episode_type = "frontier_ml_roundup"
+            paper_ids = [f"arxiv-2607.200{index:02d}" for index in range(10)]
+            reviewed_ids = paper_ids[:3]
+            selected_ids = reviewed_ids[:2]
+            candidate_path = self.write_candidates(root, listing_date, paper_ids)
+            angle_index = root / "data" / "series" / "episode_angles.jsonl"
+            angle_index.parent.mkdir(parents=True)
+            angle_index.write_text("", encoding="utf-8")
+            vocab_path = root / "data" / "memory" / "vocab.json"
+            vocab_path.parent.mkdir(parents=True)
+            vocab_path.write_text("{}\n", encoding="utf-8")
+            subprocess.run(
+                ["git", "config", "user.email", "daily@example.test"],
+                cwd=root,
+                check=True,
+            )
+            subprocess.run(
+                ["git", "config", "user.name", "Daily Fixture"],
+                cwd=root,
+                check=True,
+            )
+            subprocess.run(["git", "add", "-A"], cwd=root, check=True)
+            subprocess.run(
+                ["git", "commit", "-m", "fixture"],
+                cwd=root,
+                check=True,
+                capture_output=True,
+            )
+            recorder = AgentUsageRecorder(root)
+            staged_review_paths: dict[str, list[str]] = {}
+
+            def fake_run_job(manifest_path: Path, job_id: str, agent: str, *, root: Path):
+                if job_id == "candidate-shortlist-2026-07-10-arxiv":
+                    self.write_shortlist_record(
+                        root,
+                        listing_date,
+                        "arxiv",
+                        reviewed_ids,
+                        episode_type=episode_type,
+                    )
+                elif job_id.startswith("review-"):
+                    self.write_review_record(root, job_id.removeprefix("review-"))
+                elif job_id == "episode-2026-07-10-01-frontier-ml-roundup-selection":
+                    self.write_episode_selection_record(
+                        root,
+                        listing_date,
+                        episode_slug,
+                        title,
+                        episode_type,
+                        reviewed_ids,
+                        selected_ids,
+                        max_selected=2,
+                    )
+                else:
+                    raise AssertionError(f"unexpected job {job_id}")
+                self.record_test_job(recorder, manifest_path, job_id)
+                return []
+
+            def fake_run_episode(
+                episode_path: str,
+                agent: str,
+                *,
+                root: Path,
+                reviews_already_recorded: bool,
+            ) -> list[list[str]]:
+                self.assertTrue(reviews_already_recorded)
+                commands = self.write_completed_staged_episode_jobs(
+                    root,
+                    Path(episode_path),
+                    reviewed_ids,
+                    len(selected_ids),
+                    recorder,
+                )
+                for kind, job_id in (
+                    (
+                        "memory_card_selection",
+                        "episode-2026-07-10-01-frontier-ml-roundup-memory-card-selection",
+                    ),
+                    ("source_dossier", "episode-2026-07-10-01-frontier-ml-roundup-dossier"),
+                    (
+                        "research_ideas",
+                        "episode-2026-07-10-01-frontier-ml-roundup-research-ideas",
+                    ),
+                ):
+                    job = find_job(manifest_path_for_kind(root, kind), job_id)
+                    staged_review_paths[kind] = [str(path) for path in job["review_paths"]]
+                return commands
+
+            with (
+                activate_agent_usage(recorder),
+                patch("paper_radio.episodes.daily.run_job", side_effect=fake_run_job),
+                patch("paper_radio.episodes.daily.fetch_paper_source", side_effect=self.fake_fetch_source),
+                patch("paper_radio.episodes.daily.run_episode", side_effect=fake_run_episode),
+            ):
+                report = run_daily(
+                    root=root,
+                    run_date="2026-07-13",
+                    listing_date=listing_date,
+                    candidate_path=candidate_path,
+                    episode_slug=episode_slug,
+                    title=title,
+                    episode_type=episode_type,
+                    agent="codex",
+                    episode_paper_limit=2,
+                    skip_enrichment=True,
+                )
+
+            episode = root / report.episode_path
+            self.assertEqual(validate_audit_capsule(root, report.episode_path), [])
+            self.assertEqual(
+                json.loads((episode / "manifest.json").read_text())["paper_ids"],
+                selected_ids,
+            )
+            self.assertEqual(
+                sorted(path.name for path in (episode / "audit/reviews").glob("*.json")),
+                [f"{paper_id}.json" for paper_id in reviewed_ids],
+            )
+            for kind in ("memory_card_selection", "source_dossier", "research_ideas"):
+                self.assertEqual(
+                    staged_review_paths[kind],
+                    [
+                        f"episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/{paper_id}.json"
+                        for paper_id in selected_ids
+                    ],
+                )
+            self.assertFalse((root / ".paper-radio/staging").exists())
 
     def test_applied_run_assesses_pools_enriches_and_shortlists_before_review(self):
         with tempfile.TemporaryDirectory() as tmp:

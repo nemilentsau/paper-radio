@@ -3,7 +3,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from paper_radio.episodes.planning import write_episode_job_manifests, write_review_job_manifest
+from paper_radio.agents.runner import build_job_prompt
+from paper_radio.episodes.planning import (
+    episode_review_paths,
+    write_episode_job_manifests,
+    write_review_job_manifest,
+)
 from paper_radio.records.papers import PaperRecord, write_paper_record
 
 
@@ -104,9 +109,13 @@ class EpisodePlanningTest(unittest.TestCase):
             self.assertEqual(len(memory_selection_jobs), 1)
             self.assertEqual(memory_selection_jobs[0]["kind"], "memory_card_selection")
             self.assertEqual(memory_selection_jobs[0]["job_id"], "episode-2026-05-12-01-memory-card-selection")
+            runtime_review_paths = [
+                "data/reviews/arxiv-2604.01694.json",
+                "data/reviews/arxiv-2604.09999.json",
+            ]
             self.assertEqual(
                 memory_selection_jobs[0]["review_paths"],
-                ["data/reviews/arxiv-2604.01694.json", "data/reviews/arxiv-2604.09999.json"],
+                runtime_review_paths,
             )
             self.assertEqual(
                 memory_selection_jobs[0]["output_path"],
@@ -120,7 +129,7 @@ class EpisodePlanningTest(unittest.TestCase):
             self.assertEqual(source_jobs[0]["paper_ids"], ["arxiv-2604.01694", "arxiv-2604.09999"])
             self.assertEqual(
                 source_jobs[0]["review_paths"],
-                ["data/reviews/arxiv-2604.01694.json", "data/reviews/arxiv-2604.09999.json"],
+                runtime_review_paths,
             )
             self.assertEqual(
                 source_jobs[0]["bundle_output_path"],
@@ -142,7 +151,19 @@ class EpisodePlanningTest(unittest.TestCase):
                 research_jobs[0]["research_ideas_markdown_path"],
                 "episodes/2026-05-12/01_peft/research_ideas.md",
             )
+            self.assertEqual(
+                research_jobs[0]["review_paths"],
+                runtime_review_paths,
+            )
             self.assertNotIn("schema_path", research_jobs[0])
+
+            reviews_dir = root / "data" / "reviews"
+            reviews_dir.mkdir(parents=True)
+            for review_path in runtime_review_paths:
+                (root / review_path).write_text('{"paper_id": "available"}\n', encoding="utf-8")
+            source_prompt = build_job_prompt(source_jobs[0], root=root)
+            for review_path in runtime_review_paths:
+                self.assertNotIn(f"MISSING: {review_path}", source_prompt)
 
             self.assertEqual(len(memory_jobs), 1)
             self.assertEqual(memory_jobs[0]["kind"], "promote_memory")
@@ -151,6 +172,39 @@ class EpisodePlanningTest(unittest.TestCase):
             self.assertEqual(memory_jobs[0]["vocab_path"], "data/memory/vocab.json")
             self.assertNotIn("schema_path", memory_jobs[0])
             self.assertTrue((root / "data" / "memory" / "vocab.json").exists())
+
+            self.assertEqual(
+                episode_review_paths(
+                    {
+                        "paper_ids": [
+                            "arxiv-2604.01694",
+                            "arxiv-2604.09999",
+                        ]
+                    },
+                    "episodes/2026-05-12/01_peft",
+                ),
+                [
+                    "episodes/2026-05-12/01_peft/audit/reviews/arxiv-2604.01694.json",
+                    "episodes/2026-05-12/01_peft/audit/reviews/arxiv-2604.09999.json",
+                ],
+            )
+
+            write_episode_job_manifests(
+                root,
+                "episodes/2026-05-12/01_peft",
+                review_source="episode_capsule",
+            )
+            capsule_review_paths = episode_review_paths(
+                {"paper_ids": ["arxiv-2604.01694", "arxiv-2604.09999"]},
+                "episodes/2026-05-12/01_peft",
+            )
+            for manifest_name in (
+                "memory-card-selections.jsonl",
+                "source-dossiers.jsonl",
+                "research-ideas.jsonl",
+            ):
+                jobs = read_jsonl(root / "agent_jobs" / "manifests" / manifest_name)
+                self.assertEqual(jobs[0]["review_paths"], capsule_review_paths)
 
     def test_write_episode_job_manifests_upserts_existing_jobs(self):
         with tempfile.TemporaryDirectory() as tmp:

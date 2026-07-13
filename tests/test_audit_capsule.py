@@ -320,7 +320,11 @@ class AuditCapsuleFixture:
         manifests: dict[Path, list[dict[str, object]]] = {}
         episode_manifest = json.loads((self.episode / "manifest.json").read_text(encoding="utf-8"))
         selected_ids = list(episode_manifest["paper_ids"])
-        selected_review_paths = [f"data/reviews/{paper_id}.json" for paper_id in selected_ids]
+        episode_relative = self.episode.relative_to(self.root).as_posix()
+        selected_review_paths = [
+            f"{episode_relative}/audit/reviews/{paper_id}.json"
+            for paper_id in selected_ids
+        ]
         for record in job_rows:
             manifest_path = self.root / str(record["manifest_path"])
             output_path = Path(str(record["output_path"]))
@@ -2504,7 +2508,11 @@ class AuditCapsuleTest(unittest.TestCase):
             self.assertEqual(extra_receipt["identity_scope"], "episode")
             self.assertEqual(extra_receipt["episode_id"], "episode-2026-07-10-01-frontier-ml-roundup")
             self.assertEqual(extra_receipt["paper_ids"], fixture.reviewed_ids)
-            self.assertEqual(extra_receipt["review_paths"], fixture.review_paths)
+            episode_path = fixture.episode.relative_to(fixture.root).as_posix()
+            self.assertEqual(
+                extra_receipt["review_paths"],
+                [f"{episode_path}/audit/reviews/{paper_id}.json" for paper_id in fixture.reviewed_ids],
+            )
             shutil.rmtree(fixture.root / "agent_jobs" / "manifests")
             self.assertEqual(validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root)), [])
 
@@ -2782,6 +2790,22 @@ class AuditCapsuleTest(unittest.TestCase):
             fixture.stage()
             fixture.write_downstream()
             summary, usage_path = fixture.usage()
+            fixture.selection_path.write_bytes(fixture.selection_path.read_bytes() + b"\n")
+
+            with self.assertRaisesRegex(AuditCapsuleError, "selection output raw bytes"):
+                finalize_audit_capsule(
+                    fixture.root,
+                    fixture.episode.relative_to(fixture.root),
+                    summary,
+                    usage_path,
+                    "codex",
+                )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            fixture.stage()
+            fixture.write_downstream()
+            summary, usage_path = fixture.usage()
             drifted = fixture.selection()
             selected = cast(list[dict[str, object]], drifted["selected_papers"])
             rejected = cast(list[dict[str, object]], drifted["rejected_papers"])
@@ -2816,6 +2840,29 @@ class AuditCapsuleTest(unittest.TestCase):
             self.assertEqual(link["runtime_path"], fixture.selection_path.relative_to(fixture.root).as_posix())
             self.assertEqual(link["durable_path"], "audit/episode_selection.json")
             self.assertRegex(link["canonical_sha256"], r"^[0-9a-f]{64}$")
+            self.assertRegex(link["sha256"], r"^[0-9a-f]{64}$")
+            self.assertEqual(link["sha256"], receipt["artifact_sha256"][link["durable_path"]])
+            self.assertEqual(
+                link["sha256"],
+                selection_job["output_sha256"][link["runtime_path"]],
+            )
+
+            runtime_selection_bytes = fixture.selection_path.read_bytes()
+            durable_selection_bytes = paths.selection.read_bytes()
+            fixture.selection_path.write_bytes(runtime_selection_bytes + b"\n")
+            errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
+            self.assertTrue(
+                any("selection output" in error and "raw digest linkage" in error for error in errors),
+                errors,
+            )
+            fixture.selection_path.write_bytes(runtime_selection_bytes)
+            paths.selection.write_bytes(durable_selection_bytes + b" ")
+            errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
+            self.assertTrue(
+                any("selection output" in error and "raw digest linkage" in error for error in errors),
+                errors,
+            )
+            paths.selection.write_bytes(durable_selection_bytes)
 
             original_read = audit_module._read_regular_bytes
 

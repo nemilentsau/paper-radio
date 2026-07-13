@@ -865,7 +865,7 @@ def stage_audit_capsule_evidence(
     expected: dict[Path, bytes] = {
         paths.candidate_universe: universe_bytes,
         paths.reviewed_papers: _json_bytes(snapshots),
-        paths.selection: _json_bytes(selection),
+        paths.selection: selection_bytes,
         **{paths.reviews_dir / f"{paper_id}.json": contents for paper_id, contents in review_contents.items()},
     }
     if paths.root.exists():
@@ -1233,9 +1233,15 @@ def _receipt_errors(
     receipt_jobs: list[Mapping[str, Any]] = []
     manifest_cache: dict[Path, tuple[list[dict[str, Any]], str]] = {}
     required_identities: dict[str, dict[str, object]] = {}
+    episode_relative = episode.relative_to(episode.parents[2]).as_posix()
     if manifest is not None:
         try:
-            required_identities = _required_job_identities(manifest, reviewed_ids, str(completion_profile))
+            required_identities = _required_job_identities(
+                manifest,
+                reviewed_ids,
+                str(completion_profile),
+                episode_relative,
+            )
         except (AuditCapsuleError, KeyError, TypeError, ValueError) as error:
             errors.append(f"run receipt job identity contract is invalid: {error}")
     if not isinstance(jobs, list) or not jobs:
@@ -1294,7 +1300,13 @@ def _receipt_errors(
             job_expected_identity: dict[str, object] | None = None
             if manifest is not None and isinstance(job_id, str) and isinstance(kind, str):
                 try:
-                    job_expected_identity = _job_identity_for_kind(manifest, reviewed_ids, kind, job_id)
+                    job_expected_identity = _job_identity_for_kind(
+                        manifest,
+                        reviewed_ids,
+                        kind,
+                        job_id,
+                        episode_relative,
+                    )
                 except (AuditCapsuleError, KeyError, TypeError, ValueError) as error:
                     errors.append(f"run receipt jobs[{index}] identity is invalid: {error}")
                 else:
@@ -1514,13 +1526,34 @@ def _receipt_errors(
                     if link.get("durable_path") != expected_durable:
                         errors.append(f"run receipt selection output {job_id!r} has invalid durable_path")
                     linked_digest = link.get("canonical_sha256")
+                    linked_raw_digest = link.get("sha256")
+                    output_digests = job.get("output_sha256")
+                    runtime_digest = (
+                        output_digests.get(expected_runtime)
+                        if isinstance(output_digests, Mapping) and isinstance(expected_runtime, str)
+                        else None
+                    )
+                    durable_digest = (
+                        artifact_digests.get(expected_durable)
+                        if isinstance(artifact_digests, Mapping)
+                        else None
+                    )
+                    if (
+                        not _is_sha256(linked_raw_digest)
+                        or linked_raw_digest != runtime_digest
+                        or linked_raw_digest != durable_digest
+                    ):
+                        errors.append(
+                            f"run receipt selection output {job_id!r} raw digest linkage is inconsistent"
+                        )
                     try:
+                        durable_selection_bytes = _read_regular_bytes(
+                            episode.parents[2],
+                            paths.selection,
+                            "durable audit selection",
+                        )
                         durable_selection = _parse_json_bytes(
-                            _read_regular_bytes(
-                                episode.parents[2],
-                                paths.selection,
-                                "durable audit selection",
-                            ),
+                            durable_selection_bytes,
                             "durable audit selection",
                         )
                     except (AuditCapsuleError, OSError) as error:
@@ -1528,6 +1561,10 @@ def _receipt_errors(
                             f"run receipt selection output {job_id!r} cannot read durable selection: {error}"
                         )
                     else:
+                        if linked_raw_digest != hashlib.sha256(durable_selection_bytes).hexdigest():
+                            errors.append(
+                                f"run receipt selection output {job_id!r} raw digest linkage is inconsistent"
+                            )
                         if (
                             not _is_sha256(linked_digest)
                             or linked_digest != _canonical_sha256(durable_selection)
@@ -1543,14 +1580,19 @@ def _receipt_errors(
                                 f"run receipt selection output {job_id!r}",
                             )
                             if runtime_selection_path.exists():
-                                runtime_selection = _parse_json_bytes(
-                                    _read_regular_bytes(
-                                        episode.parents[2],
-                                        runtime_selection_path,
-                                        f"run receipt selection output {job_id!r}",
-                                    ),
+                                runtime_selection_bytes = _read_regular_bytes(
+                                    episode.parents[2],
+                                    runtime_selection_path,
                                     f"run receipt selection output {job_id!r}",
                                 )
+                                runtime_selection = _parse_json_bytes(
+                                    runtime_selection_bytes,
+                                    f"run receipt selection output {job_id!r}",
+                                )
+                                if linked_raw_digest != hashlib.sha256(runtime_selection_bytes).hexdigest():
+                                    errors.append(
+                                        f"run receipt selection output {job_id!r} raw digest linkage is inconsistent"
+                                    )
                                 if linked_digest != _canonical_sha256(runtime_selection):
                                     errors.append(
                                         f"run receipt selection output {job_id!r} canonical linkage is inconsistent"
@@ -1834,10 +1876,17 @@ def _required_job_identities(
     manifest: Mapping[str, Any],
     reviewed_ids: list[str],
     completion_profile: str,
+    episode_path: str,
 ) -> dict[str, dict[str, object]]:
     identities: dict[str, dict[str, object]] = {}
     for job_id, kind in _required_job_kinds(manifest, reviewed_ids, completion_profile).items():
-        identity = _job_identity_for_kind(manifest, reviewed_ids, kind, job_id)
+        identity = _job_identity_for_kind(
+            manifest,
+            reviewed_ids,
+            kind,
+            job_id,
+            episode_path,
+        )
         if identity is None:
             raise AuditCapsuleError(f"required job {job_id!r} cannot use operational kind {kind!r}")
         identities[job_id] = identity
@@ -1849,6 +1898,7 @@ def _job_identity_for_kind(
     reviewed_ids: list[str],
     kind: str,
     job_id: str,
+    episode_path: str | None = None,
 ) -> dict[str, object] | None:
     if kind in _OPERATIONAL_JOB_KINDS:
         prefix = _OPERATIONAL_JOB_ID_PREFIXES[kind]
@@ -1861,7 +1911,10 @@ def _job_identity_for_kind(
     raw_selected_ids = manifest.get("paper_ids")
     selected_ids = [str(paper_id) for paper_id in raw_selected_ids] if isinstance(raw_selected_ids, list) else []
     reviewed_paths = [f"data/reviews/{paper_id}.json" for paper_id in reviewed_ids]
-    selected_review_paths = [f"data/reviews/{paper_id}.json" for paper_id in selected_ids]
+    selected_review_paths = [
+        f"{episode_path}/audit/reviews/{paper_id}.json"
+        for paper_id in selected_ids
+    ]
     if kind == "review":
         if not job_id.startswith("review-"):
             raise AuditCapsuleError(f"review job {job_id!r} identity must encode a reviewed paper ID")
@@ -2093,6 +2146,7 @@ def _job_receipts(
     records: list[dict[str, Any]],
     episode_manifest: Mapping[str, Any],
     reviewed_ids: list[str],
+    episode_path: str,
     required_identities: Mapping[str, Mapping[str, object]],
     durable_artifact_keys: set[str],
 ) -> list[dict[str, object]]:
@@ -2112,12 +2166,15 @@ def _job_receipts(
             project_root, record, durable_artifact_keys, manifest_cache
         )
         job_id = str(record["job_id"])
-        expected_identity = _job_identity_for_kind(
-            episode_manifest,
-            reviewed_ids,
-            str(job.get("kind", "")),
-            job_id,
-        )
+        expected_identity = required_identities.get(job_id)
+        if expected_identity is None:
+            expected_identity = _job_identity_for_kind(
+                episode_manifest,
+                reviewed_ids,
+                str(job.get("kind", "")),
+                job_id,
+                episode_path,
+            )
         if expected_identity is None:
             operational_errors = _operational_identity_errors(
                 job,
@@ -2249,29 +2306,41 @@ def _build_run_receipt(
         records,
         manifest,
         reviewed_ids,
-        _required_job_identities(manifest, reviewed_ids, completion_profile),
+        episode.relative_to(project_root).as_posix(),
+        _required_job_identities(
+            manifest,
+            reviewed_ids,
+            completion_profile,
+            episode.relative_to(project_root).as_posix(),
+        ),
         set(artifacts),
     )
     for job in job_receipts:
         if job["kind"] == "episode_selection":
             runtime_path = str(job["output_path"])
             durable_path = paths.selection.relative_to(episode).as_posix()
-            runtime_selection = _parse_json_bytes(
-                _read_regular_bytes(
-                    project_root,
-                    project_root / runtime_path,
-                    "selection output",
-                ),
+            runtime_selection_bytes = _read_regular_bytes(
+                project_root,
+                project_root / runtime_path,
                 "selection output",
             )
-            durable_selection = _parse_json_bytes(
-                _read_regular_bytes(
-                    project_root,
-                    paths.selection,
-                    "durable audit selection",
-                ),
+            runtime_selection = _parse_json_bytes(
+                runtime_selection_bytes,
+                "selection output",
+            )
+            durable_selection_bytes = _read_regular_bytes(
+                project_root,
+                paths.selection,
                 "durable audit selection",
             )
+            durable_selection = _parse_json_bytes(
+                durable_selection_bytes,
+                "durable audit selection",
+            )
+            runtime_raw_digest = hashlib.sha256(runtime_selection_bytes).hexdigest()
+            durable_raw_digest = hashlib.sha256(durable_selection_bytes).hexdigest()
+            if runtime_raw_digest != durable_raw_digest:
+                raise AuditCapsuleError("selection output raw bytes do not match durable audit selection")
             runtime_digest = _canonical_sha256(runtime_selection)
             durable_digest = _canonical_sha256(durable_selection)
             if runtime_digest != durable_digest:
@@ -2279,6 +2348,7 @@ def _build_run_receipt(
             job["selection_output_link"] = {
                 "runtime_path": runtime_path,
                 "durable_path": durable_path,
+                "sha256": runtime_raw_digest,
                 "canonical_sha256": runtime_digest,
             }
             continue

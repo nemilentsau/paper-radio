@@ -1,6 +1,7 @@
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from paper_radio.agents.contracts import manifest_path_for_kind
 from paper_radio.agents.jobs import (
@@ -37,8 +38,30 @@ def _manifest_path(root: Path, episode_path: str) -> Path:
     return root / path / "manifest.json"
 
 
-def _paper_ids(manifest: dict[str, Any]) -> list[str]:
-    return [str(paper_id) for paper_id in manifest["paper_ids"]]
+def _paper_ids(manifest: Mapping[str, object]) -> list[str]:
+    paper_ids = manifest.get("paper_ids")
+    if not isinstance(paper_ids, list):
+        raise ValueError("episode manifest paper_ids must be a list")
+    return [str(paper_id) for paper_id in paper_ids]
+
+
+def episode_review_paths(manifest: Mapping[str, object], episode_path: str) -> list[str]:
+    return [
+        f"{episode_path}/audit/reviews/{paper_id}.json"
+        for paper_id in _paper_ids(manifest)
+    ]
+
+
+def _downstream_review_paths(
+    manifest: Mapping[str, object],
+    episode_path: str,
+    review_source: Literal["runtime", "episode_capsule"],
+) -> list[str]:
+    if review_source == "runtime":
+        return [f"data/reviews/{paper_id}.json" for paper_id in _paper_ids(manifest)]
+    if review_source == "episode_capsule":
+        return episode_review_paths(manifest, episode_path)
+    raise ValueError(f"Unsupported episode review source: {review_source!r}")
 
 
 def _paper_paths(manifest: dict[str, Any]) -> dict[str, str]:
@@ -74,9 +97,13 @@ def _candidate_card_paths(root: Path) -> list[str]:
     return [path.relative_to(root).as_posix() for path in sorted(cards_dir.glob("*/*.md"))[:50]]
 
 
-def _memory_card_selection_job(root: Path, manifest: dict[str, Any], episode_path: str) -> dict[str, Any]:
+def _memory_card_selection_job(
+    root: Path,
+    manifest: dict[str, Any],
+    episode_path: str,
+    review_paths: list[str],
+) -> dict[str, Any]:
     paper_ids = _paper_ids(manifest)
-    review_paths = [f"data/reviews/{paper_id}.json" for paper_id in paper_ids]
     episode_id = str(manifest["episode_id"])
     candidate_card_paths = _candidate_card_paths(root)
     return {
@@ -94,9 +121,12 @@ def _memory_card_selection_job(root: Path, manifest: dict[str, Any], episode_pat
     }
 
 
-def _source_dossier_job(manifest: dict[str, Any], episode_path: str) -> dict[str, Any]:
+def _source_dossier_job(
+    manifest: dict[str, Any],
+    episode_path: str,
+    review_paths: list[str],
+) -> dict[str, Any]:
     paper_ids = _paper_ids(manifest)
-    review_paths = [f"data/reviews/{paper_id}.json" for paper_id in paper_ids]
     episode_id = str(manifest["episode_id"])
     source_job_id = str(manifest.get("script_job_id", source_dossier_job_id(episode_id)))
     memory_card_selection_path = f"{episode_path}/memory_card_selection.json"
@@ -144,9 +174,12 @@ def _promote_memory_job(root: Path, manifest: dict[str, Any], episode_path: str)
     }
 
 
-def _research_ideas_job(manifest: dict[str, Any], episode_path: str) -> dict[str, Any]:
+def _research_ideas_job(
+    manifest: dict[str, Any],
+    episode_path: str,
+    review_paths: list[str],
+) -> dict[str, Any]:
     paper_ids = _paper_ids(manifest)
-    review_paths = [f"data/reviews/{paper_id}.json" for paper_id in paper_ids]
     episode_id = str(manifest["episode_id"])
     return {
         "job_id": research_ideas_job_id(episode_id),
@@ -170,17 +203,28 @@ def _research_ideas_job(manifest: dict[str, Any], episode_path: str) -> dict[str
     }
 
 
-def write_episode_job_manifests(root: Path, episode_path: str) -> EpisodeJobPlan:
+def write_episode_job_manifests(
+    root: Path,
+    episode_path: str,
+    *,
+    review_source: Literal["runtime", "episode_capsule"] = "runtime",
+) -> EpisodeJobPlan:
     ensure_memory_scaffold(root)
     relative_episode_path = _relative_episode_path(root, episode_path)
     manifest = read_json(_manifest_path(root, episode_path))
     if not isinstance(manifest, dict):
         raise ValueError(f"Expected episode manifest object at {_manifest_path(root, episode_path)}")
+    review_paths = _downstream_review_paths(manifest, relative_episode_path, review_source)
     paper_paths = _paper_paths(manifest)
     review_jobs = [_review_job(root, paper_id, paper_paths) for paper_id in _paper_ids(manifest)]
-    memory_card_selection_job = _memory_card_selection_job(root, manifest, relative_episode_path)
-    source_dossier_job = _source_dossier_job(manifest, relative_episode_path)
-    research_ideas_job = _research_ideas_job(manifest, relative_episode_path)
+    memory_card_selection_job = _memory_card_selection_job(
+        root,
+        manifest,
+        relative_episode_path,
+        review_paths,
+    )
+    source_dossier_job = _source_dossier_job(manifest, relative_episode_path, review_paths)
+    research_ideas_job = _research_ideas_job(manifest, relative_episode_path, review_paths)
     promote_memory_job = _promote_memory_job(root, manifest, relative_episode_path)
 
     upsert_jsonl_by_key(manifest_path_for_kind(root, "review"), review_jobs)

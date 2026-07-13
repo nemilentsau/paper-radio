@@ -7,14 +7,14 @@ from pathlib import Path
 from paper_radio.agents.contracts import manifest_path_for_kind
 from paper_radio.agents.jobs import find_job
 from paper_radio.agents.runner import run_job
-from paper_radio.agents.usage import record_reused_job
+from paper_radio.agents.usage import active_agent_usage, record_reused_job
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.core.identifiers import (
     validate_artifact_paper_id,
     validate_run_date,
     validate_safe_path_segment,
 )
-from paper_radio.core.io import read_json
+from paper_radio.core.io import load_jsonl, read_json
 from paper_radio.core.paths import resolve_project_path
 from paper_radio.discovery.announcement_batches import (
     AnnouncementBatch,
@@ -48,7 +48,12 @@ from paper_radio.discovery.shortlist import (
     write_candidate_shortlist_job_manifest,
 )
 from paper_radio.discovery.source_fetch import SourceFetchError, fetch_paper_source, validate_full_text_source
-from paper_radio.episodes.audit_capsule import EpisodePublicationTransaction, publish_staged_episode
+from paper_radio.episodes.audit_capsule import (
+    EpisodePublicationTransaction,
+    finalize_audit_capsule,
+    publish_staged_episode,
+    stage_audit_capsule_evidence,
+)
 from paper_radio.episodes.history import find_episode_paper_usage
 from paper_radio.episodes.manifest import create_episode_manifest, default_episode_id
 from paper_radio.episodes.planning import (
@@ -644,6 +649,49 @@ def _declared_episode_input_paths(root: Path, paper_ids: list[str]) -> list[Path
     return declared
 
 
+def _candidate_universe_receipt_path(candidate_path: Path) -> Path:
+    return candidate_path.with_suffix(".universe.json")
+
+
+def _stage_usage_provenance_inputs(
+    transaction: EpisodePublicationTransaction,
+    usage_log_path: Path,
+) -> None:
+    declared: list[Path] = []
+    seen: set[Path] = set()
+    for record in load_jsonl(usage_log_path):
+        manifest_path = resolve_project_path(
+            transaction.staging_root,
+            str(record["manifest_path"]),
+        )
+        job = find_job(manifest_path, str(record["job_id"]))
+        raw_paths = job.get("input_paths", [])
+        path_values = list(raw_paths) if isinstance(raw_paths, list) else []
+        path_values.append(job.get("output_path"))
+        for field in (
+            "bundle_output_path",
+            "memory_note_path",
+            "research_ideas_markdown_path",
+        ):
+            path_values.append(job.get(field))
+        for value in path_values:
+            if not isinstance(value, str) or not value:
+                continue
+            staged_path = resolve_project_path(transaction.staging_root, value)
+            try:
+                relative = staged_path.relative_to(transaction.staging_root)
+            except ValueError as error:
+                raise RuntimeError(f"Usage provenance path is outside staged project: {value}") from error
+            if staged_path.exists() or relative in seen:
+                continue
+            source_path = transaction.project_root / relative
+            if source_path.exists():
+                seen.add(relative)
+                declared.append(relative)
+    if declared:
+        transaction.copy_inputs(declared)
+
+
 def _assemble_staged_episode(
     staging_root: Path,
     episode_path: Path,
@@ -659,8 +707,17 @@ def _assemble_staged_episode(
         episode_type=episode_type,
         paper_ids=selected_paper_ids,
     )
-    plan = write_episode_job_manifests(staging_root, episode_path.as_posix())
-    commands = run_episode(episode_path.as_posix(), agent, root=staging_root)
+    plan = write_episode_job_manifests(
+        staging_root,
+        episode_path.as_posix(),
+        review_source="episode_capsule",
+    )
+    commands = run_episode(
+        episode_path.as_posix(),
+        agent,
+        root=staging_root,
+        reviews_already_recorded=True,
+    )
     return plan, commands
 
 
@@ -851,7 +908,13 @@ def run_daily(
     assembler = episode_assembler or _assemble_staged_episode
     try:
         transaction = EpisodePublicationTransaction(root, publication_run_id)
-        transaction.copy_inputs(_declared_episode_input_paths(root, review_candidate_paper_ids))
+        candidate_universe_path = _candidate_universe_receipt_path(resolved_candidate_path)
+        declared_inputs = _declared_episode_input_paths(root, review_candidate_paper_ids)
+        declared_inputs.append(candidate_universe_path.relative_to(root))
+        runtime_manifests = root / "agent_jobs" / "manifests"
+        if runtime_manifests.exists():
+            declared_inputs.append(runtime_manifests.relative_to(root))
+        transaction.copy_inputs(declared_inputs)
         (
             episode_selection_job_id,
             staged_episode_selection_path,
@@ -870,6 +933,13 @@ def run_daily(
         )
         if not selected_review_paper_ids:
             raise RuntimeError(f"No papers were selected for episode for daily run {run_date}")
+        stage_audit_capsule_evidence(
+            transaction.staging_root,
+            episode_path,
+            candidate_universe_path.relative_to(root),
+            review_candidate_paper_ids,
+            staged_episode_selection_path,
+        )
         episode_plan, episode_commands = assembler(
             transaction.staging_root,
             episode_path,
@@ -878,6 +948,19 @@ def run_daily(
             selected_review_paper_ids,
             agent,
         )
+        recorder = active_agent_usage()
+        if recorder is not None:
+            usage_summary, staged_usage_log_path = recorder.snapshot_for_project(
+                transaction.staging_root
+            )
+            _stage_usage_provenance_inputs(transaction, staged_usage_log_path)
+            finalize_audit_capsule(
+                transaction.staging_root,
+                episode_path,
+                usage_summary,
+                staged_usage_log_path,
+                agent,
+            )
         publish_staged_episode(
             root,
             transaction.staged_episode(episode_path),
