@@ -1,5 +1,6 @@
 import hashlib
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -862,6 +863,48 @@ class AuditCapsuleTest(unittest.TestCase):
                 self.assertEqual(job["manifest_sha256"], _sha256(manifest_path.read_bytes()))
             self.assertEqual(validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root)), [])
 
+    def test_historical_validation_replays_manifest_primary_output_and_global_identity(self) -> None:
+        for mutation in ("primary-output", "duplicate-unrelated-id"):
+            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as tmp:
+                fixture = AuditCapsuleFixture(Path(tmp))
+                paths = fixture.stage()
+                fixture.write_downstream()
+                summary, usage_path = fixture.usage()
+                finalize_audit_capsule(
+                    fixture.root,
+                    fixture.episode.relative_to(fixture.root),
+                    summary,
+                    usage_path,
+                    "codex",
+                )
+                receipt = json.loads(paths.run_receipt.read_text(encoding="utf-8"))
+                dossier_job = next(job for job in receipt["jobs"] if job["kind"] == "source_dossier")
+                manifest_path = fixture.root / dossier_job["manifest_path"]
+                if mutation == "primary-output":
+                    dossier_path = next(
+                        key for key in dossier_job["output_sha256"] if key.endswith("research_dossier.md")
+                    )
+                    dossier_job["output_path"] = dossier_path
+                    message = "primary output_path"
+                else:
+                    duplicate = {
+                        "job_id": "unrelated-duplicate",
+                        "kind": "source_dossier",
+                        "input_paths": [
+                            fixture.episode.relative_to(fixture.root).joinpath("manifest.json").as_posix()
+                        ],
+                        "output_path": fixture.episode.relative_to(fixture.root).joinpath("script.json").as_posix(),
+                    }
+                    with manifest_path.open("a", encoding="utf-8") as manifest_file:
+                        manifest_file.write(json.dumps(duplicate) + "\n")
+                        manifest_file.write(json.dumps(duplicate) + "\n")
+                    dossier_job["manifest_sha256"] = _sha256(manifest_path.read_bytes())
+                    message = "duplicate job_id 'unrelated-duplicate'"
+                paths.run_receipt.write_text(json.dumps(receipt), encoding="utf-8")
+
+                errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
+                self.assertTrue(any(message in error for error in errors), errors)
+
     def test_failed_refinalize_preserves_existing_valid_receipt_bytes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             fixture = AuditCapsuleFixture(Path(tmp))
@@ -905,6 +948,102 @@ class AuditCapsuleTest(unittest.TestCase):
                 )
             self.assertEqual(paths.run_receipt.read_bytes(), previous)
 
+    def test_finalize_rolls_back_snapshot_and_receipt_as_one_transaction(self) -> None:
+        phases = (
+            ("snapshot-stage", "write", "reviewed_papers.json"),
+            ("receipt-stage", "write", "run_receipt.json"),
+            ("snapshot-replace", "replace", "reviewed_papers.json"),
+            ("receipt-replace", "replace", "run_receipt.json"),
+        )
+        for initial_state in ("first", "refinalize"):
+            for phase, operation, target_name in phases:
+                with self.subTest(initial_state=initial_state, phase=phase), tempfile.TemporaryDirectory() as tmp:
+                    fixture = AuditCapsuleFixture(Path(tmp))
+                    paths = fixture.stage()
+                    fixture.write_downstream()
+                    summary, usage_path = fixture.usage()
+                    if initial_state == "refinalize":
+                        finalize_audit_capsule(
+                            fixture.root,
+                            fixture.episode.relative_to(fixture.root),
+                            summary,
+                            usage_path,
+                            "codex",
+                        )
+                        rows = [json.loads(line) for line in usage_path.read_text(encoding="utf-8").splitlines()]
+                        review = next(row for row in rows if row["kind"] == "review")
+                        review["status"] = "reused"
+                        review["usage_status"] = "reused"
+                        review["usage"] = {}
+                        review["elapsed_seconds"] = 0.0
+                        usage_path.write_text(
+                            "".join(json.dumps(row) + "\n" for row in rows),
+                            encoding="utf-8",
+                        )
+                        summary["executed_call_count"] = cast(int, summary["executed_call_count"]) - 1
+                        summary["reused_call_count"] = cast(int, summary["reused_call_count"]) + 1
+                        totals = dict(cast(dict[str, int], summary["token_usage_totals"]))
+                        totals["input_tokens"] -= 10
+                        totals["output_tokens"] -= 2
+                        summary["token_usage_totals"] = totals
+                        summary["elapsed_seconds_total"] = cast(float, summary["elapsed_seconds_total"]) - 1.0
+                    previous_snapshot = paths.reviewed_papers.read_bytes()
+                    previous_receipt = paths.run_receipt.read_bytes() if paths.run_receipt.exists() else None
+
+                    triggered = False
+                    original_write_bytes = Path.write_bytes
+                    original_replace = os.replace
+
+                    def injected_write(
+                        path: Path,
+                        data: bytes,
+                        *,
+                        target: str = target_name,
+                        failure_phase: str = phase,
+                        original=original_write_bytes,
+                    ) -> int:
+                        nonlocal triggered
+                        if not triggered and target in path.name:
+                            triggered = True
+                            original(path, b"partial")
+                            raise OSError(f"injected {failure_phase} failure")
+                        return original(path, data)
+
+                    def injected_replace(
+                        source: str | bytes | Path,
+                        destination: str | bytes | Path,
+                        *,
+                        target: str = target_name,
+                        failure_phase: str = phase,
+                        original=original_replace,
+                    ) -> None:
+                        nonlocal triggered
+                        if not triggered and Path(os.fsdecode(destination)).name == target:
+                            triggered = True
+                            raise OSError(f"injected {failure_phase} failure")
+                        original(source, destination)
+
+                    patch_target = (
+                        patch.object(Path, "write_bytes", injected_write)
+                        if operation == "write"
+                        else patch("paper_radio.episodes.audit_capsule.os.replace", side_effect=injected_replace)
+                    )
+                    with patch_target, self.assertRaisesRegex(OSError, f"injected {phase} failure"):
+                        finalize_audit_capsule(
+                            fixture.root,
+                            fixture.episode.relative_to(fixture.root),
+                            summary,
+                            usage_path,
+                            "codex",
+                        )
+
+                    self.assertTrue(triggered)
+                    self.assertEqual(paths.reviewed_papers.read_bytes(), previous_snapshot)
+                    if previous_receipt is None:
+                        self.assertFalse(paths.run_receipt.exists())
+                    else:
+                        self.assertEqual(paths.run_receipt.read_bytes(), previous_receipt)
+                    self.assertEqual(list(paths.root.glob(".*.tmp")), [])
     def test_finalize_requires_manifest_usage_and_all_durable_downstream_outputs(self) -> None:
         cases = ("manifest", "usage", "dossier")
         for case in cases:

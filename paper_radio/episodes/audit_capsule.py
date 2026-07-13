@@ -8,7 +8,7 @@ import shutil
 import stat
 import subprocess
 import tempfile
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -958,6 +958,7 @@ def _receipt_errors(
     jobs = receipt.get("jobs")
     job_ids: set[str] = set()
     receipt_jobs: list[Mapping[str, Any]] = []
+    manifest_cache: dict[Path, list[dict[str, Any]]] = {}
     if not isinstance(jobs, list) or not jobs:
         errors.append("run receipt jobs must be a nonempty list")
     else:
@@ -1041,6 +1042,27 @@ def _receipt_errors(
                 )
             except AuditCapsuleError as error:
                 errors.append(str(error))
+            if resolved_manifest is not None and resolved_manifest.is_file() and isinstance(job_id, str):
+                try:
+                    manifest_jobs = _load_validated_job_manifest(resolved_manifest, manifest_cache)
+                    manifest_job = _manifest_job_for_id(resolved_manifest, manifest_jobs, job_id)
+                    manifest_output = _safe_project_path(
+                        project_root,
+                        str(manifest_job.get("output_path", "")),
+                        f"run receipt jobs[{index}] manifest primary output_path",
+                    ).relative_to(project_root).as_posix()
+                except AuditCapsuleError as error:
+                    errors.append(str(error))
+                else:
+                    if manifest_job.get("kind") != kind:
+                        errors.append(f"run receipt jobs[{index}].kind does not match manifest job")
+                    if normalized_output is not None and manifest_output != normalized_output:
+                        errors.append(
+                            f"run receipt jobs[{index}].output_path does not match manifest primary output_path"
+                        )
+                    for field in ("stage", "episode_id", "paper_id"):
+                        if field in job and field in manifest_job and job[field] != manifest_job[field]:
+                            errors.append(f"run receipt jobs[{index}].{field} does not match manifest job")
             elapsed = job.get("elapsed_seconds")
             if isinstance(elapsed, bool) or not isinstance(elapsed, int | float) or elapsed < 0:
                 errors.append(f"run receipt jobs[{index}].elapsed_seconds is invalid")
@@ -1436,6 +1458,44 @@ def _is_known_transient_path(value: str) -> bool:
     )
 
 
+def _load_validated_job_manifest(
+    manifest_path: Path,
+    manifest_cache: dict[Path, list[dict[str, Any]]],
+) -> list[dict[str, Any]]:
+    jobs = manifest_cache.get(manifest_path)
+    if jobs is not None:
+        return jobs
+    try:
+        jobs = load_jsonl(manifest_path)
+    except (OSError, ValueError, json.JSONDecodeError) as error:
+        raise AuditCapsuleError(f"cannot read job manifest provenance {manifest_path}: {error}") from error
+    seen_manifest_ids: set[str] = set()
+    for index, row in enumerate(jobs):
+        manifest_job_id = row.get("job_id")
+        if not isinstance(manifest_job_id, str) or not manifest_job_id.strip():
+            raise AuditCapsuleError(f"job manifest provenance {manifest_path} row {index} has a blank job_id")
+        if manifest_job_id in seen_manifest_ids:
+            raise AuditCapsuleError(
+                f"job manifest provenance {manifest_path} has duplicate job_id {manifest_job_id!r}"
+            )
+        seen_manifest_ids.add(manifest_job_id)
+    manifest_cache[manifest_path] = jobs
+    return jobs
+
+
+def _manifest_job_for_id(
+    manifest_path: Path,
+    jobs: Sequence[Mapping[str, Any]],
+    job_id: str,
+) -> Mapping[str, Any]:
+    matches = [row for row in jobs if row.get("job_id") == job_id]
+    if not matches:
+        raise AuditCapsuleError(f"job manifest provenance {manifest_path} is missing job_id {job_id!r}")
+    if len(matches) != 1:
+        raise AuditCapsuleError(f"job manifest provenance {manifest_path} has duplicate job_id {job_id!r}")
+    return matches[0]
+
+
 def _job_io_digests(
     project_root: Path,
     record: Mapping[str, Any],
@@ -1446,32 +1506,9 @@ def _job_io_digests(
     if not isinstance(manifest_value, str) or not manifest_value:
         raise AuditCapsuleError(f"usage job {record.get('job_id')!r} is missing manifest_path")
     manifest_path = _safe_project_path(project_root, manifest_value, "usage job manifest_path")
-    jobs = manifest_cache.get(manifest_path)
-    if jobs is None:
-        try:
-            jobs = load_jsonl(manifest_path)
-        except (OSError, ValueError, json.JSONDecodeError) as error:
-            raise AuditCapsuleError(f"cannot read job manifest provenance {manifest_path}: {error}") from error
-        seen_manifest_ids: set[str] = set()
-        for index, row in enumerate(jobs):
-            manifest_job_id = row.get("job_id")
-            if not isinstance(manifest_job_id, str) or not manifest_job_id.strip():
-                raise AuditCapsuleError(
-                    f"job manifest provenance {manifest_path} row {index} has a blank job_id"
-                )
-            if manifest_job_id in seen_manifest_ids:
-                raise AuditCapsuleError(
-                    f"job manifest provenance {manifest_path} has duplicate job_id {manifest_job_id!r}"
-                )
-            seen_manifest_ids.add(manifest_job_id)
-        manifest_cache[manifest_path] = jobs
+    jobs = _load_validated_job_manifest(manifest_path, manifest_cache)
     job_id = str(record["job_id"])
-    matches = [row for row in jobs if row.get("job_id") == job_id]
-    if not matches:
-        raise AuditCapsuleError(f"job manifest provenance is missing job_id {job_id!r}")
-    if len(matches) != 1:
-        raise AuditCapsuleError(f"job manifest provenance has duplicate job_id {job_id!r}")
-    job = matches[0]
+    job = _manifest_job_for_id(manifest_path, jobs, job_id)
     if record.get("kind") != job.get("kind"):
         raise AuditCapsuleError(
             f"usage job {job_id!r} kind {record.get('kind')!r} does not match manifest {job.get('kind')!r}"
@@ -1551,29 +1588,31 @@ def _job_receipts(
             raise AuditCapsuleError(
                 f"usage job {record['job_id']!r} manifest_path does not match kind {manifest_kind!r} contract"
             )
-        receipts.append(
-            {
-                "job_id": str(record["job_id"]),
-                "kind": manifest_kind,
-                "stage": str(record["stage"]),
-                "agent": str(record["agent"]),
-                "model": str(record["model"]),
-                "status": str(record["status"]),
-                "prompt_contract": contract.prompt_contract,
-                "output_schema_sha256": _canonical_sha256(contract.schema),
-                "manifest_path": manifest_path.relative_to(project_root).as_posix(),
-                "manifest_sha256": _file_sha256(manifest_path),
-                "output_path": _safe_project_path(project_root, str(job["output_path"]), "output_path")
-                .relative_to(project_root)
-                .as_posix(),
-                "elapsed_seconds": float(record["elapsed_seconds"]),
-                "usage": dict(record["usage"]),
-                "input_sha256": input_sha256,
-                "output_sha256": output_sha256,
-                "non_durable_input_paths": non_durable_inputs,
-                "non_durable_output_paths": non_durable_outputs,
-            }
-        )
+        receipt_job: dict[str, object] = {
+            "job_id": str(record["job_id"]),
+            "kind": manifest_kind,
+            "stage": str(record["stage"]),
+            "agent": str(record["agent"]),
+            "model": str(record["model"]),
+            "status": str(record["status"]),
+            "prompt_contract": contract.prompt_contract,
+            "output_schema_sha256": _canonical_sha256(contract.schema),
+            "manifest_path": manifest_path.relative_to(project_root).as_posix(),
+            "manifest_sha256": _file_sha256(manifest_path),
+            "output_path": _safe_project_path(project_root, str(job["output_path"]), "output_path")
+            .relative_to(project_root)
+            .as_posix(),
+            "elapsed_seconds": float(record["elapsed_seconds"]),
+            "usage": dict(record["usage"]),
+            "input_sha256": input_sha256,
+            "output_sha256": output_sha256,
+            "non_durable_input_paths": non_durable_inputs,
+            "non_durable_output_paths": non_durable_outputs,
+        }
+        for field in ("episode_id", "paper_id"):
+            if field in job:
+                receipt_job[field] = job[field]
+        receipts.append(receipt_job)
     return receipts
 
 
@@ -1638,11 +1677,20 @@ def _build_run_receipt(
     records: list[dict[str, Any]],
     agent: str,
     completion_profile: str,
+    reviewed_papers_bytes: bytes,
 ) -> dict[str, object]:
     totals, elapsed = _validate_usage_summary(project_root, usage_summary, usage_path, records)
     executed_at = _receipt_executed_at(records)
     artifacts = _artifact_paths(paths, episode, completion_profile)
-    artifact_sha256 = {key: _file_sha256(path) for key, path in artifacts.items()}
+    reviewed_papers_key = paths.reviewed_papers.relative_to(episode).as_posix()
+    artifact_sha256 = {
+        key: (
+            hashlib.sha256(reviewed_papers_bytes).hexdigest()
+            if key == reviewed_papers_key
+            else _file_sha256(path)
+        )
+        for key, path in artifacts.items()
+    }
     job_receipts = _job_receipts(
         project_root,
         records,
@@ -1690,6 +1738,62 @@ def _build_run_receipt(
         "artifact_sha256": artifact_sha256,
         "validation_status": "valid",
     }
+
+
+def _stage_audit_output(path: Path, contents: bytes) -> Path:
+    descriptor, raw_temporary = tempfile.mkstemp(
+        dir=path.parent,
+        prefix=f".{path.name}.",
+        suffix=".tmp",
+    )
+    os.close(descriptor)
+    temporary = Path(raw_temporary)
+    try:
+        temporary.write_bytes(contents)
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        raise
+    return temporary
+
+
+def _restore_audit_output(path: Path, previous: bytes | None) -> None:
+    if previous is None:
+        path.unlink(missing_ok=True)
+    else:
+        path.write_bytes(previous)
+
+
+def _commit_audit_outputs(
+    paths: AuditCapsulePaths,
+    reviewed_papers_bytes: bytes,
+    run_receipt_bytes: bytes,
+    validation: Callable[[], list[str]],
+) -> None:
+    previous_snapshot = paths.reviewed_papers.read_bytes() if paths.reviewed_papers.is_file() else None
+    previous_receipt = paths.run_receipt.read_bytes() if paths.run_receipt.is_file() else None
+    if previous_snapshot == reviewed_papers_bytes and previous_receipt == run_receipt_bytes:
+        errors = validation()
+        if errors:
+            raise AuditCapsuleError("Audit capsule validation failed:\n- " + "\n- ".join(errors))
+        return
+    temporaries: list[Path] = []
+    try:
+        snapshot_temporary = _stage_audit_output(paths.reviewed_papers, reviewed_papers_bytes)
+        temporaries.append(snapshot_temporary)
+        receipt_temporary = _stage_audit_output(paths.run_receipt, run_receipt_bytes)
+        temporaries.append(receipt_temporary)
+        os.replace(snapshot_temporary, paths.reviewed_papers)
+        os.replace(receipt_temporary, paths.run_receipt)
+        errors = validation()
+        if errors:
+            raise AuditCapsuleError("Audit capsule validation failed:\n- " + "\n- ".join(errors))
+    except Exception:
+        _restore_audit_output(paths.reviewed_papers, previous_snapshot)
+        _restore_audit_output(paths.run_receipt, previous_receipt)
+        raise
+    finally:
+        for temporary in temporaries:
+            temporary.unlink(missing_ok=True)
 
 
 def finalize_audit_capsule(
@@ -1746,7 +1850,6 @@ def finalize_audit_capsule(
         records,
         _required_job_kinds(manifest, reviewed_ids, completion_profile),
     )
-    previous_snapshot_bytes = paths.reviewed_papers.read_bytes()
     review_status_by_id = {
         str(record["job_id"]).removeprefix("review-"): str(record["status"])
         for record in records
@@ -1763,43 +1866,24 @@ def finalize_audit_capsule(
     ]
     if len(updated_snapshots) != len(reviewed_ids):
         raise AuditCapsuleError("usage log is missing review execution/reuse provenance")
-    paths.reviewed_papers.write_bytes(_json_bytes(updated_snapshots))
-    try:
-        receipt = _build_run_receipt(
-            Path(os.path.abspath(project_root)),
-            paths,
-            episode,
-            manifest,
-            reviewed_ids,
-            usage_summary,
-            usage_path,
-            records,
-            agent,
-            completion_profile,
-        )
-        new_bytes = _json_bytes(receipt)
-    except Exception:
-        paths.reviewed_papers.write_bytes(previous_snapshot_bytes)
-        raise
-    previous = paths.run_receipt.read_bytes() if paths.run_receipt.is_file() else None
-    if previous == new_bytes:
-        errors = validate_audit_capsule(project_root, episode_path)
-        if errors:
-            raise AuditCapsuleError("Audit capsule validation failed:\n- " + "\n- ".join(errors))
-        return paths
-    temporary = paths.run_receipt.with_suffix(".json.tmp")
-    try:
-        temporary.write_bytes(new_bytes)
-        os.replace(temporary, paths.run_receipt)
-        errors = validate_audit_capsule(project_root, episode_path)
-        if errors:
-            raise AuditCapsuleError("Audit capsule validation failed:\n- " + "\n- ".join(errors))
-    except Exception:
-        temporary.unlink(missing_ok=True)
-        paths.reviewed_papers.write_bytes(previous_snapshot_bytes)
-        if previous is None:
-            paths.run_receipt.unlink(missing_ok=True)
-        else:
-            paths.run_receipt.write_bytes(previous)
-        raise
+    reviewed_papers_bytes = _json_bytes(updated_snapshots)
+    receipt = _build_run_receipt(
+        Path(os.path.abspath(project_root)),
+        paths,
+        episode,
+        manifest,
+        reviewed_ids,
+        usage_summary,
+        usage_path,
+        records,
+        agent,
+        completion_profile,
+        reviewed_papers_bytes,
+    )
+    _commit_audit_outputs(
+        paths,
+        reviewed_papers_bytes,
+        _json_bytes(receipt),
+        lambda: validate_audit_capsule(project_root, episode_path),
+    )
     return paths
