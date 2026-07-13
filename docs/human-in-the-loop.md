@@ -83,8 +83,9 @@ Published episode evidence is committed under
 
 - `candidate_universe.json`, which binds the full announcement interval and
   candidate universe
-- `reviewed_papers.json` plus `papers/*.json` and `reviews/*.json` for every
-  fully reviewed paper, whether selected or rejected
+- `reviewed_papers.json` with a compact paper snapshot for every fully reviewed
+  paper, whether selected or rejected
+- `reviews/*.json` with the full review for every paper in that snapshot
 - the exact episode-selection record and final `run_receipt.json`
 
 Compact human/editorial and memory state is also committed:

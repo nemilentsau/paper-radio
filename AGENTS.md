@@ -49,7 +49,7 @@ uv run python -m unittest discover -s tests -v
 
 Use three explicit storage tiers:
 
-1. Commit published episode evidence under `episodes/<listing-date>/<slug>/audit/`. The capsule contains the candidate-universe receipt, reviewed-paper snapshot, full paper and review records for selected and rejected papers, the exact episode selection, and the final run receipt.
+1. Commit published episode evidence under `episodes/<listing-date>/<slug>/audit/`. The capsule contains the candidate-universe receipt, compact paper snapshots in `reviewed_papers.json`, full review JSON under `reviews/` for every selected and rejected reviewed paper, the exact episode selection, and the final run receipt.
 2. Commit compact editorial and memory state, including `data/editorial/*.jsonl`, `data/series/episode_angles.jsonl`, `data/memory/cards/`, and `data/memory/vocab.json`.
 3. Keep raw sources and reproducible runtime state ignored: `.paper-radio/`, `agent_jobs/manifests/`, `data/candidates/`, `data/papers/`, runtime `data/reviews/`, `data/triage/`, `logs/`, PDFs, extracted full text, `script.json`, and NotebookLM audio.
 

@@ -34,7 +34,8 @@ Working today:
 - NotebookLM handoff bundle with recommended sources and prompt
 - quality gates for review and dossier outputs
 - durable per-episode audit capsules containing the complete candidate receipt,
-  every reviewed paper and full review, the exact selection, and the run receipt
+  a compact snapshot and full review for every reviewed paper, the exact
+  selection, and the run receipt
 - episode artifact auditing via `validate-episode` and `audit-episodes`, without
   relying on ignored runtime caches
 - basic promoted memory: episode notes, durable cards, vocab validation, and
@@ -101,9 +102,10 @@ Paper Radio uses three storage tiers:
 
 1. **Committed episode evidence.** Every published episode keeps its audit
    capsule under `episodes/<listing-date>/<slug>/audit/`. This includes the
-   candidate-universe receipt, the reviewed-paper snapshot, full paper and
-   review records for selected and rejected papers, the exact episode
-   selection, and the final run receipt.
+   candidate-universe receipt, compact paper snapshots in
+   `reviewed_papers.json`, full review JSON under `reviews/` for every selected
+   and rejected reviewed paper, the exact episode selection, and the final run
+   receipt.
 2. **Committed compact editorial and memory state.** Human decisions under
    `data/editorial/`, compact episode-angle history, memory cards, and memory
    vocabulary remain reviewable in Git.
