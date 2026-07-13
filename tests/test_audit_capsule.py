@@ -3,6 +3,7 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -846,6 +847,31 @@ class AuditCapsuleTest(unittest.TestCase):
                 ),
                 errors,
             )
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO files are not supported on this platform")
+    def test_safe_regular_file_reader_rejects_fifo_without_blocking(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fifo = root / "usage.jsonl"
+            os.mkfifo(fifo)
+            command = (
+                "from pathlib import Path; "
+                "from paper_radio.episodes.audit_capsule import AuditCapsuleError, _read_regular_bytes; "
+                f"root = Path({str(root)!r}); fifo = Path({str(fifo)!r}); "
+                "\ntry:\n _read_regular_bytes(root, fifo, 'run receipt usage log')"
+                "\nexcept AuditCapsuleError as error:\n print(error)"
+            )
+
+            completed = subprocess.run(
+                [sys.executable, "-c", command],
+                cwd=Path(__file__).resolve().parents[1],
+                check=True,
+                capture_output=True,
+                text=True,
+                timeout=2,
+            )
+
+            self.assertIn("regular file", completed.stdout)
 
     def test_historical_validation_safe_resolves_and_binds_job_paths(self) -> None:
         cases = (

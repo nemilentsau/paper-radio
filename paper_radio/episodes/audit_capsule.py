@@ -229,7 +229,12 @@ def _file_sha256(path: Path) -> str:
 
 def _read_regular_bytes(project_root: Path, path: Path, label: str) -> bytes:
     safe_path = _safe_project_path(project_root, path, label)
-    flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
+    flags = (
+        os.O_RDONLY
+        | getattr(os, "O_CLOEXEC", 0)
+        | getattr(os, "O_NOFOLLOW", 0)
+        | getattr(os, "O_NONBLOCK", 0)
+    )
     try:
         before = os.stat(safe_path, follow_symlinks=False)
         descriptor = os.open(safe_path, flags)
