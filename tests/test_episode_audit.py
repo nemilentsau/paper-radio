@@ -28,8 +28,16 @@ def write_valid_committed_episode(
     root: Path,
     *,
     selection_rationale: str | None = None,
+    slug: str = "01_frontier_ml_roundup",
 ) -> tuple[Path, AuditCapsuleFixture]:
     fixture = AuditCapsuleFixture(root, REVIEWED_PAPER_IDS, selected_count=2)
+    episode_path = root / "episodes" / "2026-07-10" / slug
+    if episode_path != fixture.episode:
+        episode_path.mkdir(parents=True, exist_ok=True)
+        fixture.selection_path.replace(episode_path / "episode_selection.json")
+        fixture.episode.rmdir()
+        fixture.episode = episode_path
+        fixture.selection_path = episode_path / "episode_selection.json"
     if selection_rationale is not None:
         selection = fixture.selection()
         selection["selection_rationale"] = selection_rationale
@@ -95,6 +103,81 @@ class EpisodeAuditTest(unittest.TestCase):
             self.assertEqual(reports[0].status, "ok")
             self.assertEqual(reports[0].errors, [])
             self.assertEqual(reports[0].paper_count, 2)
+
+    def test_audit_episodes_invalid_prior_manifest_does_not_contaminate_valid_repeat_history(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            valid_episode, _ = write_valid_committed_episode(root)
+            invalid_episode = root / "episodes" / "2026-07-09" / "01_incomplete"
+            write_json(
+                invalid_episode / "manifest.json",
+                {
+                    "episode_id": "episode-2026-07-09-01-incomplete",
+                    "title": "Incomplete episode",
+                    "episode_type": "frontier_ml_roundup",
+                    "paper_ids": [REVIEWED_PAPER_IDS[0]],
+                },
+            )
+
+            reports = audit_episodes(root)
+            direct_report = validate_episode_artifacts(root, valid_episode)
+
+            report_by_path = {report.episode_path: report for report in reports}
+            valid_report = report_by_path[valid_episode.relative_to(root).as_posix()]
+            invalid_report = report_by_path[invalid_episode.relative_to(root).as_posix()]
+            self.assertEqual(valid_report.status, "ok")
+            self.assertEqual(valid_report.errors, [])
+            self.assertEqual(valid_report.paper_count, 2)
+            self.assertEqual(len(valid_report.warnings), 1)
+            self.assertEqual(direct_report.status, "ok")
+            self.assertEqual(direct_report.errors, [])
+            self.assertEqual(invalid_report.status, "error")
+            self.assertTrue(any("audit/candidate_universe.json is missing" in error for error in invalid_report.errors))
+
+    def test_audit_episodes_non_object_manifest_is_isolated_to_its_report(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            valid_episode, _ = write_valid_committed_episode(root)
+            malformed_episode = root / "episodes" / "2026-07-09" / "01_malformed"
+            write_json(malformed_episode / "manifest.json", ["not", "an", "object"])
+
+            reports = audit_episodes(root)
+            direct_report = validate_episode_artifacts(root, valid_episode)
+
+            report_by_path = {report.episode_path: report for report in reports}
+            valid_report = report_by_path[valid_episode.relative_to(root).as_posix()]
+            malformed_report = report_by_path[malformed_episode.relative_to(root).as_posix()]
+            self.assertEqual(valid_report.status, "ok")
+            self.assertEqual(valid_report.errors, [])
+            self.assertEqual(direct_report.status, "ok")
+            self.assertEqual(direct_report.errors, [])
+            self.assertEqual(malformed_report.status, "error")
+            self.assertEqual(malformed_report.paper_count, 0)
+            self.assertTrue(any("manifest.json must contain an object" in error for error in malformed_report.errors))
+
+    def test_malformed_json_manifest_is_isolated_for_batch_and_direct_audit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            malformed_episode = root / "episodes" / "2026-07-09" / "01_malformed"
+            manifest_path = malformed_episode / "manifest.json"
+            manifest_path.parent.mkdir(parents=True, exist_ok=True)
+            manifest_path.write_text("{not-json", encoding="utf-8")
+
+            reports = audit_episodes(root)
+            direct_report = validate_episode_artifacts(root, malformed_episode)
+
+            self.assertEqual(len(reports), 1)
+            for report in (reports[0], direct_report):
+                self.assertEqual(report.status, "error")
+                self.assertEqual(report.paper_count, 0)
+                self.assertTrue(
+                    any(
+                        manifest_path.relative_to(root).as_posix() in error
+                        and "valid JSON" in error
+                        for error in report.errors
+                    ),
+                    report.errors,
+                )
 
     def test_each_required_capsule_file_is_reported_when_missing(self) -> None:
         missing_cases = (
@@ -268,24 +351,47 @@ class EpisodeAuditTest(unittest.TestCase):
     def test_repeat_policy_validation_is_preserved(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
+            prior_episode, _ = write_valid_committed_episode(root, slug="00_prior_frontier_ml_roundup")
             episode_path, _ = write_valid_committed_episode(root)
-            write_json(
-                root / "episodes" / "2026-07-09" / "01_prior" / "manifest.json",
-                {
-                    "episode_id": "episode-2026-07-09-01-prior",
-                    "title": "Prior episode",
-                    "episode_type": "frontier_ml_roundup",
-                    "paper_ids": [REVIEWED_PAPER_IDS[0]],
-                },
-            )
+            (prior_episode / "episode_angle.json").unlink()
 
+            prior_report = validate_episode_artifacts(root, prior_episode)
             report = validate_episode_artifacts(root, episode_path)
 
+            self.assertEqual(prior_report.paper_count, 2)
+            self.assertTrue(any("episode_angle.json is missing" in error for error in prior_report.errors))
             self.assertEqual(report.status, "error")
             self.assertTrue(
                 any("repeated papers without repeat_paper_policy" in error for error in report.errors),
                 report.errors,
             )
+
+    def test_zero_count_prior_episode_identity_does_not_contaminate_repeat_history(self) -> None:
+        for episode_id in (None, "   "):
+            with self.subTest(episode_id=episode_id), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                prior_episode, _ = write_valid_committed_episode(
+                    root,
+                    slug="00_prior_frontier_ml_roundup",
+                )
+                episode_path, _ = write_valid_committed_episode(root)
+                prior_manifest_path = prior_episode / "manifest.json"
+                prior_manifest = json.loads(prior_manifest_path.read_text(encoding="utf-8"))
+                if episode_id is None:
+                    prior_manifest.pop("episode_id")
+                else:
+                    prior_manifest["episode_id"] = episode_id
+                write_json(prior_manifest_path, prior_manifest)
+
+                prior_report = validate_episode_artifacts(root, prior_episode)
+                report = validate_episode_artifacts(root, episode_path)
+
+                self.assertEqual(prior_report.paper_count, 0)
+                self.assertTrue(any("manifest is missing episode_id" in error for error in prior_report.errors))
+                self.assertFalse(
+                    any("repeated papers without repeat_paper_policy" in error for error in report.errors),
+                    report.errors,
+                )
 
     def test_validate_episode_artifacts_requires_audio_review_when_requested(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

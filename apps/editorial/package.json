@@ -6,6 +6,7 @@
     "dev": "sh -c 'next dev \"$@\" & pid=$!; sleep 2; node scripts/restore-next-env.mjs; wait $pid' --",
     "build": "NEXT_DIST_DIR=.next-build next build && node scripts/restore-next-env.mjs",
     "lint": "eslint .",
+    "test": "node --experimental-default-type=module --test lib/*.test.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

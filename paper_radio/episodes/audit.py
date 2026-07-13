@@ -13,7 +13,6 @@ from paper_radio.episodes.audit_capsule import (
     audit_capsule_paths,
     validate_audit_capsule,
 )
-from paper_radio.episodes.history import find_episode_paper_usage
 from paper_radio.episodes.manifest import MIN_REPEAT_REASON_CHARS
 
 
@@ -125,6 +124,32 @@ def _durable_selected_paper_ids(
     return selected_ids, None
 
 
+def _manifest_identity(
+    manifest: dict[str, Any],
+) -> tuple[str, list[str], list[str]]:
+    errors: list[str] = []
+    raw_episode_id = manifest.get("episode_id")
+    episode_id = raw_episode_id.strip() if isinstance(raw_episode_id, str) else ""
+    if not episode_id:
+        errors.append("manifest is missing episode_id")
+
+    raw_paper_ids = manifest.get("paper_ids")
+    paper_ids: list[str] = []
+    if raw_paper_ids is None or raw_paper_ids == []:
+        errors.append("manifest is missing paper_ids")
+    elif not isinstance(raw_paper_ids, list):
+        errors.append("manifest paper_ids must be a nonempty list")
+    else:
+        for index, paper_id in enumerate(raw_paper_ids):
+            if not isinstance(paper_id, str) or not paper_id.strip():
+                errors.append(f"manifest paper_ids[{index}] must be a nonblank string")
+                continue
+            paper_ids.append(paper_id)
+        if len(set(paper_ids)) != len(paper_ids):
+            errors.append("manifest paper_ids must not contain duplicates")
+    return episode_id, paper_ids, errors
+
+
 def _audit_episode(
     root: Path,
     episode_path: Path | str,
@@ -146,6 +171,17 @@ def _audit_episode(
             errors=[f"{display_path(manifest_path, root)} is missing"],
             warnings=[],
         )
+    except (OSError, UnicodeError, json.JSONDecodeError) as error:
+        return EpisodeAuditReport(
+            episode_path=relative_episode_path,
+            episode_id="",
+            paper_count=0,
+            status="error",
+            errors=[
+                f"{display_path(manifest_path, root)} is not readable valid JSON: {error}"
+            ],
+            warnings=[],
+        )
     if not isinstance(manifest, dict):
         return EpisodeAuditReport(
             episode_path=relative_episode_path,
@@ -157,34 +193,11 @@ def _audit_episode(
         )
 
     errors: list[str] = []
-    manifest_shape_errors: list[str] = []
     warnings: list[str] = []
-    raw_episode_id = manifest.get("episode_id")
-    episode_id = raw_episode_id.strip() if isinstance(raw_episode_id, str) else ""
-    if not episode_id:
-        manifest_shape_errors.append("manifest is missing episode_id")
-
-    raw_paper_ids = manifest.get("paper_ids")
-    paper_ids: list[str] = []
-    if raw_paper_ids is None or raw_paper_ids == []:
-        manifest_shape_errors.append("manifest is missing paper_ids")
-    elif not isinstance(raw_paper_ids, list):
-        manifest_shape_errors.append("manifest paper_ids must be a nonempty list")
-    else:
-        for index, paper_id in enumerate(raw_paper_ids):
-            if not isinstance(paper_id, str) or not paper_id.strip():
-                manifest_shape_errors.append(
-                    f"manifest paper_ids[{index}] must be a nonblank string"
-                )
-                continue
-            paper_ids.append(paper_id)
-        if len(set(paper_ids)) != len(paper_ids):
-            manifest_shape_errors.append("manifest paper_ids must not contain duplicates")
+    episode_id, paper_ids, manifest_shape_errors = _manifest_identity(manifest)
     errors.extend(manifest_shape_errors)
 
-    prior_usage = prior_usage_by_path.get(relative_episode_path)
-    if prior_usage is None:
-        prior_usage = find_episode_paper_usage(root, exclude_episode_path=resolved_episode_path)
+    prior_usage = prior_usage_by_path.get(relative_episode_path, {})
     errors.extend(_validate_repeat_policy(relative_episode_path, manifest, paper_ids, prior_usage))
 
     capsule_errors = validate_audit_capsule(root, resolved_episode_path)
@@ -219,20 +232,59 @@ def validate_episode_artifacts(
     episode_path: Path | str,
     require_audio_review: bool = False,
 ) -> EpisodeAuditReport:
+    resolved_episode_path = resolve_project_path(root, episode_path)
+    relative_episode_path = display_path(resolved_episode_path, root)
+    manifest_paths = sorted((root / "episodes").glob("*/*/manifest.json"))
+    global_usage = _valid_capsule_paper_usage(root, manifest_paths)
+    prior_usage = {
+        paper_id: [episode_ref for episode_ref in episode_refs if episode_ref != relative_episode_path]
+        for paper_id, episode_refs in global_usage.items()
+    }
+    prior_usage = {paper_id: episode_refs for paper_id, episode_refs in prior_usage.items() if episode_refs}
     return _audit_episode(
         root,
-        episode_path,
-        prior_usage_by_path={},
+        resolved_episode_path,
+        prior_usage_by_path={relative_episode_path: prior_usage},
         require_audio_review=require_audio_review,
     )
+
+
+def _valid_capsule_paper_usage(
+    root: Path,
+    manifest_paths: list[Path],
+) -> dict[str, list[str]]:
+    usage: dict[str, list[str]] = {}
+    for manifest_path in manifest_paths:
+        episode_path = manifest_path.parent
+        try:
+            manifest = read_json(manifest_path)
+        except (OSError, UnicodeError, json.JSONDecodeError):
+            continue
+        if not isinstance(manifest, dict):
+            continue
+        _, manifest_ids, manifest_errors = _manifest_identity(manifest)
+        if manifest_errors:
+            continue
+        selected_ids, selection_error = _durable_selected_paper_ids(root, episode_path)
+        if (
+            selected_ids is None
+            or selection_error is not None
+            or len(set(selected_ids)) != len(selected_ids)
+            or selected_ids != manifest_ids
+        ):
+            continue
+        episode_ref = display_path(episode_path, root)
+        for paper_id in selected_ids:
+            usage.setdefault(paper_id, []).append(episode_ref)
+    return usage
 
 
 def audit_episodes(root: Path, require_audio_review: bool = False) -> list[EpisodeAuditReport]:
     episodes_dir = root / "episodes"
     if not episodes_dir.exists():
         return []
-    global_usage = find_episode_paper_usage(root)
     manifest_paths = sorted(episodes_dir.glob("*/*/manifest.json"))
+    global_usage = _valid_capsule_paper_usage(root, manifest_paths)
     prior_usage_by_path: dict[str, dict[str, list[str]]] = {}
     for manifest_path in manifest_paths:
         episode_relpath = display_path(manifest_path.parent, root)
