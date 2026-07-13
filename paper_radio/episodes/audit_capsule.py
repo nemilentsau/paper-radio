@@ -1952,6 +1952,8 @@ def _operational_identity_errors(
     forbidden = set(_EPISODE_IDENTITY_FIELDS)
     if manifest_row:
         forbidden.add("identity_scope")
+        if row.get("kind") == "applied_candidate_assessment":
+            forbidden.remove("paper_ids")
     present = sorted(forbidden & set(row))
     if not present:
         return []

@@ -2780,7 +2780,7 @@ class AuditCapsuleTest(unittest.TestCase):
             (
                 "applied_candidate_assessment",
                 "applied-assessment-2026-07-10-applied-lane-0001",
-                "paper_ids",
+                "episode_id",
             ),
             (
                 "applied_candidate_shortlist",
@@ -2873,6 +2873,25 @@ class AuditCapsuleTest(unittest.TestCase):
                 paths.run_receipt.write_text(json.dumps(receipt), encoding="utf-8")
                 errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
                 self.assertTrue(any("operational" in error and "identity" in error for error in errors), errors)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture, paths, summary, usage_path, operational = prepare(
+                Path(tmp),
+                "applied_candidate_assessment",
+                "applied-assessment-2026-07-10-applied-lane-0001",
+                manifest_identity_field="paper_ids",
+            )
+            finalize_audit_capsule(
+                fixture.root,
+                fixture.episode.relative_to(fixture.root),
+                summary,
+                usage_path,
+                "codex",
+            )
+            receipt = json.loads(paths.run_receipt.read_text(encoding="utf-8"))
+            receipt_job = next(job for job in receipt["jobs"] if job["job_id"] == operational["job_id"])
+            self.assertEqual(receipt_job["identity_scope"], "operational")
+            self.assertNotIn("paper_ids", receipt_job)
 
         with tempfile.TemporaryDirectory() as tmp:
             fixture, _, summary, usage_path, _ = prepare(
