@@ -1,0 +1,726 @@
+import hashlib
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+from paper_radio.episodes.audit_capsule import (
+    AuditCapsuleError,
+    audit_capsule_paths,
+    finalize_audit_capsule,
+    stage_audit_capsule_evidence,
+    validate_audit_capsule,
+)
+from paper_radio.records.papers import PaperRecord, write_paper_record
+
+
+def _canonical_sha256(value: object) -> str:
+    serialized = json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+
+def _sha256(contents: bytes) -> str:
+    return hashlib.sha256(contents).hexdigest()
+
+
+class AuditCapsuleFixture:
+    def __init__(self, root: Path, reviewed_ids: list[str] | None = None) -> None:
+        self.root = root
+        schedule = root / "config" / "arxiv_announcement_schedule.yaml"
+        schedule.parent.mkdir(parents=True, exist_ok=True)
+        schedule.write_text(
+            'timezone: "America/New_York"\ncutoff: "14:00"\nclosed_announcement_dates: []\nlisting_overrides: {}\n',
+            encoding="utf-8",
+        )
+        self.episode = root / "episodes" / "2026-07-10" / "01_frontier_ml_roundup"
+        self.episode.mkdir(parents=True)
+        self.reviewed_ids = reviewed_ids or ["arxiv-2607.00001", "arxiv-2607.00002"]
+        self.review_paths = [f"data/reviews/{paper_id}.json" for paper_id in self.reviewed_ids]
+        for index, paper_id in enumerate(self.reviewed_ids, start=1):
+            self.write_paper_and_review(paper_id, index)
+        self.universe_path = root / "data" / "candidates" / "2026-07-10" / "frontier.universe.json"
+        self.write_universe()
+        self.selection_path = self.episode / "episode_selection.json"
+        self.write_selection()
+
+    def write_paper_and_review(self, paper_id: str, index: int) -> None:
+        source_id = paper_id.removeprefix("arxiv-")
+        pdf_path = self.root / "data" / "papers" / "pdfs" / f"{paper_id}.pdf"
+        full_text_path = self.root / "data" / "papers" / "fulltext" / f"{paper_id}.md"
+        pdf_path.parent.mkdir(parents=True, exist_ok=True)
+        full_text_path.parent.mkdir(parents=True, exist_ok=True)
+        pdf_path.write_bytes(f"pdf-{paper_id}".encode())
+        full_text_path.write_text(f"full text {paper_id}\n", encoding="utf-8")
+        write_paper_record(
+            self.root,
+            PaperRecord(
+                paper_id=paper_id,
+                source="arxiv",
+                source_id=source_id,
+                title=f"Paper {index}",
+                authors=("Ada Lovelace", "Grace Hopper"),
+                abstract="This abstract must never enter the compact durable snapshot.",
+                published_at=f"2026-07-0{index}T12:00:00Z",
+                updated_at=f"2026-07-0{index + 1}T12:00:00Z",
+                categories=("cs.LG", "cs.AI"),
+                pdf_url=f"https://arxiv.org/pdf/{source_id}",
+                abs_url=f"https://arxiv.org/abs/{source_id}",
+                source_types=("frontier",),
+                status="shortlisted",
+                local_pdf_path=pdf_path.relative_to(self.root).as_posix(),
+                full_text_path=full_text_path.relative_to(self.root).as_posix(),
+                author_affiliations=("Enrichment Institute",),
+                trusted_orgs=("Enrichment Institute",),
+                hf_daily_upvotes=99,
+            ),
+        )
+        review_path = self.root / "data" / "reviews" / f"{paper_id}.json"
+        review_path.parent.mkdir(parents=True, exist_ok=True)
+        review_path.write_text(
+            json.dumps(
+                {
+                    "paper_id": paper_id,
+                    "one_line_claim": "The paper makes a concrete and testable scientific claim.",
+                    "what_they_tested": "The authors compare the method against several relevant baselines.",
+                    "strongest_point": "The central ablation directly addresses the proposed mechanism.",
+                    "weakest_point": "The evaluation remains narrow relative to the broad headline claim.",
+                    "missing_baselines": ["A matched compute baseline is missing from the main table."],
+                    "missing_ablations": ["Seed variance is not reported for the principal experiment."],
+                    "red_flags": ["The paper generalizes beyond the settings that were evaluated."],
+                    "positive_signals": ["The released evaluation protocol is concrete and reproducible."],
+                    "research_score": 7.0,
+                    "podcast_score": 8.0,
+                    "overclaim_score": 5.0,
+                    "replication_interest": 7.0,
+                    "verdict": "A useful paper to discuss with explicit caveats about generalization.",
+                    "citations": ["The main comparison appears in Table 2 of the local paper source."],
+                },
+                indent=2,
+            )
+            + "\n\n",
+            encoding="utf-8",
+        )
+
+    def universe(self) -> dict[str, object]:
+        papers = [
+            {
+                "paper_id": paper_id,
+                "query_memberships": ["machine_learning", "artificial_intelligence"],
+                "exclusion_reason": None,
+            }
+            for paper_id in sorted(self.reviewed_ids)
+        ]
+        return {
+            "schema_version": 1,
+            "listing_date": "2026-07-10",
+            "submitted_at_start": "2026-07-08T18:00:00Z",
+            "submitted_at_end": "2026-07-09T17:59:59Z",
+            "schedule_kind": "normal",
+            "timezone": "America/New_York",
+            "preset": {
+                "name": "frontier",
+                "source": "arxiv_recent",
+                "config_sha256": "a" * 64,
+            },
+            "queries": [
+                {"name": "machine_learning", "query_text_sha256": "b" * 64, "raw_count": 2},
+                {
+                    "name": "artificial_intelligence",
+                    "query_text_sha256": "c" * 64,
+                    "raw_count": 2,
+                },
+            ],
+            "deduplicated_count": len(papers),
+            "eligible_count": len(papers),
+            "papers": papers,
+            "candidate_id_rows_sha256": _canonical_sha256(papers),
+        }
+
+    def write_universe(self, value: object | None = None) -> None:
+        self.universe_path.parent.mkdir(parents=True, exist_ok=True)
+        self.universe_path.write_text(
+            json.dumps(self.universe() if value is None else value, indent=2, sort_keys=True) + "\n",
+            encoding="utf-8",
+        )
+
+    def selection(self) -> dict[str, object]:
+        selected_id = self.reviewed_ids[0]
+        return {
+            "episode_id": "episode-2026-07-10-01-frontier-ml-roundup",
+            "title": "Frontier ML roundup for July 10",
+            "episode_type": "frontier_ml_roundup",
+            "review_paths": list(self.review_paths),
+            "max_selected": 1,
+            "selection_rationale": (
+                "The selected paper gives the strongest evidence-backed episode anchor, while the rejected "
+                "paper repeats a less distinctive empirical comparison and contributes less editorial contrast."
+            ),
+            "selected_papers": [
+                {
+                    "paper_id": selected_id,
+                    "episode_role": "anchor",
+                    "selection_rationale": "It supplies the most concrete comparison and useful critique.",
+                    "research_score": 7.0,
+                    "podcast_score": 8.0,
+                }
+            ],
+            "rejected_papers": [
+                {
+                    "paper_id": paper_id,
+                    "rejection_rationale": "The evidence is less distinctive than the selected anchor paper.",
+                }
+                for paper_id in self.reviewed_ids[1:]
+            ],
+            "citations": list(self.review_paths),
+            "missing_inputs": [],
+        }
+
+    def write_selection(self, value: object | None = None) -> None:
+        self.selection_path.write_text(
+            json.dumps(self.selection() if value is None else value, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+    def stage(self):
+        return stage_audit_capsule_evidence(
+            self.root,
+            self.episode.relative_to(self.root),
+            self.universe_path,
+            self.reviewed_ids,
+            self.selection_path,
+        )
+
+    def write_downstream(self) -> None:
+        selected_ids = [str(row["paper_id"]) for row in self.selection()["selected_papers"]]  # type: ignore[index]
+        manifest = {
+            "episode_id": "episode-2026-07-10-01-frontier-ml-roundup",
+            "title": "Frontier ML roundup for July 10",
+            "episode_type": "frontier_ml_roundup",
+            "paper_ids": selected_ids,
+            "script_job_id": "episode-2026-07-10-01-frontier-ml-roundup-dossier",
+        }
+        artifacts: dict[str, object | str] = {
+            "manifest.json": manifest,
+            "episode_angle.json": {
+                "episode_id": manifest["episode_id"],
+                "supporting_papers": selected_ids,
+            },
+            "research_ideas.json": {
+                "episode_id": manifest["episode_id"],
+                "ideas": [{"seed_papers": selected_ids}],
+            },
+            "research_ideas.md": "# Research Ideas\n",
+            "memory_note.md": "# Memory Note\n",
+            "notebooklm_bundle/research_dossier.md": "# Research Dossier\n",
+            "notebooklm_bundle/HANDOFF.md": "# NotebookLM Handoff\n",
+        }
+        for relative, contents in artifacts.items():
+            path = self.episode / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if isinstance(contents, str):
+                path.write_text(contents, encoding="utf-8")
+            else:
+                path.write_text(json.dumps(contents, indent=2) + "\n", encoding="utf-8")
+
+    def usage(self) -> tuple[dict[str, object], Path]:
+        episode_id = "episode-2026-07-10-01-frontier-ml-roundup"
+        for relative in ("script.json", "memory_card_selection.json", "memory_update.json"):
+            (self.episode / relative).write_text("{}\n", encoding="utf-8")
+        job_rows: list[dict[str, object]] = [
+            *[
+                self._usage_row(f"review-{paper_id}", "review", f"data/reviews/{paper_id}.json")
+                for paper_id in self.reviewed_ids
+            ],
+            self._usage_row(f"{episode_id}-selection", "episode_selection", str(self.selection_path)),
+            self._usage_row(
+                f"{episode_id}-memory-card-selection",
+                "memory_card_selection",
+                str(self.episode / "memory_card_selection.json"),
+                status="reused",
+            ),
+            self._usage_row(f"{episode_id}-dossier", "source_dossier", str(self.episode / "script.json")),
+            self._usage_row(
+                f"{episode_id}-research-ideas",
+                "research_ideas",
+                str(self.episode / "research_ideas.json"),
+            ),
+            self._usage_row(
+                f"{episode_id}-promote-memory",
+                "promote_memory",
+                str(self.episode / "memory_update.json"),
+            ),
+        ]
+        manifests: dict[Path, list[dict[str, object]]] = {}
+        for record in job_rows:
+            manifest_path = self.root / str(record["manifest_path"])
+            output_path = Path(str(record["output_path"]))
+            if output_path.is_absolute():
+                output_path = output_path.relative_to(self.root)
+            job = {
+                "job_id": record["job_id"],
+                "kind": record["kind"],
+                "input_paths": [self.episode.relative_to(self.root).joinpath("manifest.json").as_posix()],
+                "output_path": output_path.as_posix(),
+            }
+            if record["kind"] == "source_dossier":
+                episode_relative = self.episode.relative_to(self.root)
+                job.update(
+                    {
+                        "bundle_output_path": episode_relative.joinpath(
+                            "notebooklm_bundle/research_dossier.md"
+                        ).as_posix(),
+                        "memory_note_path": episode_relative.joinpath("memory_note.md").as_posix(),
+                    }
+                )
+            if record["kind"] == "research_ideas":
+                job["research_ideas_markdown_path"] = (
+                    self.episode.relative_to(self.root).joinpath("research_ideas.md").as_posix()
+                )
+            manifests.setdefault(manifest_path, []).append(job)
+        for manifest_path, rows in manifests.items():
+            manifest_path.parent.mkdir(parents=True, exist_ok=True)
+            manifest_path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+        usage_path = self.root / "logs" / "agent-runs" / "fixed-run" / "usage.jsonl"
+        usage_path.parent.mkdir(parents=True)
+        usage_path.write_text("".join(json.dumps(row, sort_keys=True) + "\n" for row in job_rows), encoding="utf-8")
+        totals = {"input_tokens": 10 * (len(job_rows) - 1), "output_tokens": 2 * (len(job_rows) - 1)}
+        summary: dict[str, object] = {
+            "run_id": "fixed-run",
+            "usage_log_path": usage_path.relative_to(self.root).as_posix(),
+            "call_count": len(job_rows),
+            "executed_call_count": len(job_rows) - 1,
+            "reused_call_count": 1,
+            "failed_call_count": 0,
+            "token_usage_totals": totals,
+            "elapsed_seconds_total": float(len(job_rows) - 1),
+            "executed_at": "2026-07-12T22:00:00Z",
+            "source_git_commit": "d" * 40,
+            "source_git_dirty": False,
+        }
+        return summary, usage_path
+
+    @staticmethod
+    def _usage_row(job_id: str, kind: str, output_path: str, status: str = "executed") -> dict[str, object]:
+        return {
+            "run_id": "fixed-run",
+            "timestamp": "2026-07-12T22:00:00+00:00",
+            "job_id": job_id,
+            "kind": kind,
+            "stage": kind,
+            "agent": "codex",
+            "model": "gpt-5.6-sol",
+            "manifest_path": f"agent_jobs/manifests/{kind}.jsonl",
+            "output_path": output_path,
+            "status": status,
+            "elapsed_seconds": 0.0 if status == "reused" else 1.0,
+            "usage_status": "reused" if status == "reused" else "captured",
+            "usage": {} if status == "reused" else {"input_tokens": 10, "output_tokens": 2},
+        }
+
+
+class AuditCapsuleTest(unittest.TestCase):
+    def test_public_paths_are_frozen_and_use_the_episode_audit_layout(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            episode = Path("episodes/2026-07-10/01_frontier_ml_roundup")
+            (root / episode).mkdir(parents=True)
+
+            paths = audit_capsule_paths(root, episode)
+
+            self.assertEqual(paths.root, root / episode / "audit")
+            self.assertEqual(paths.candidate_universe.name, "candidate_universe.json")
+            self.assertEqual(paths.reviewed_papers.name, "reviewed_papers.json")
+            self.assertEqual(paths.reviews_dir.name, "reviews")
+            self.assertEqual(paths.selection.name, "episode_selection.json")
+            self.assertEqual(paths.run_receipt.name, "run_receipt.json")
+            with self.assertRaises(AttributeError):
+                paths.root = root  # type: ignore[misc]
+
+    def test_stage_copies_complete_exact_evidence_and_compact_snapshots(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            source_universe = fixture.universe_path.read_bytes()
+            source_reviews = {
+                paper_id: (fixture.root / "data" / "reviews" / f"{paper_id}.json").read_bytes()
+                for paper_id in fixture.reviewed_ids
+            }
+
+            paths = fixture.stage()
+
+            self.assertEqual(paths.candidate_universe.read_bytes(), source_universe)
+            for paper_id, contents in source_reviews.items():
+                self.assertEqual((paths.reviews_dir / f"{paper_id}.json").read_bytes(), contents)
+            self.assertFalse(paths.run_receipt.exists())
+            snapshots = json.loads(paths.reviewed_papers.read_text(encoding="utf-8"))
+            self.assertEqual([row["paper_id"] for row in snapshots], fixture.reviewed_ids)
+            first = snapshots[0]
+            self.assertEqual(first["source_query_memberships"], ["machine_learning", "artificial_intelligence"])
+            self.assertEqual(
+                first["source_version_id"],
+                f"2607.00001@sha256:{_sha256(b'pdf-arxiv-2607.00001')}",
+            )
+            self.assertEqual(first["review_path"], "reviews/arxiv-2607.00001.json")
+            self.assertEqual(first["pdf_sha256"], _sha256(b"pdf-arxiv-2607.00001"))
+            self.assertEqual(
+                first["full_text_sha256"],
+                _sha256(b"full text arxiv-2607.00001\n"),
+            )
+            forbidden = {
+                "abstract",
+                "local_pdf_path",
+                "full_text_path",
+                "trusted_orgs",
+                "author_affiliations",
+                "hf_daily_upvotes",
+            }
+            self.assertTrue(forbidden.isdisjoint(first))
+            staged_selection = paths.selection.read_text(encoding="utf-8")
+            self.assertEqual(json.loads(staged_selection), fixture.selection())
+            self.assertTrue(staged_selection.endswith("\n"))
+
+    def test_identical_second_stage_is_byte_stable_and_partial_stage_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            paths = fixture.stage()
+            before = {
+                path.relative_to(paths.root): path.read_bytes() for path in paths.root.rglob("*") if path.is_file()
+            }
+
+            repeated = fixture.stage()
+
+            after = {
+                path.relative_to(paths.root): path.read_bytes() for path in paths.root.rglob("*") if path.is_file()
+            }
+            self.assertEqual(repeated, paths)
+            self.assertEqual(after, before)
+
+            redirected_review = paths.reviews_dir / f"{fixture.reviewed_ids[0]}.json"
+            outside_review = fixture.root / "redirected-review.json"
+            outside_review.write_bytes(redirected_review.read_bytes())
+            redirected_review.unlink()
+            redirected_review.symlink_to(outside_review)
+            with self.assertRaisesRegex(AuditCapsuleError, "symlink"):
+                fixture.stage()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            paths = audit_capsule_paths(fixture.root, fixture.episode.relative_to(fixture.root))
+            paths.root.mkdir()
+            paths.candidate_universe.write_text("partial", encoding="utf-8")
+            with self.assertRaisesRegex(AuditCapsuleError, "partial or conflicting"):
+                fixture.stage()
+            self.assertEqual(paths.candidate_universe.read_text(encoding="utf-8"), "partial")
+
+    def test_stage_reports_missing_sources_without_leaving_partial_audit(self) -> None:
+        cases = ("candidate", "paper", "review", "selection")
+        for case in cases:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                fixture = AuditCapsuleFixture(Path(tmp))
+                if case == "candidate":
+                    fixture.universe_path.unlink()
+                elif case == "paper":
+                    (fixture.root / "data" / "papers" / f"{fixture.reviewed_ids[0]}.json").unlink()
+                elif case == "review":
+                    (fixture.root / "data" / "reviews" / f"{fixture.reviewed_ids[0]}.json").unlink()
+                else:
+                    fixture.selection_path.unlink()
+                with self.assertRaisesRegex(AuditCapsuleError, "missing"):
+                    fixture.stage()
+                self.assertFalse((fixture.episode / "audit").exists())
+
+    def test_stage_rejects_review_and_paper_identity_mismatches(self) -> None:
+        for case in ("review", "paper"):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                fixture = AuditCapsuleFixture(Path(tmp))
+                if case == "review":
+                    path = fixture.root / "data" / "reviews" / f"{fixture.reviewed_ids[0]}.json"
+                else:
+                    path = fixture.root / "data" / "papers" / f"{fixture.reviewed_ids[0]}.json"
+                record = json.loads(path.read_text(encoding="utf-8"))
+                record["paper_id"] = "arxiv-wrong-id"
+                path.write_text(json.dumps(record), encoding="utf-8")
+                with self.assertRaisesRegex(AuditCapsuleError, "paper_id"):
+                    fixture.stage()
+
+    def test_stage_rejects_reviewed_paper_absent_from_valid_universe(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            universe = fixture.universe()
+            universe["papers"] = universe["papers"][:1]  # type: ignore[index]
+            universe["deduplicated_count"] = 1
+            universe["eligible_count"] = 1
+            universe["candidate_id_rows_sha256"] = _canonical_sha256(universe["papers"])
+            fixture.write_universe(universe)
+
+            with self.assertRaisesRegex(AuditCapsuleError, "absent from candidate universe"):
+                fixture.stage()
+
+    def test_stage_rejects_invalid_universe_schema_and_metadata(self) -> None:
+        mutations = {
+            "schema": ("schema_version", 9, "schema_version"),
+            "listing": ("listing_date", "2026-07-11", "listing_date"),
+            "digest": ("candidate_id_rows_sha256", "0" * 64, "candidate_id_rows_sha256"),
+            "bounds": ("submitted_at_start", "2026-07-01T18:00:00Z", "announcement batch"),
+        }
+        for name, (field, value, message) in mutations.items():
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                fixture = AuditCapsuleFixture(Path(tmp))
+                universe = fixture.universe()
+                universe[field] = value
+                fixture.write_universe(universe)
+                with self.assertRaisesRegex(AuditCapsuleError, message):
+                    fixture.stage()
+
+    def test_selection_must_exactly_partition_ordered_review_ids(self) -> None:
+        cases = {
+            "overlap": (
+                lambda value: value["rejected_papers"].append(
+                    {
+                        "paper_id": fixture.reviewed_ids[0],
+                        "rejection_rationale": "A concrete duplicate decision reason.",
+                    }
+                ),
+                "both select and reject",
+            ),
+            "duplicate": (
+                lambda value: value["rejected_papers"].append(dict(value["rejected_papers"][0])),
+                "repeats rejected paper_id",
+            ),
+            "extra": (
+                lambda value: value["rejected_papers"].append(
+                    {"paper_id": "arxiv-extra", "rejection_rationale": "A concrete extra decision reason."}
+                ),
+                "unknown paper_id",
+            ),
+            "unaccounted": (
+                lambda value: value.__setitem__("rejected_papers", []),
+                "select or reject every reviewed paper",
+            ),
+            "blank": (
+                lambda value: value["rejected_papers"][0].__setitem__("rejection_rationale", "   "),
+                "rejection_rationale",
+            ),
+            "review-order": (
+                lambda value: value.__setitem__("review_paths", list(reversed(value["review_paths"]))),
+                "review_paths must preserve reviewed paper order",
+            ),
+        }
+        for name, (mutate, message) in cases.items():
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                fixture = AuditCapsuleFixture(Path(tmp))
+                selection = fixture.selection()
+                mutate(selection)
+                fixture.write_selection(selection)
+                with self.assertRaisesRegex(AuditCapsuleError, message):
+                    fixture.stage()
+
+    def test_stage_rejects_duplicate_requested_review_ids(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            with self.assertRaisesRegex(AuditCapsuleError, "duplicate reviewed paper ID"):
+                stage_audit_capsule_evidence(
+                    fixture.root,
+                    fixture.episode.relative_to(fixture.root),
+                    fixture.universe_path,
+                    [fixture.reviewed_ids[0], fixture.reviewed_ids[0]],
+                    fixture.selection_path,
+                )
+
+    def test_source_hashes_are_optional_when_source_files_are_unavailable(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp), ["arxiv-2607.00001"])
+            paper_path = fixture.root / "data" / "papers" / "arxiv-2607.00001.json"
+            paper = json.loads(paper_path.read_text(encoding="utf-8"))
+            Path(fixture.root / paper["local_pdf_path"]).unlink()
+            Path(fixture.root / paper["full_text_path"]).unlink()
+            paths = fixture.stage()
+            snapshot = json.loads(paths.reviewed_papers.read_text(encoding="utf-8"))[0]
+            self.assertNotIn("pdf_sha256", snapshot)
+            self.assertNotIn("full_text_sha256", snapshot)
+
+    def test_stage_rejects_escaping_and_symlinked_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "project"
+            root.mkdir()
+            outside = Path(tmp) / "outside"
+            outside.mkdir()
+            fixture = AuditCapsuleFixture(root)
+            with self.assertRaisesRegex(AuditCapsuleError, "must not contain '..'"):
+                audit_capsule_paths(root, Path("episodes/2026-07-10/../outside"))
+            outside_selection = outside / "selection.json"
+            outside_selection.write_bytes(fixture.selection_path.read_bytes())
+            with self.assertRaisesRegex(AuditCapsuleError, "outside project root"):
+                stage_audit_capsule_evidence(
+                    root,
+                    fixture.episode.relative_to(root),
+                    fixture.universe_path,
+                    fixture.reviewed_ids,
+                    outside_selection,
+                )
+            redirected = root / "episodes" / "2026-07-11"
+            redirected.symlink_to(outside, target_is_directory=True)
+            with self.assertRaisesRegex(AuditCapsuleError, "symlink"):
+                audit_capsule_paths(root, Path("episodes/2026-07-11/episode"))
+
+    def test_finalize_builds_deterministic_receipt_from_real_usage_records(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            paths = fixture.stage()
+            fixture.write_downstream()
+            summary, usage_path = fixture.usage()
+
+            finalized = finalize_audit_capsule(
+                fixture.root,
+                fixture.episode.relative_to(fixture.root),
+                summary,
+                usage_path,
+                "codex",
+            )
+            first_bytes = finalized.run_receipt.read_bytes()
+            receipt = json.loads(first_bytes)
+            self.assertEqual(receipt["schema_version"], 1)
+            self.assertEqual(receipt["episode_id"], "episode-2026-07-10-01-frontier-ml-roundup")
+            self.assertEqual(receipt["listing_date"], "2026-07-10")
+            self.assertEqual(receipt["executed_at"], "2026-07-12T22:00:00Z")
+            self.assertEqual(receipt["source_git"], {"commit": "d" * 40, "dirty": False})
+            self.assertEqual(receipt["validation_status"], "valid")
+            self.assertNotIn("audit/run_receipt.json", receipt["artifact_sha256"])
+            self.assertTrue(receipt["artifact_sha256"])
+            self.assertTrue(all(len(digest) == 64 for digest in receipt["artifact_sha256"].values()))
+            self.assertTrue(all(job["input_sha256"] and job["output_sha256"] for job in receipt["jobs"]))
+            finalized_snapshots = json.loads(paths.reviewed_papers.read_text(encoding="utf-8"))
+            self.assertEqual(
+                [snapshot["review_status"] for snapshot in finalized_snapshots],
+                ["executed", "executed"],
+            )
+            self.assertEqual(validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root)), [])
+
+            finalize_audit_capsule(
+                fixture.root,
+                fixture.episode.relative_to(fixture.root),
+                summary,
+                usage_path,
+                "codex",
+            )
+            self.assertEqual(paths.run_receipt.read_bytes(), first_bytes)
+
+    def test_finalize_requires_manifest_usage_and_all_durable_downstream_outputs(self) -> None:
+        cases = ("manifest", "usage", "dossier")
+        for case in cases:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                fixture = AuditCapsuleFixture(Path(tmp))
+                paths = fixture.stage()
+                fixture.write_downstream()
+                summary, usage_path = fixture.usage()
+                if case == "manifest":
+                    (fixture.episode / "manifest.json").unlink()
+                elif case == "usage":
+                    usage_path.unlink()
+                else:
+                    (fixture.episode / "notebooklm_bundle" / "research_dossier.md").unlink()
+                with self.assertRaisesRegex(AuditCapsuleError, "missing"):
+                    finalize_audit_capsule(
+                        fixture.root,
+                        fixture.episode.relative_to(fixture.root),
+                        summary,
+                        usage_path,
+                        "codex",
+                    )
+                self.assertFalse(paths.run_receipt.exists())
+
+    def test_finalize_rejects_malformed_or_inconsistent_usage_provenance(self) -> None:
+        cases = ("malformed", "count", "model", "missing-job")
+        for case in cases:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                fixture = AuditCapsuleFixture(Path(tmp))
+                paths = fixture.stage()
+                fixture.write_downstream()
+                summary, usage_path = fixture.usage()
+                rows = usage_path.read_text(encoding="utf-8").splitlines()
+                if case == "malformed":
+                    rows[0] = "{malformed"
+                elif case == "count":
+                    summary["call_count"] = 100
+                elif case == "model":
+                    row = json.loads(rows[0])
+                    row["model"] = ""
+                    rows[0] = json.dumps(row)
+                else:
+                    rows = [line for line in rows if "-dossier" not in line]
+                    summary["call_count"] = len(rows)
+                    summary["executed_call_count"] = len(rows) - 1
+                    summary["token_usage_totals"] = {
+                        "input_tokens": 10 * (len(rows) - 1),
+                        "output_tokens": 2 * (len(rows) - 1),
+                    }
+                    summary["elapsed_seconds_total"] = float(len(rows) - 1)
+                usage_path.write_text("\n".join(rows) + "\n", encoding="utf-8")
+                with self.assertRaises(AuditCapsuleError):
+                    finalize_audit_capsule(
+                        fixture.root,
+                        fixture.episode.relative_to(fixture.root),
+                        summary,
+                        usage_path,
+                        "codex",
+                    )
+                self.assertFalse(paths.run_receipt.exists())
+
+    def test_manifest_selection_order_and_structured_downstream_references_are_validated(self) -> None:
+        cases = ("manifest-order", "angle-reference")
+        for case in cases:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                fixture = AuditCapsuleFixture(Path(tmp))
+                fixture.stage()
+                fixture.write_downstream()
+                summary, usage_path = fixture.usage()
+                if case == "manifest-order":
+                    manifest_path = fixture.episode / "manifest.json"
+                    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                    manifest["paper_ids"] = list(reversed(fixture.reviewed_ids))
+                    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+                    message = "manifest paper_ids"
+                else:
+                    angle_path = fixture.episode / "episode_angle.json"
+                    angle = json.loads(angle_path.read_text(encoding="utf-8"))
+                    angle["supporting_papers"] = ["arxiv-outside-reviewed-set"]
+                    angle_path.write_text(json.dumps(angle), encoding="utf-8")
+                    message = "outside reviewed set"
+                with self.assertRaisesRegex(AuditCapsuleError, message):
+                    finalize_audit_capsule(
+                        fixture.root,
+                        fixture.episode.relative_to(fixture.root),
+                        summary,
+                        usage_path,
+                        "codex",
+                    )
+
+    def test_validation_returns_required_paths_first_and_actionable_digest_errors(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
+            self.assertTrue(errors)
+            self.assertIn("audit/candidate_universe.json is missing", errors[0])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            paths = fixture.stage()
+            fixture.write_downstream()
+            summary, usage_path = fixture.usage()
+            finalize_audit_capsule(
+                fixture.root,
+                fixture.episode.relative_to(fixture.root),
+                summary,
+                usage_path,
+                "codex",
+            )
+            receipt = json.loads(paths.run_receipt.read_text(encoding="utf-8"))
+            receipt["artifact_sha256"]["audit/reviewed_papers.json"] = "not-a-digest"
+            receipt["artifact_sha256"]["audit/run_receipt.json"] = "e" * 64
+            paths.run_receipt.write_text(json.dumps(receipt), encoding="utf-8")
+            errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
+            self.assertTrue(any("malformed SHA256" in error for error in errors))
+            self.assertTrue(any("must not digest itself" in error for error in errors))
+
+
+if __name__ == "__main__":
+    unittest.main()

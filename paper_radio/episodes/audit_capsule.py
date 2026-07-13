@@ -1,0 +1,1363 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, date, datetime
+from pathlib import Path
+from typing import Any
+
+from paper_radio.agents.contracts import job_contract
+from paper_radio.agents.jobs import (
+    memory_card_selection_job_id,
+    promote_memory_job_id,
+    research_ideas_job_id,
+    review_job_id,
+    source_dossier_job_id,
+)
+from paper_radio.core.identifiers import validate_artifact_paper_id
+from paper_radio.core.io import load_jsonl
+from paper_radio.core.paths import display_path, resolve_project_path
+from paper_radio.discovery.announcement_batches import resolve_announcement_batch
+from paper_radio.records.papers import PaperRecord, paper_json_path
+from paper_radio.validation.outputs import (
+    OutputValidationError,
+    validate_episode_selection_record,
+    validate_review_record,
+)
+
+AUDIT_CAPSULE_SCHEMA_VERSION = 1
+_SHA256_RE = re.compile(r"[0-9a-f]{64}")
+_GIT_COMMIT_RE = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
+_UTC_TIMESTAMP_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z")
+_UNIVERSE_FIELDS = {
+    "schema_version",
+    "listing_date",
+    "submitted_at_start",
+    "submitted_at_end",
+    "schedule_kind",
+    "timezone",
+    "preset",
+    "queries",
+    "deduplicated_count",
+    "eligible_count",
+    "papers",
+    "candidate_id_rows_sha256",
+}
+_SNAPSHOT_REQUIRED_FIELDS = {
+    "paper_id",
+    "source",
+    "source_id",
+    "source_version_id",
+    "title",
+    "authors",
+    "categories",
+    "source_query_memberships",
+    "submitted_at",
+    "updated_at",
+    "abstract_url",
+    "pdf_url",
+    "review_path",
+}
+_SNAPSHOT_OPTIONAL_FIELDS = {"pdf_sha256", "full_text_sha256", "review_status"}
+_REQUIRED_DOWNSTREAM_PATHS = (
+    "manifest.json",
+    "episode_angle.json",
+    "notebooklm_bundle/research_dossier.md",
+    "notebooklm_bundle/HANDOFF.md",
+    "research_ideas.json",
+    "research_ideas.md",
+    "memory_note.md",
+)
+_OPTIONAL_DOWNSTREAM_PATHS = (
+    "script.json",
+    "memory_card_selection.json",
+    "memory_update.json",
+)
+_STRUCTURED_REFERENCE_PATHS = (
+    "episode_angle.json",
+    "research_ideas.json",
+    "memory_update.json",
+    "script.json",
+)
+_PAPER_REFERENCE_KEYS = {"paper_id", "paper_ids", "supporting_papers", "seed_papers"}
+
+
+class AuditCapsuleError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class AuditCapsulePaths:
+    root: Path
+    candidate_universe: Path
+    reviewed_papers: Path
+    reviews_dir: Path
+    selection: Path
+    run_receipt: Path
+
+
+def _has_parent_reference(path: Path) -> bool:
+    return ".." in path.parts
+
+
+def _check_no_symlinks(project_root: Path, path: Path, label: str) -> None:
+    if project_root.is_symlink():
+        raise AuditCapsuleError(f"{label} has symlinked project root")
+    try:
+        relative = path.relative_to(project_root)
+    except ValueError as error:
+        raise AuditCapsuleError(f"{label} is outside project root") from error
+    current = project_root
+    for part in relative.parts:
+        current = current / part
+        if current.is_symlink():
+            raise AuditCapsuleError(f"{label} contains symlink component {display_path(current, project_root)}")
+        if not current.exists():
+            break
+
+
+def _safe_project_path(project_root: Path, raw_path: Path | str, label: str) -> Path:
+    root = Path(os.path.abspath(project_root))
+    supplied = Path(raw_path)
+    if _has_parent_reference(supplied):
+        raise AuditCapsuleError(f"{label} must not contain '..'")
+    resolved = resolve_project_path(root, supplied)
+    lexical = Path(os.path.abspath(resolved))
+    try:
+        lexical.relative_to(root)
+    except ValueError as error:
+        raise AuditCapsuleError(f"{label} is outside project root") from error
+    _check_no_symlinks(root, lexical, label)
+    return lexical
+
+
+def _episode_directory(project_root: Path, episode_path: Path) -> Path:
+    episode = _safe_project_path(project_root, episode_path, "episode_path")
+    relative = episode.relative_to(Path(os.path.abspath(project_root)))
+    if len(relative.parts) != 3 or relative.parts[0] != "episodes":
+        raise AuditCapsuleError("episode_path must identify episodes/<listing-date>/<slug>")
+    try:
+        date.fromisoformat(relative.parts[1])
+    except ValueError as error:
+        raise AuditCapsuleError("episode_path listing date must use YYYY-MM-DD") from error
+    if relative.parts[2] in {"", ".", ".."}:
+        raise AuditCapsuleError("episode_path slug must be nonblank")
+    return episode
+
+
+def audit_capsule_paths(project_root: Path, episode_path: Path) -> AuditCapsulePaths:
+    episode = _episode_directory(project_root, episode_path)
+    root = _safe_project_path(project_root, episode / "audit", "audit capsule path")
+    for path in (
+        root / "candidate_universe.json",
+        root / "reviewed_papers.json",
+        root / "reviews",
+        root / "episode_selection.json",
+        root / "run_receipt.json",
+    ):
+        try:
+            path.relative_to(episode)
+        except ValueError as error:
+            raise AuditCapsuleError("audit capsule path escapes episode directory") from error
+        _safe_project_path(project_root, path, "audit capsule path")
+    return AuditCapsulePaths(
+        root=root,
+        candidate_universe=root / "candidate_universe.json",
+        reviewed_papers=root / "reviewed_papers.json",
+        reviews_dir=root / "reviews",
+        selection=root / "episode_selection.json",
+        run_receipt=root / "run_receipt.json",
+    )
+
+
+def _json_bytes(value: object) -> bytes:
+    return (json.dumps(value, indent=2, ensure_ascii=False, sort_keys=True) + "\n").encode("utf-8")
+
+
+def _canonical_sha256(value: object) -> str:
+    serialized = json.dumps(value, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
+
+
+def _file_sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
+def _read_json(path: Path, label: str) -> object:
+    if not path.is_file():
+        raise AuditCapsuleError(f"{label} is missing: {path}")
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise AuditCapsuleError(f"{label} is not valid JSON: {error}") from error
+
+
+def _mapping(value: object, label: str) -> Mapping[str, Any]:
+    if not isinstance(value, Mapping):
+        raise AuditCapsuleError(f"{label} must be an object")
+    return {str(key): item for key, item in value.items()}
+
+
+def _candidate_universe_errors(universe: object, listing_date: str, project_root: Path) -> list[str]:
+    if not isinstance(universe, Mapping):
+        return ["candidate universe must be an object"]
+    errors: list[str] = []
+    missing = _UNIVERSE_FIELDS - set(universe)
+    extra = set(universe) - _UNIVERSE_FIELDS
+    if missing:
+        errors.append(f"candidate universe is missing fields: {', '.join(sorted(missing))}")
+    if extra:
+        errors.append(f"candidate universe has unexpected fields: {', '.join(sorted(extra))}")
+    if universe.get("schema_version") != 1:
+        errors.append("candidate universe schema_version must be 1")
+    if universe.get("listing_date") != listing_date:
+        errors.append(
+            f"candidate universe listing_date {universe.get('listing_date')!r} does not match episode {listing_date!r}"
+        )
+    for field in ("submitted_at_start", "submitted_at_end"):
+        value = universe.get(field)
+        if not isinstance(value, str) or _UTC_TIMESTAMP_RE.fullmatch(value) is None:
+            errors.append(f"candidate universe {field} must be a canonical UTC timestamp")
+    start = universe.get("submitted_at_start")
+    end = universe.get("submitted_at_end")
+    if isinstance(start, str) and isinstance(end, str) and start > end:
+        errors.append("candidate universe submitted_at_start must not exceed submitted_at_end")
+    if universe.get("schedule_kind") not in {"normal", "deferred"}:
+        errors.append("candidate universe schedule_kind must be normal or deferred")
+    if universe.get("timezone") != "America/New_York":
+        errors.append("candidate universe timezone must be America/New_York")
+    schedule_path = project_root / "config" / "arxiv_announcement_schedule.yaml"
+    if not schedule_path.is_file():
+        errors.append("candidate universe cannot be checked because announcement schedule is missing")
+    else:
+        try:
+            expected_batch = resolve_announcement_batch(schedule_path, listing_date)
+        except (OSError, ValueError) as error:
+            errors.append(f"candidate universe announcement batch cannot be resolved: {error}")
+        else:
+            expected_metadata = {
+                "submitted_at_start": expected_batch.submitted_at_start,
+                "submitted_at_end": expected_batch.submitted_at_end,
+                "schedule_kind": expected_batch.schedule_kind,
+                "timezone": expected_batch.timezone,
+            }
+            for field, expected in expected_metadata.items():
+                if universe.get(field) != expected:
+                    errors.append(
+                        f"candidate universe {field} {universe.get(field)!r} does not match announcement batch "
+                        f"{expected!r}"
+                    )
+    preset = universe.get("preset")
+    if not isinstance(preset, Mapping):
+        errors.append("candidate universe preset must be an object")
+    else:
+        if set(preset) != {"name", "source", "config_sha256"}:
+            errors.append("candidate universe preset fields are invalid")
+        for field in ("name", "source"):
+            if not isinstance(preset.get(field), str) or not str(preset.get(field)).strip():
+                errors.append(f"candidate universe preset {field} must be nonblank")
+        if not _is_sha256(preset.get("config_sha256")):
+            errors.append("candidate universe preset config_sha256 is malformed")
+    queries = universe.get("queries")
+    query_names: list[str] = []
+    if not isinstance(queries, list) or not queries:
+        errors.append("candidate universe queries must be a nonempty list")
+    else:
+        for index, query in enumerate(queries):
+            if not isinstance(query, Mapping):
+                errors.append(f"candidate universe queries[{index}] must be an object")
+                continue
+            name = query.get("name")
+            if not isinstance(name, str) or not name.strip():
+                errors.append(f"candidate universe queries[{index}].name must be nonblank")
+            else:
+                if name in query_names:
+                    errors.append(f"candidate universe repeats query name {name!r}")
+                query_names.append(name)
+            if not _is_sha256(query.get("query_text_sha256")):
+                errors.append(f"candidate universe queries[{index}].query_text_sha256 is malformed")
+            raw_count = query.get("raw_count")
+            if isinstance(raw_count, bool) or not isinstance(raw_count, int) or raw_count < 0:
+                errors.append(f"candidate universe queries[{index}].raw_count must be nonnegative")
+    papers = universe.get("papers")
+    paper_ids: list[str] = []
+    eligible = 0
+    if not isinstance(papers, list):
+        errors.append("candidate universe papers must be a list")
+        papers = []
+    for index, row in enumerate(papers):
+        if not isinstance(row, Mapping):
+            errors.append(f"candidate universe papers[{index}] must be an object")
+            continue
+        if set(row) != {"paper_id", "query_memberships", "exclusion_reason"}:
+            errors.append(f"candidate universe papers[{index}] fields are invalid")
+        paper_id = row.get("paper_id")
+        try:
+            paper_id = validate_artifact_paper_id(paper_id)
+        except ValueError as error:
+            errors.append(f"candidate universe papers[{index}] has invalid paper_id: {error}")
+            continue
+        paper_ids.append(paper_id)
+        memberships = row.get("query_memberships")
+        if not isinstance(memberships, list) or not memberships:
+            errors.append(f"candidate universe papers[{index}].query_memberships must be nonempty")
+        elif any(not isinstance(item, str) or item not in query_names for item in memberships) or len(
+            set(memberships)
+        ) != len(memberships):
+            errors.append(f"candidate universe papers[{index}].query_memberships are invalid")
+        reason = row.get("exclusion_reason")
+        if reason is None:
+            eligible += 1
+        elif not isinstance(reason, str) or not reason.strip():
+            errors.append(f"candidate universe papers[{index}].exclusion_reason must be null or nonblank")
+    if paper_ids != sorted(paper_ids) or len(set(paper_ids)) != len(paper_ids):
+        errors.append("candidate universe paper IDs must be unique and sorted")
+    if universe.get("deduplicated_count") != len(papers):
+        errors.append("candidate universe deduplicated_count does not match papers")
+    if universe.get("eligible_count") != eligible:
+        errors.append("candidate universe eligible_count does not match papers")
+    expected_rows_digest = _canonical_sha256(papers)
+    if universe.get("candidate_id_rows_sha256") != expected_rows_digest:
+        errors.append("candidate universe candidate_id_rows_sha256 does not match papers")
+    return errors
+
+
+def _is_sha256(value: object) -> bool:
+    return isinstance(value, str) and _SHA256_RE.fullmatch(value) is not None
+
+
+def _universe_memberships(universe: Mapping[str, Any]) -> dict[str, list[str]]:
+    memberships: dict[str, list[str]] = {}
+    papers = universe.get("papers", [])
+    if isinstance(papers, list):
+        for row in papers:
+            if isinstance(row, Mapping) and isinstance(row.get("paper_id"), str):
+                raw = row.get("query_memberships")
+                if isinstance(raw, list) and all(isinstance(item, str) for item in raw):
+                    memberships[str(row["paper_id"])] = list(raw)
+    return memberships
+
+
+def _source_digest(project_root: Path, value: str | None, label: str) -> str | None:
+    if not value:
+        return None
+    path = _safe_project_path(project_root, value, label)
+    if not path.exists():
+        return None
+    if not path.is_file():
+        raise AuditCapsuleError(f"{label} must identify a file")
+    return _file_sha256(path)
+
+
+def _reviewed_snapshot(
+    project_root: Path,
+    paper_id: str,
+    memberships: Sequence[str],
+) -> dict[str, object]:
+    path = _safe_project_path(
+        project_root, paper_json_path(Path(os.path.abspath(project_root)), paper_id), "paper record"
+    )
+    raw = _mapping(_read_json(path, f"paper record for {paper_id}"), f"paper record for {paper_id}")
+    try:
+        paper = PaperRecord.from_dict(dict(raw))
+    except (KeyError, TypeError, ValueError) as error:
+        raise AuditCapsuleError(f"paper record for {paper_id} is invalid: {error}") from error
+    if paper.paper_id != paper_id:
+        raise AuditCapsuleError(f"paper record for {paper_id} has paper_id {paper.paper_id!r}, expected {paper_id!r}")
+    pdf_digest = _source_digest(project_root, paper.local_pdf_path, f"PDF source for {paper_id}")
+    full_text_digest = _source_digest(project_root, paper.full_text_path, f"full-text source for {paper_id}")
+    version_digest = pdf_digest or full_text_digest
+    source_version_id = (
+        paper.source_id
+        if re.search(r"v\d+$", paper.source_id)
+        else f"{paper.source_id}@sha256:{version_digest}"
+        if version_digest is not None
+        else f"{paper.source_id}@version-unavailable"
+    )
+    snapshot: dict[str, object] = {
+        "paper_id": paper.paper_id,
+        "source": paper.source,
+        "source_id": paper.source_id,
+        "source_version_id": source_version_id,
+        "title": paper.title,
+        "authors": list(paper.authors),
+        "categories": list(paper.categories),
+        "source_query_memberships": list(memberships),
+        "submitted_at": paper.published_at,
+        "updated_at": paper.updated_at,
+        "abstract_url": paper.abs_url,
+        "pdf_url": paper.pdf_url,
+        "review_path": f"reviews/{paper_id}.json",
+    }
+    if pdf_digest is not None:
+        snapshot["pdf_sha256"] = pdf_digest
+    if full_text_digest is not None:
+        snapshot["full_text_sha256"] = full_text_digest
+    return snapshot
+
+
+def _selection_errors(
+    project_root: Path,
+    reviewed_ids: list[str],
+    selection: object,
+) -> list[str]:
+    if not isinstance(selection, Mapping):
+        return ["episode selection must be an object"]
+    errors: list[str] = []
+    review_paths_raw = selection.get("review_paths")
+    review_paths = list(review_paths_raw) if isinstance(review_paths_raw, list) else []
+    expected_ids_from_paths: list[str] = []
+    if not isinstance(review_paths_raw, list) or any(not isinstance(path, str) for path in review_paths):
+        errors.append("episode selection review_paths must be a list of strings")
+    else:
+        for index, raw_path in enumerate(review_paths):
+            try:
+                path = _safe_project_path(project_root, str(raw_path), f"selection review_paths[{index}]")
+            except AuditCapsuleError as error:
+                errors.append(str(error))
+                continue
+            if path.suffix != ".json":
+                errors.append(f"episode selection review_paths[{index}] must end in .json")
+                continue
+            expected_ids_from_paths.append(path.stem)
+            if index < len(reviewed_ids):
+                expected_path = project_root / "data" / "reviews" / f"{reviewed_ids[index]}.json"
+            else:
+                expected_path = None
+            if expected_path is not None and path != expected_path:
+                errors.append(
+                    f"episode selection review_paths[{index}] must identify the validated runtime review "
+                    f"data/reviews/{reviewed_ids[index]}.json"
+                )
+        if expected_ids_from_paths != reviewed_ids:
+            errors.append("episode selection review_paths must preserve reviewed paper order")
+    citations = selection.get("citations")
+    if isinstance(citations, list):
+        for index, citation in enumerate(citations):
+            if not isinstance(citation, str):
+                continue
+            try:
+                _safe_project_path(project_root, citation, f"selection citations[{index}]")
+            except AuditCapsuleError as error:
+                errors.append(str(error))
+    max_selected = selection.get("max_selected")
+    job: dict[str, object] = {
+        "episode_id": selection.get("episode_id"),
+        "title": selection.get("title"),
+        "episode_type": selection.get("episode_type"),
+        "paper_ids": reviewed_ids,
+        "review_paths": review_paths,
+        "max_selected": max_selected,
+    }
+    try:
+        validate_episode_selection_record(job, selection)
+    except OutputValidationError as error:
+        errors.append(str(error))
+    return errors
+
+
+def _validated_review_bytes(project_root: Path, paper_id: str) -> bytes:
+    review_path = _safe_project_path(
+        project_root,
+        Path("data") / "reviews" / f"{paper_id}.json",
+        f"review source for {paper_id}",
+    )
+    review = _mapping(_read_json(review_path, f"review source for {paper_id}"), f"review source for {paper_id}")
+    try:
+        validate_review_record(review, paper_id, display_path(review_path, Path(os.path.abspath(project_root))))
+    except OutputValidationError as error:
+        raise AuditCapsuleError(str(error)) from error
+    return review_path.read_bytes()
+
+
+def _existing_stage_is_identical(paths: AuditCapsulePaths, expected: Mapping[Path, bytes]) -> bool:
+    if not paths.root.is_dir():
+        return False
+    actual = {path for path in paths.root.rglob("*") if path.is_file()}
+    if actual != set(expected):
+        return False
+    for path in expected:
+        _check_no_symlinks(paths.root.parents[3], path, f"existing audit capsule file {path.name}")
+    return all(path.read_bytes() == contents for path, contents in expected.items())
+
+
+def _write_staged_tree(paths: AuditCapsulePaths, expected: Mapping[Path, bytes]) -> None:
+    paths.root.parent.mkdir(parents=True, exist_ok=True)
+    temporary = Path(tempfile.mkdtemp(dir=paths.root.parent, prefix=".audit-capsule-"))
+    try:
+        for destination, contents in expected.items():
+            relative = destination.relative_to(paths.root)
+            staged = temporary / relative
+            staged.parent.mkdir(parents=True, exist_ok=True)
+            staged.write_bytes(contents)
+        os.replace(temporary, paths.root)
+    except Exception:
+        shutil.rmtree(temporary, ignore_errors=True)
+        raise
+
+
+def stage_audit_capsule_evidence(
+    project_root: Path,
+    episode_path: Path,
+    candidate_universe_path: Path,
+    reviewed_paper_ids: list[str],
+    selection_path: Path,
+) -> AuditCapsulePaths:
+    paths = audit_capsule_paths(project_root, episode_path)
+    project = Path(os.path.abspath(project_root))
+    candidate_path = _safe_project_path(project, candidate_universe_path, "candidate universe source")
+    source_selection_path = _safe_project_path(project, selection_path, "episode selection source")
+    if not reviewed_paper_ids:
+        raise AuditCapsuleError("reviewed_paper_ids must not be empty")
+    reviewed_ids: list[str] = []
+    for raw_paper_id in reviewed_paper_ids:
+        try:
+            paper_id = validate_artifact_paper_id(raw_paper_id)
+        except ValueError as error:
+            raise AuditCapsuleError(str(error)) from error
+        if paper_id in reviewed_ids:
+            raise AuditCapsuleError(f"duplicate reviewed paper ID: {paper_id}")
+        reviewed_ids.append(paper_id)
+
+    universe_bytes = candidate_path.read_bytes() if candidate_path.is_file() else b""
+    universe = _read_json(candidate_path, "candidate universe source")
+    listing_date = paths.root.parent.parent.name
+    universe_errors = _candidate_universe_errors(universe, listing_date, project)
+    if universe_errors:
+        raise AuditCapsuleError("Invalid candidate universe:\n- " + "\n- ".join(universe_errors))
+    universe_mapping = _mapping(universe, "candidate universe")
+    memberships = _universe_memberships(universe_mapping)
+    absent = [paper_id for paper_id in reviewed_ids if paper_id not in memberships]
+    if absent:
+        raise AuditCapsuleError(f"reviewed papers absent from candidate universe: {', '.join(absent)}")
+
+    selection = _read_json(source_selection_path, "episode selection source")
+    selection_errors = _selection_errors(project, reviewed_ids, selection)
+    if selection_errors:
+        raise AuditCapsuleError("Invalid episode selection:\n- " + "\n- ".join(selection_errors))
+
+    snapshots: list[dict[str, object]] = []
+    review_contents: dict[str, bytes] = {}
+    for paper_id in reviewed_ids:
+        snapshots.append(_reviewed_snapshot(project, paper_id, memberships[paper_id]))
+        review_contents[paper_id] = _validated_review_bytes(project, paper_id)
+
+    expected: dict[Path, bytes] = {
+        paths.candidate_universe: universe_bytes,
+        paths.reviewed_papers: _json_bytes(snapshots),
+        paths.selection: _json_bytes(selection),
+        **{paths.reviews_dir / f"{paper_id}.json": contents for paper_id, contents in review_contents.items()},
+    }
+    if paths.root.exists():
+        if _existing_stage_is_identical(paths, expected):
+            return paths
+        raise AuditCapsuleError("audit capsule contains pre-existing partial or conflicting output")
+    try:
+        _write_staged_tree(paths, expected)
+    except FileExistsError as error:
+        raise AuditCapsuleError("audit capsule was created concurrently") from error
+    return paths
+
+
+def _required_path_errors(paths: AuditCapsulePaths, episode: Path) -> list[str]:
+    required = (
+        paths.candidate_universe,
+        paths.reviewed_papers,
+        paths.reviews_dir,
+        paths.selection,
+        paths.run_receipt,
+        *(episode / relative for relative in _REQUIRED_DOWNSTREAM_PATHS),
+    )
+    errors: list[str] = []
+    for path in required:
+        try:
+            _check_no_symlinks(episode.parents[2], path, path.relative_to(episode).as_posix())
+        except AuditCapsuleError as error:
+            errors.append(str(error))
+            continue
+        expected_directory = path == paths.reviews_dir
+        exists = path.is_dir() if expected_directory else path.is_file()
+        if not exists:
+            label = path.relative_to(episode).as_posix()
+            errors.append(f"{label} is missing")
+    return errors
+
+
+def _review_snapshot_errors(paths: AuditCapsulePaths, snapshots: object) -> tuple[list[str], list[str]]:
+    if not isinstance(snapshots, list) or not snapshots:
+        return ["reviewed_papers.json must be a nonempty list"], []
+    errors: list[str] = []
+    reviewed_ids: list[str] = []
+    for index, snapshot in enumerate(snapshots):
+        label = f"reviewed_papers[{index}]"
+        if not isinstance(snapshot, Mapping):
+            errors.append(f"{label} must be an object")
+            continue
+        missing = _SNAPSHOT_REQUIRED_FIELDS - set(snapshot)
+        extra = set(snapshot) - _SNAPSHOT_REQUIRED_FIELDS - _SNAPSHOT_OPTIONAL_FIELDS
+        if missing:
+            errors.append(f"{label} is missing fields: {', '.join(sorted(missing))}")
+        if extra:
+            errors.append(f"{label} has unexpected fields: {', '.join(sorted(extra))}")
+        try:
+            paper_id = validate_artifact_paper_id(snapshot.get("paper_id"))
+        except ValueError as error:
+            errors.append(f"{label} has invalid paper_id: {error}")
+            continue
+        if paper_id in reviewed_ids:
+            errors.append(f"reviewed_papers repeats paper_id {paper_id!r}")
+        reviewed_ids.append(paper_id)
+        expected_review_path = f"reviews/{paper_id}.json"
+        if snapshot.get("review_path") != expected_review_path:
+            errors.append(f"{label} review_path must be {expected_review_path!r}")
+        for field in ("pdf_sha256", "full_text_sha256"):
+            if field in snapshot and not _is_sha256(snapshot.get(field)):
+                errors.append(f"{label} {field} is malformed")
+        if "review_status" in snapshot and snapshot.get("review_status") not in {"executed", "reused"}:
+            errors.append(f"{label} review_status must be executed or reused")
+        for field in (
+            "source",
+            "source_id",
+            "source_version_id",
+            "title",
+            "submitted_at",
+            "updated_at",
+            "abstract_url",
+            "pdf_url",
+        ):
+            if not isinstance(snapshot.get(field), str) or not str(snapshot.get(field)).strip():
+                errors.append(f"{label} {field} must be nonblank")
+        for field in ("authors", "categories", "source_query_memberships"):
+            value = snapshot.get(field)
+            if not isinstance(value, list) or not value or any(not isinstance(item, str) or not item for item in value):
+                errors.append(f"{label} {field} must be a nonempty string list")
+        review_file = paths.reviews_dir / f"{paper_id}.json"
+        try:
+            _check_no_symlinks(paths.root.parents[3], review_file, f"audit review for {paper_id}")
+        except AuditCapsuleError as error:
+            errors.append(str(error))
+            continue
+        if not review_file.is_file():
+            errors.append(f"audit review for {paper_id} is missing")
+            continue
+        try:
+            review = json.loads(review_file.read_text(encoding="utf-8"))
+            if not isinstance(review, Mapping):
+                errors.append(f"audit review for {paper_id} must be an object")
+            else:
+                validate_review_record(review, paper_id, f"audit review for {paper_id}")
+        except (json.JSONDecodeError, UnicodeDecodeError) as error:
+            errors.append(f"audit review for {paper_id} is not valid JSON: {error}")
+        except OutputValidationError as error:
+            errors.append(str(error))
+    extra_reviews = sorted(path.name for path in paths.reviews_dir.glob("*.json") if path.stem not in set(reviewed_ids))
+    if extra_reviews:
+        errors.append(f"audit reviews directory has unaccounted files: {', '.join(extra_reviews)}")
+    return errors, reviewed_ids
+
+
+def _manifest_errors(
+    episode: Path, selection: object, reviewed_ids: list[str]
+) -> tuple[list[str], Mapping[str, Any] | None]:
+    manifest_path = episode / "manifest.json"
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError) as error:
+        return [f"manifest.json is not readable valid JSON: {error}"], None
+    if not isinstance(manifest, Mapping):
+        return ["manifest.json must be an object"], None
+    errors: list[str] = []
+    selected_ids: list[str] = []
+    if isinstance(selection, Mapping) and isinstance(selection.get("selected_papers"), list):
+        for row in selection["selected_papers"]:
+            if isinstance(row, Mapping) and isinstance(row.get("paper_id"), str):
+                selected_ids.append(str(row["paper_id"]))
+    raw_manifest_ids = manifest.get("paper_ids")
+    manifest_ids = list(raw_manifest_ids) if isinstance(raw_manifest_ids, list) else []
+    if manifest_ids != selected_ids:
+        errors.append("manifest paper_ids must exactly equal selection selected IDs in order")
+    if any(not isinstance(item, str) or item not in reviewed_ids for item in manifest_ids):
+        errors.append("manifest paper_ids reference papers outside reviewed set")
+    if not isinstance(manifest.get("episode_id"), str) or not str(manifest.get("episode_id")).strip():
+        errors.append("manifest episode_id must be nonblank")
+    if not isinstance(manifest.get("episode_type"), str) or not str(manifest.get("episode_type")).strip():
+        errors.append("manifest episode_type must be nonblank")
+    return errors, {str(key): value for key, value in manifest.items()}
+
+
+def _collect_paper_references(value: object, key: str | None = None) -> set[str]:
+    references: set[str] = set()
+    if key in _PAPER_REFERENCE_KEYS:
+        if isinstance(value, str):
+            references.add(value)
+        elif isinstance(value, list):
+            references.update(str(item) for item in value if isinstance(item, str))
+    if isinstance(value, Mapping):
+        for child_key, child in value.items():
+            references.update(_collect_paper_references(child, str(child_key)))
+    elif isinstance(value, list):
+        for child in value:
+            references.update(_collect_paper_references(child, key))
+    return references
+
+
+def _downstream_reference_errors(episode: Path, reviewed_ids: list[str]) -> list[str]:
+    errors: list[str] = []
+    allowed = set(reviewed_ids)
+    for relative in _STRUCTURED_REFERENCE_PATHS:
+        path = episode / relative
+        if not path.exists():
+            continue
+        try:
+            value = json.loads(path.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError) as error:
+            errors.append(f"{relative} is not valid JSON: {error}")
+            continue
+        unknown = sorted(_collect_paper_references(value) - allowed)
+        if unknown:
+            errors.append(f"{relative} references papers outside reviewed set: {', '.join(unknown)}")
+    return errors
+
+
+def _artifact_paths(paths: AuditCapsulePaths, episode: Path) -> dict[str, Path]:
+    artifacts: dict[str, Path] = {
+        path.relative_to(episode).as_posix(): path
+        for path in (
+            paths.candidate_universe,
+            paths.reviewed_papers,
+            paths.selection,
+            *sorted(paths.reviews_dir.glob("*.json")),
+            *(episode / relative for relative in _REQUIRED_DOWNSTREAM_PATHS),
+        )
+        if path.is_file()
+    }
+    for relative in _OPTIONAL_DOWNSTREAM_PATHS:
+        path = episode / relative
+        if path.is_file():
+            artifacts[relative] = path
+    return dict(sorted(artifacts.items()))
+
+
+def _receipt_errors(
+    paths: AuditCapsulePaths,
+    episode: Path,
+    manifest: Mapping[str, Any] | None,
+    reviewed_ids: list[str],
+    receipt: object,
+) -> list[str]:
+    if not isinstance(receipt, Mapping):
+        return ["run_receipt.json must be an object"]
+    errors: list[str] = []
+    required = {
+        "schema_version",
+        "episode_id",
+        "episode_type",
+        "listing_date",
+        "executed_at",
+        "source_git",
+        "agent",
+        "jobs",
+        "usage",
+        "usage_log_sha256",
+        "artifact_sha256",
+        "validation_status",
+    }
+    missing = required - set(receipt)
+    extra = set(receipt) - required
+    if missing:
+        errors.append(f"run receipt is missing fields: {', '.join(sorted(missing))}")
+    if extra:
+        errors.append(f"run receipt has unexpected fields: {', '.join(sorted(extra))}")
+    if receipt.get("schema_version") != AUDIT_CAPSULE_SCHEMA_VERSION:
+        errors.append("run receipt schema_version must be 1")
+    if receipt.get("listing_date") != episode.parent.name:
+        errors.append("run receipt listing_date does not match episode path")
+    if manifest is not None:
+        for field in ("episode_id", "episode_type"):
+            if receipt.get(field) != manifest.get(field):
+                errors.append(f"run receipt {field} does not match manifest")
+    if (
+        not isinstance(receipt.get("executed_at"), str)
+        or _UTC_TIMESTAMP_RE.fullmatch(str(receipt.get("executed_at"))) is None
+    ):
+        errors.append("run receipt executed_at must be a canonical UTC timestamp")
+    source_git = receipt.get("source_git")
+    if not isinstance(source_git, Mapping):
+        errors.append("run receipt source_git must be an object")
+    else:
+        if set(source_git) != {"commit", "dirty"}:
+            errors.append("run receipt source_git fields are invalid")
+        if (
+            not isinstance(source_git.get("commit"), str)
+            or _GIT_COMMIT_RE.fullmatch(str(source_git.get("commit"))) is None
+        ):
+            errors.append("run receipt source_git commit is malformed")
+        if not isinstance(source_git.get("dirty"), bool):
+            errors.append("run receipt source_git dirty must be boolean")
+    if receipt.get("validation_status") != "valid":
+        errors.append("run receipt validation_status must be valid")
+    receipt_agent = receipt.get("agent")
+    if not isinstance(receipt_agent, str) or not receipt_agent.strip():
+        errors.append("run receipt agent must be nonblank")
+    if not _is_sha256(receipt.get("usage_log_sha256")):
+        errors.append("run receipt usage_log_sha256 is malformed")
+    artifact_digests = receipt.get("artifact_sha256")
+    expected_paths = _artifact_paths(paths, episode)
+    if not isinstance(artifact_digests, Mapping):
+        errors.append("run receipt artifact_sha256 must be an object")
+    else:
+        if "audit/run_receipt.json" in artifact_digests:
+            errors.append("run receipt must not digest itself")
+        if set(artifact_digests) != set(expected_paths):
+            errors.append("run receipt artifact_sha256 keys do not match durable artifacts")
+        for key, digest in artifact_digests.items():
+            artifact_key = Path(str(key))
+            if artifact_key.is_absolute() or _has_parent_reference(artifact_key):
+                errors.append(f"run receipt artifact key {key!r} is unsafe")
+            if not _is_sha256(digest):
+                errors.append(f"run receipt artifact {key} has malformed SHA256")
+                continue
+            path = expected_paths.get(str(key))
+            if path is not None and _file_sha256(path) != digest:
+                errors.append(f"run receipt artifact digest mismatch for {key}")
+    jobs = receipt.get("jobs")
+    job_ids: set[str] = set()
+    if not isinstance(jobs, list) or not jobs:
+        errors.append("run receipt jobs must be a nonempty list")
+    else:
+        for index, job in enumerate(jobs):
+            if not isinstance(job, Mapping):
+                errors.append(f"run receipt jobs[{index}] must be an object")
+                continue
+            for field in (
+                "job_id",
+                "kind",
+                "stage",
+                "agent",
+                "model",
+                "status",
+                "prompt_contract",
+                "output_schema_sha256",
+                "manifest_path",
+                "output_path",
+            ):
+                if not isinstance(job.get(field), str) or not str(job.get(field)).strip():
+                    errors.append(f"run receipt jobs[{index}].{field} must be nonblank")
+            job_id = job.get("job_id")
+            if isinstance(job_id, str):
+                job_ids.add(job_id)
+            if job.get("status") not in {"executed", "reused"}:
+                errors.append(f"run receipt jobs[{index}].status is invalid")
+            if isinstance(receipt_agent, str) and job.get("agent") != receipt_agent:
+                errors.append(f"run receipt jobs[{index}].agent does not match receipt agent")
+            kind = job.get("kind")
+            try:
+                contract = job_contract(kind)
+            except ValueError:
+                errors.append(f"run receipt jobs[{index}].kind is unsupported")
+            else:
+                if job.get("prompt_contract") != contract.prompt_contract:
+                    errors.append(f"run receipt jobs[{index}].prompt_contract is inconsistent")
+                if job.get("output_schema_sha256") != _canonical_sha256(contract.schema):
+                    errors.append(f"run receipt jobs[{index}].output_schema_sha256 is inconsistent")
+            if not _is_sha256(job.get("output_schema_sha256")):
+                errors.append(f"run receipt jobs[{index}].output_schema_sha256 is malformed")
+            elapsed = job.get("elapsed_seconds")
+            if isinstance(elapsed, bool) or not isinstance(elapsed, int | float) or elapsed < 0:
+                errors.append(f"run receipt jobs[{index}].elapsed_seconds is invalid")
+            job_usage = job.get("usage")
+            if not isinstance(job_usage, Mapping) or any(
+                isinstance(value, bool) or not isinstance(value, int) or value < 0 for value in job_usage.values()
+            ):
+                errors.append(f"run receipt jobs[{index}].usage is invalid")
+            for digest_field in ("input_sha256", "output_sha256"):
+                digest_map = job.get(digest_field)
+                if not isinstance(digest_map, Mapping) or not digest_map:
+                    errors.append(f"run receipt jobs[{index}].{digest_field} must be a nonempty object")
+                    continue
+                for key, digest in digest_map.items():
+                    digest_path = Path(str(key))
+                    if digest_path.is_absolute() or _has_parent_reference(digest_path):
+                        errors.append(f"run receipt jobs[{index}].{digest_field} has unsafe path {key!r}")
+                    if not _is_sha256(digest):
+                        errors.append(f"run receipt jobs[{index}].{digest_field} has malformed SHA256 for {key}")
+    if manifest is not None:
+        missing_jobs = sorted(_required_job_ids(manifest, reviewed_ids) - job_ids)
+        if missing_jobs:
+            errors.append(f"run receipt is missing required job provenance: {', '.join(missing_jobs)}")
+    usage = receipt.get("usage")
+    if not isinstance(usage, Mapping):
+        errors.append("run receipt usage must be an object")
+    else:
+        if set(usage) != {"run_id", "call_count", "token_usage_totals", "elapsed_seconds_total"}:
+            errors.append("run receipt usage fields are invalid")
+        if not isinstance(usage.get("run_id"), str) or not str(usage.get("run_id")).strip():
+            errors.append("run receipt usage run_id must be nonblank")
+        call_count = usage.get("call_count")
+        if isinstance(call_count, bool) or not isinstance(call_count, int) or call_count < 1:
+            errors.append("run receipt usage call_count is invalid")
+        token_totals = usage.get("token_usage_totals")
+        if not isinstance(token_totals, Mapping) or any(
+            isinstance(value, bool) or not isinstance(value, int) or value < 0 for value in token_totals.values()
+        ):
+            errors.append("run receipt usage token_usage_totals is invalid")
+        elapsed_total = usage.get("elapsed_seconds_total")
+        if isinstance(elapsed_total, bool) or not isinstance(elapsed_total, int | float) or elapsed_total < 0:
+            errors.append("run receipt usage elapsed_seconds_total is invalid")
+    return errors
+
+
+def validate_audit_capsule(project_root: Path, episode_path: Path) -> list[str]:
+    try:
+        paths = audit_capsule_paths(project_root, episode_path)
+    except AuditCapsuleError as error:
+        return [str(error)]
+    episode = paths.root.parent
+    errors = _required_path_errors(paths, episode)
+    if errors:
+        return errors
+    universe: object
+    snapshots: object
+    selection: object
+    receipt: object
+    values: list[object] = []
+    for path, label in (
+        (paths.candidate_universe, "candidate universe"),
+        (paths.reviewed_papers, "reviewed papers"),
+        (paths.selection, "episode selection"),
+        (paths.run_receipt, "run receipt"),
+    ):
+        try:
+            values.append(_read_json(path, label))
+        except AuditCapsuleError as error:
+            errors.append(str(error))
+            values.append(None)
+    universe, snapshots, selection, receipt = values
+    errors.extend(_candidate_universe_errors(universe, episode.parent.name, Path(os.path.abspath(project_root))))
+    snapshot_errors, reviewed_ids = _review_snapshot_errors(paths, snapshots)
+    errors.extend(snapshot_errors)
+    if isinstance(universe, Mapping):
+        universe_memberships = _universe_memberships({str(key): value for key, value in universe.items()})
+        universe_ids = set(universe_memberships)
+        absent = [paper_id for paper_id in reviewed_ids if paper_id not in universe_ids]
+        if absent:
+            errors.append(f"reviewed papers absent from candidate universe: {', '.join(absent)}")
+        if isinstance(snapshots, list):
+            for index, snapshot in enumerate(snapshots):
+                if not isinstance(snapshot, Mapping):
+                    continue
+                paper_id = snapshot.get("paper_id")
+                if isinstance(paper_id, str) and paper_id in universe_memberships:
+                    if snapshot.get("source_query_memberships") != universe_memberships[paper_id]:
+                        errors.append(
+                            f"reviewed_papers[{index}] source_query_memberships do not match candidate universe"
+                        )
+    errors.extend(_selection_errors(Path(os.path.abspath(project_root)), reviewed_ids, selection))
+    manifest_errors, manifest = _manifest_errors(episode, selection, reviewed_ids)
+    errors.extend(manifest_errors)
+    errors.extend(_downstream_reference_errors(episode, reviewed_ids))
+    if isinstance(receipt, Mapping) and isinstance(receipt.get("jobs"), list) and isinstance(snapshots, list):
+        review_status_by_id = {
+            str(job.get("job_id", "")).removeprefix("review-"): job.get("status")
+            for job in receipt["jobs"]
+            if isinstance(job, Mapping) and job.get("kind") == "review"
+        }
+        for index, snapshot in enumerate(snapshots):
+            if not isinstance(snapshot, Mapping) or not isinstance(snapshot.get("paper_id"), str):
+                continue
+            paper_id = str(snapshot["paper_id"])
+            if snapshot.get("review_status") != review_status_by_id.get(paper_id):
+                errors.append(f"reviewed_papers[{index}] review_status does not match run receipt")
+    errors.extend(_receipt_errors(paths, episode, manifest, reviewed_ids, receipt))
+    return errors
+
+
+def _load_usage_records(project_root: Path, usage_log_path: Path, agent: str) -> list[dict[str, Any]]:
+    path = _safe_project_path(project_root, usage_log_path, "usage log path")
+    if not path.is_file():
+        raise AuditCapsuleError(f"usage log is missing: {path}")
+    records: list[dict[str, Any]] = []
+    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            value = json.loads(line)
+        except json.JSONDecodeError as error:
+            raise AuditCapsuleError(f"usage log line {line_number} is malformed JSON: {error}") from error
+        if not isinstance(value, Mapping):
+            raise AuditCapsuleError(f"usage log line {line_number} must be an object")
+        record = {str(key): item for key, item in value.items()}
+        for field in ("run_id", "job_id", "kind", "stage", "agent", "status"):
+            if not isinstance(record.get(field), str) or not str(record.get(field)).strip():
+                raise AuditCapsuleError(f"usage log line {line_number} has missing provenance field {field}")
+        if record["agent"] != agent:
+            raise AuditCapsuleError(f"usage log line {line_number} agent does not match {agent!r}")
+        model = record.get("model")
+        if not isinstance(model, str) or not model.strip():
+            raise AuditCapsuleError(f"usage log line {line_number} has no actual model provenance for {agent!r}")
+        if record["status"] not in {"executed", "reused"}:
+            raise AuditCapsuleError(f"usage log line {line_number} has unsuccessful status {record['status']!r}")
+        elapsed = record.get("elapsed_seconds")
+        if isinstance(elapsed, bool) or not isinstance(elapsed, int | float) or elapsed < 0:
+            raise AuditCapsuleError(f"usage log line {line_number} has invalid elapsed_seconds")
+        usage = record.get("usage")
+        if not isinstance(usage, Mapping) or any(
+            isinstance(counter, bool) or not isinstance(counter, int) or counter < 0 for counter in usage.values()
+        ):
+            raise AuditCapsuleError(f"usage log line {line_number} has invalid usage counters")
+        records.append(record)
+    if not records:
+        raise AuditCapsuleError("usage log contains no job records")
+    return records
+
+
+def _usage_totals(records: Sequence[Mapping[str, Any]]) -> tuple[dict[str, int], float, int, int]:
+    totals: dict[str, int] = {}
+    elapsed = 0.0
+    executed = 0
+    reused = 0
+    for record in records:
+        elapsed += float(record["elapsed_seconds"])
+        if record["status"] == "reused":
+            reused += 1
+        else:
+            executed += 1
+        for key, value in record["usage"].items():
+            totals[str(key)] = totals.get(str(key), 0) + int(value)
+    return totals, elapsed, executed, reused
+
+
+def _validate_usage_summary(
+    project_root: Path,
+    summary: Mapping[str, object],
+    usage_path: Path,
+    records: list[dict[str, Any]],
+) -> tuple[dict[str, int], float]:
+    totals, elapsed, executed, reused = _usage_totals(records)
+    comparisons: dict[str, object] = {
+        "call_count": len(records),
+        "executed_call_count": executed,
+        "reused_call_count": reused,
+        "failed_call_count": 0,
+        "token_usage_totals": totals,
+    }
+    for field, actual in comparisons.items():
+        if summary.get(field) != actual:
+            raise AuditCapsuleError(f"usage summary {field} is inconsistent with usage JSONL")
+    summary_elapsed = summary.get("elapsed_seconds_total")
+    if (
+        isinstance(summary_elapsed, bool)
+        or not isinstance(summary_elapsed, int | float)
+        or abs(float(summary_elapsed) - elapsed) > 1e-9
+    ):
+        raise AuditCapsuleError("usage summary elapsed_seconds_total is inconsistent with usage JSONL")
+    run_ids = {str(record["run_id"]) for record in records}
+    if len(run_ids) != 1 or summary.get("run_id") not in run_ids:
+        raise AuditCapsuleError("usage summary run_id is inconsistent with usage JSONL")
+    stored_path = summary.get("usage_log_path")
+    if not isinstance(stored_path, str):
+        raise AuditCapsuleError("usage summary usage_log_path is inconsistent with usage JSONL")
+    stored_usage_path = _safe_project_path(project_root, stored_path, "usage summary usage_log_path")
+    if stored_usage_path != usage_path:
+        raise AuditCapsuleError("usage summary usage_log_path is inconsistent with usage JSONL")
+    return totals, elapsed
+
+
+def _required_job_ids(manifest: Mapping[str, Any], reviewed_ids: list[str]) -> set[str]:
+    episode_id = str(manifest["episode_id"])
+    return {
+        *(review_job_id(paper_id) for paper_id in reviewed_ids),
+        f"{episode_id}-selection",
+        memory_card_selection_job_id(episode_id),
+        str(manifest.get("script_job_id") or source_dossier_job_id(episode_id)),
+        research_ideas_job_id(episode_id),
+        promote_memory_job_id(episode_id),
+    }
+
+
+def _digest_declared_paths(project_root: Path, values: Sequence[object], label: str) -> dict[str, str]:
+    digests: dict[str, str] = {}
+    for index, value in enumerate(values):
+        if not isinstance(value, str) or not value:
+            raise AuditCapsuleError(f"{label}[{index}] must be a nonblank path")
+        path = _safe_project_path(project_root, value, f"{label}[{index}]")
+        if not path.is_file():
+            raise AuditCapsuleError(f"{label}[{index}] is missing or not a file: {path}")
+        digests[path.relative_to(project_root).as_posix()] = _file_sha256(path)
+    return dict(sorted(digests.items()))
+
+
+def _job_io_digests(project_root: Path, record: Mapping[str, Any]) -> tuple[dict[str, str], dict[str, str]]:
+    manifest_value = record.get("manifest_path")
+    if not isinstance(manifest_value, str) or not manifest_value:
+        raise AuditCapsuleError(f"usage job {record.get('job_id')!r} is missing manifest_path")
+    manifest_path = _safe_project_path(project_root, manifest_value, "usage job manifest_path")
+    try:
+        jobs = load_jsonl(manifest_path)
+    except (OSError, ValueError, json.JSONDecodeError) as error:
+        raise AuditCapsuleError(f"cannot read job manifest provenance {manifest_path}: {error}") from error
+    job_id = str(record["job_id"])
+    job = next((row for row in jobs if row.get("job_id") == job_id), None)
+    if job is None:
+        raise AuditCapsuleError(f"job manifest provenance is missing job_id {job_id!r}")
+    raw_inputs = job.get("input_paths")
+    if not isinstance(raw_inputs, list) or not raw_inputs:
+        raise AuditCapsuleError(f"job {job_id!r} has no declared input_paths provenance")
+    output_values: list[object] = [job.get("output_path") or record.get("output_path")]
+    for field in ("bundle_output_path", "memory_note_path", "research_ideas_markdown_path"):
+        value = job.get(field)
+        if value:
+            output_values.append(value)
+    if job.get("kind") == "source_dossier":
+        bundle_path = _safe_project_path(project_root, str(job["bundle_output_path"]), "bundle_output_path")
+        output_values.extend(
+            [
+                str(bundle_path.parent / "HANDOFF.md"),
+                str(
+                    _safe_project_path(project_root, str(job["output_path"]), "output_path").parent
+                    / "episode_angle.json"
+                ),
+            ]
+        )
+    return (
+        _digest_declared_paths(project_root, raw_inputs, f"job {job_id} input_paths"),
+        _digest_declared_paths(project_root, output_values, f"job {job_id} output_paths"),
+    )
+
+
+def _job_receipts(
+    project_root: Path,
+    records: list[dict[str, Any]],
+    required_ids: set[str],
+) -> list[dict[str, object]]:
+    seen = {str(record["job_id"]) for record in records}
+    missing = sorted(required_ids - seen)
+    if missing:
+        raise AuditCapsuleError(f"usage log is missing required job provenance: {', '.join(missing)}")
+    receipts: list[dict[str, object]] = []
+    for record in records:
+        kind = str(record["kind"])
+        try:
+            contract = job_contract(kind)
+        except ValueError:
+            continue
+        input_sha256, output_sha256 = _job_io_digests(project_root, record)
+        receipts.append(
+            {
+                "job_id": str(record["job_id"]),
+                "kind": kind,
+                "stage": str(record["stage"]),
+                "agent": str(record["agent"]),
+                "model": str(record["model"]),
+                "status": str(record["status"]),
+                "prompt_contract": contract.prompt_contract,
+                "output_schema_sha256": _canonical_sha256(contract.schema),
+                "manifest_path": str(record.get("manifest_path") or ""),
+                "output_path": str(record.get("output_path") or ""),
+                "elapsed_seconds": float(record["elapsed_seconds"]),
+                "usage": dict(record["usage"]),
+                "input_sha256": input_sha256,
+                "output_sha256": output_sha256,
+            }
+        )
+    return receipts
+
+
+def _receipt_source_git(project_root: Path, summary: Mapping[str, object]) -> dict[str, object]:
+    commit = summary.get("source_git_commit")
+    dirty = summary.get("source_git_dirty")
+    if commit is None and dirty is None:
+        try:
+            commit = subprocess.run(
+                ["git", "rev-parse", "HEAD"],
+                cwd=project_root,
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+            dirty = bool(
+                subprocess.run(
+                    ["git", "status", "--porcelain"],
+                    cwd=project_root,
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                ).stdout.strip()
+            )
+        except (OSError, subprocess.CalledProcessError) as error:
+            raise AuditCapsuleError("source git provenance is unavailable") from error
+    if not isinstance(commit, str) or _GIT_COMMIT_RE.fullmatch(commit) is None:
+        raise AuditCapsuleError("source_git_commit provenance is malformed")
+    if not isinstance(dirty, bool):
+        raise AuditCapsuleError("source_git_dirty provenance is malformed")
+    return {"commit": commit, "dirty": dirty}
+
+
+def _receipt_executed_at(summary: Mapping[str, object], records: Sequence[Mapping[str, Any]]) -> str:
+    supplied = summary.get("executed_at")
+    if supplied is not None:
+        if not isinstance(supplied, str) or _UTC_TIMESTAMP_RE.fullmatch(supplied) is None:
+            raise AuditCapsuleError("executed_at provenance is not canonical UTC")
+        return supplied
+    timestamps: list[datetime] = []
+    for index, record in enumerate(records):
+        value = record.get("timestamp")
+        if not isinstance(value, str):
+            raise AuditCapsuleError(f"usage log record {index} is missing timestamp provenance")
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError as error:
+            raise AuditCapsuleError(f"usage log record {index} has malformed timestamp provenance") from error
+        if parsed.tzinfo is None or parsed.utcoffset() is None:
+            raise AuditCapsuleError(f"usage log record {index} timestamp lacks UTC offset")
+        timestamps.append(parsed.astimezone(UTC))
+    return max(timestamps).isoformat().replace("+00:00", "Z")
+
+
+def _build_run_receipt(
+    project_root: Path,
+    paths: AuditCapsulePaths,
+    episode: Path,
+    manifest: Mapping[str, Any],
+    reviewed_ids: list[str],
+    usage_summary: Mapping[str, object],
+    usage_path: Path,
+    records: list[dict[str, Any]],
+    agent: str,
+) -> dict[str, object]:
+    totals, elapsed = _validate_usage_summary(project_root, usage_summary, usage_path, records)
+    executed_at = _receipt_executed_at(usage_summary, records)
+    artifacts = _artifact_paths(paths, episode)
+    return {
+        "schema_version": AUDIT_CAPSULE_SCHEMA_VERSION,
+        "episode_id": str(manifest["episode_id"]),
+        "episode_type": str(manifest["episode_type"]),
+        "listing_date": episode.parent.name,
+        "executed_at": executed_at,
+        "source_git": _receipt_source_git(project_root, usage_summary),
+        "agent": agent,
+        "jobs": _job_receipts(project_root, records, _required_job_ids(manifest, reviewed_ids)),
+        "usage": {
+            "run_id": str(usage_summary["run_id"]),
+            "call_count": len(records),
+            "token_usage_totals": totals,
+            "elapsed_seconds_total": elapsed,
+        },
+        "usage_log_sha256": _file_sha256(usage_path),
+        "artifact_sha256": {key: _file_sha256(path) for key, path in artifacts.items()},
+        "validation_status": "valid",
+    }
+
+
+def finalize_audit_capsule(
+    project_root: Path,
+    episode_path: Path,
+    usage_summary: Mapping[str, object],
+    usage_log_path: Path,
+    agent: str,
+) -> AuditCapsulePaths:
+    paths = audit_capsule_paths(project_root, episode_path)
+    episode = paths.root.parent
+    required_before_receipt = (
+        (paths.candidate_universe, False),
+        (paths.reviewed_papers, False),
+        (paths.selection, False),
+        (paths.reviews_dir, True),
+        *((episode / relative, False) for relative in _REQUIRED_DOWNSTREAM_PATHS),
+    )
+    pre_path_errors: list[str] = []
+    for path, is_directory in required_before_receipt:
+        label = path.relative_to(episode).as_posix()
+        exists = path.is_dir() if is_directory else path.is_file()
+        if not exists:
+            pre_path_errors.append(f"{label} is missing")
+            continue
+        try:
+            _check_no_symlinks(episode.parents[2], path, label)
+        except AuditCapsuleError as error:
+            pre_path_errors.append(str(error))
+    if pre_path_errors:
+        raise AuditCapsuleError("required staged or downstream output is invalid:\n- " + "\n- ".join(pre_path_errors))
+    snapshots = _read_json(paths.reviewed_papers, "reviewed papers")
+    snapshot_errors, reviewed_ids = _review_snapshot_errors(paths, snapshots)
+    selection = _read_json(paths.selection, "episode selection")
+    universe = _read_json(paths.candidate_universe, "candidate universe")
+    pre_errors = [
+        *_candidate_universe_errors(universe, episode.parent.name, Path(os.path.abspath(project_root))),
+        *snapshot_errors,
+        *_selection_errors(Path(os.path.abspath(project_root)), reviewed_ids, selection),
+    ]
+    manifest_errors, manifest = _manifest_errors(episode, selection, reviewed_ids)
+    pre_errors.extend(manifest_errors)
+    pre_errors.extend(_downstream_reference_errors(episode, reviewed_ids))
+    if pre_errors or manifest is None:
+        raise AuditCapsuleError("Audit capsule cannot be finalized:\n- " + "\n- ".join(pre_errors))
+    usage_path = _safe_project_path(project_root, usage_log_path, "usage log path")
+    records = _load_usage_records(Path(os.path.abspath(project_root)), usage_path, agent)
+    previous_snapshot_bytes = paths.reviewed_papers.read_bytes()
+    review_status_by_id = {
+        str(record["job_id"]).removeprefix("review-"): str(record["status"])
+        for record in records
+        if record["kind"] == "review"
+    }
+    snapshot_rows = snapshots if isinstance(snapshots, list) else []
+    updated_snapshots = [
+        {
+            **dict(snapshot),
+            "review_status": review_status_by_id[str(snapshot["paper_id"])],
+        }
+        for snapshot in snapshot_rows
+        if isinstance(snapshot, Mapping) and str(snapshot.get("paper_id", "")) in review_status_by_id
+    ]
+    if len(updated_snapshots) != len(reviewed_ids):
+        raise AuditCapsuleError("usage log is missing review execution/reuse provenance")
+    paths.reviewed_papers.write_bytes(_json_bytes(updated_snapshots))
+    try:
+        receipt = _build_run_receipt(
+            Path(os.path.abspath(project_root)),
+            paths,
+            episode,
+            manifest,
+            reviewed_ids,
+            usage_summary,
+            usage_path,
+            records,
+            agent,
+        )
+        new_bytes = _json_bytes(receipt)
+    except Exception:
+        paths.reviewed_papers.write_bytes(previous_snapshot_bytes)
+        raise
+    previous = paths.run_receipt.read_bytes() if paths.run_receipt.is_file() else None
+    if previous == new_bytes:
+        errors = validate_audit_capsule(project_root, episode_path)
+        if errors:
+            raise AuditCapsuleError("Audit capsule validation failed:\n- " + "\n- ".join(errors))
+        return paths
+    temporary = paths.run_receipt.with_suffix(".json.tmp")
+    try:
+        temporary.write_bytes(new_bytes)
+        os.replace(temporary, paths.run_receipt)
+        errors = validate_audit_capsule(project_root, episode_path)
+        if errors:
+            raise AuditCapsuleError("Audit capsule validation failed:\n- " + "\n- ".join(errors))
+    except Exception:
+        temporary.unlink(missing_ok=True)
+        paths.reviewed_papers.write_bytes(previous_snapshot_bytes)
+        if previous is None:
+            paths.run_receipt.unlink(missing_ok=True)
+        else:
+            paths.run_receipt.write_bytes(previous)
+        raise
+    return paths
