@@ -1,18 +1,25 @@
 from __future__ import annotations
 
+import ctypes
+import errno
+import fcntl
 import hashlib
 import json
 import os
 import re
+import secrets
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
-from collections.abc import Callable, Mapping, Sequence
+import warnings
+from collections.abc import Callable, Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from paper_radio.agents.contracts import job_contract
 from paper_radio.agents.jobs import (
@@ -36,6 +43,8 @@ AUDIT_CAPSULE_SCHEMA_VERSION = 1
 _SHA256_RE = re.compile(r"[0-9a-f]{64}")
 _GIT_COMMIT_RE = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 _UTC_TIMESTAMP_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z")
+_PUBLICATION_RUN_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+_DEFAULT_PUBLICATION_SEED_PATHS = (Path("config"), Path("data/memory"))
 _UNIVERSE_FIELDS = {
     "schema_version",
     "listing_date",
@@ -122,8 +131,222 @@ class AuditCapsulePaths:
     run_receipt: Path
 
 
+@dataclass(frozen=True)
+class _DirectoryBinding:
+    device: int
+    inode: int
+    tree_sha256: str
+
+
+class EpisodePublicationTransaction:
+    """A same-project staging root for constructing one unpublished episode."""
+
+    def __init__(
+        self,
+        project_root: Path,
+        run_id: str,
+        *,
+        seed_paths: Sequence[Path | str] | None = None,
+    ) -> None:
+        self.project_root = _publication_project_root(project_root)
+        self.run_id = _validated_publication_run_id(run_id)
+        staging_parent = self.project_root / ".paper-radio" / "staging"
+        self.staging_root = staging_parent / self.run_id
+        _check_no_symlinks(self.project_root, self.staging_root, "publication staging root")
+        try:
+            self.staging_root.mkdir(parents=True, exist_ok=False)
+        except FileExistsError as error:
+            raise FileExistsError(
+                f"Publication staging transaction already exists and was not modified: {self.staging_root}"
+            ) from error
+        _check_no_symlinks(self.project_root, self.staging_root, "publication staging root")
+        if seed_paths is None:
+            self._copy_tracked_default_inputs()
+        else:
+            self._copy_inputs(seed_paths, missing_ok=False)
+
+    def staged_episode(self, episode_relative: Path | str) -> Path:
+        relative = _validated_episode_relative(episode_relative, "episode_relative")
+        path = self.staging_root / relative
+        _check_no_symlinks(self.project_root, path, "staged episode path")
+        return path
+
+    def copy_inputs(self, paths: Sequence[Path | str]) -> list[Path]:
+        """Copy explicitly declared real-root inputs into the staging project root."""
+
+        return self._copy_inputs(paths, missing_ok=False)
+
+    def _copy_inputs(self, paths: Sequence[Path | str], *, missing_ok: bool) -> list[Path]:
+        copied: list[Path] = []
+        for raw_path in paths:
+            relative = _validated_relative_path(raw_path, "declared input path")
+            source = self.project_root / relative
+            destination = self.staging_root / relative
+            _check_no_symlinks(self.project_root, source, "declared input path")
+            if not source.exists():
+                if missing_ok:
+                    continue
+                raise AuditCapsuleError(f"declared input path is missing: {source}")
+            _assert_regular_tree(source, "declared input path")
+            _check_no_symlinks(self.project_root, destination, "staged input path")
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            _check_no_symlinks(self.project_root, destination.parent, "staged input parent")
+            if source.is_dir():
+                shutil.copytree(source, destination, dirs_exist_ok=True)
+            elif source.is_file():
+                shutil.copy2(source, destination)
+            else:
+                raise AuditCapsuleError(f"declared input path must be a regular file or directory: {source}")
+            _assert_regular_tree(destination, "staged input path")
+            copied.append(destination)
+        return copied
+
+    def _copy_tracked_default_inputs(self) -> list[Path]:
+        copied: list[Path] = []
+        for relative in _git_tracked_default_inputs(self.project_root):
+            source = self.project_root / relative
+            _check_no_symlinks(self.project_root, source, "tracked default input path")
+            if not source.exists():
+                raise AuditCapsuleError(f"tracked default input is missing from the worktree: {source}")
+            _assert_regular_tree(source, "tracked default input path")
+            if not source.is_file():
+                raise AuditCapsuleError(f"tracked default input must be a regular file: {source}")
+            destination = self.staging_root / relative
+            _check_no_symlinks(self.project_root, destination, "staged default input path")
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            _check_no_symlinks(self.project_root, destination.parent, "staged default input parent")
+            shutil.copy2(source, destination)
+            _assert_regular_tree(destination, "staged default input path")
+            copied.append(destination)
+        return copied
+
+    def publish(self, episode_relative: Path | str) -> Path:
+        relative = _validated_episode_relative(episode_relative, "episode_relative")
+        return publish_staged_episode(
+            self.project_root,
+            self.staging_root / relative,
+            relative,
+        )
+
+
 def _has_parent_reference(path: Path) -> bool:
     return ".." in path.parts
+
+
+def _publication_project_root(project_root: Path) -> Path:
+    root = Path(os.path.abspath(project_root))
+    if root.is_symlink():
+        raise AuditCapsuleError("publication project root must not be a symlink")
+    if not root.is_dir():
+        raise AuditCapsuleError(f"publication project root is not a directory: {root}")
+    return root
+
+
+def _validated_publication_run_id(run_id: str) -> str:
+    if not isinstance(run_id, str) or _PUBLICATION_RUN_ID_RE.fullmatch(run_id) is None:
+        raise AuditCapsuleError(
+            "publication run_id must be a single 1-128 character segment containing only "
+            "letters, digits, '.', '_', or '-'"
+        )
+    if run_id in {".", ".."}:
+        raise AuditCapsuleError("publication run_id must not be '.' or '..'")
+    return run_id
+
+
+def _validated_relative_path(raw_path: Path | str, label: str) -> Path:
+    raw_text = str(raw_path)
+    supplied = Path(raw_text)
+    if not raw_text.strip() or supplied.is_absolute():
+        raise AuditCapsuleError(f"{label} must be a nonblank project-relative path")
+    if "\\" in raw_text:
+        raise AuditCapsuleError(f"{label} must use forward-slash project-relative syntax")
+    raw_parts = raw_text.split("/")
+    if ".." in raw_parts:
+        raise AuditCapsuleError(f"{label} must not contain '..'")
+    if any(part in {"", "."} for part in raw_parts):
+        raise AuditCapsuleError(f"{label} must use normalized project-relative syntax")
+    return supplied
+
+
+def _git_tracked_default_inputs(project_root: Path) -> list[Path]:
+    try:
+        top_level_result = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            cwd=project_root,
+            check=False,
+            capture_output=True,
+        )
+    except OSError as error:
+        raise AuditCapsuleError(f"Could not discover tracked default publication inputs with Git: {error}") from error
+    if top_level_result.returncode != 0:
+        detail = os.fsdecode(top_level_result.stderr).strip() or "Git did not identify a worktree"
+        raise AuditCapsuleError(f"Could not discover tracked default publication inputs: {detail}")
+    discovered_root = Path(os.path.abspath(os.fsdecode(top_level_result.stdout).strip()))
+    if not discovered_root.samefile(project_root):
+        raise AuditCapsuleError(
+            f"Could not discover tracked default publication inputs: project root {project_root} "
+            f"does not match Git worktree root {discovered_root}"
+        )
+    try:
+        tracked_result = subprocess.run(
+            [
+                "git",
+                "ls-files",
+                "-z",
+                "--full-name",
+                "--",
+                *[path.as_posix() for path in _DEFAULT_PUBLICATION_SEED_PATHS],
+            ],
+            cwd=project_root,
+            check=False,
+            capture_output=True,
+        )
+    except OSError as error:
+        raise AuditCapsuleError(f"Could not discover tracked default publication inputs with Git: {error}") from error
+    if tracked_result.returncode != 0:
+        detail = os.fsdecode(tracked_result.stderr).strip() or "git ls-files failed"
+        raise AuditCapsuleError(f"Could not discover tracked default publication inputs: {detail}")
+    allowed_roots = set(_DEFAULT_PUBLICATION_SEED_PATHS)
+    discovered: list[Path] = []
+    for raw_path in tracked_result.stdout.split(b"\0"):
+        if not raw_path:
+            continue
+        relative = _validated_relative_path(os.fsdecode(raw_path), "tracked default input path")
+        if not any(relative == root or root in relative.parents for root in allowed_roots):
+            raise AuditCapsuleError(f"Git returned a tracked default input outside the allowlist: {relative}")
+        discovered.append(relative)
+    return sorted(set(discovered), key=lambda path: path.as_posix())
+
+
+def _validated_episode_relative(raw_path: Path | str, label: str) -> Path:
+    relative = _validated_relative_path(raw_path, label)
+    if len(relative.parts) != 3 or relative.parts[0] != "episodes":
+        raise AuditCapsuleError(f"{label} must identify episodes/<listing-date>/<slug>")
+    try:
+        parsed_date = date.fromisoformat(relative.parts[1])
+    except ValueError as error:
+        raise AuditCapsuleError(f"{label} listing date must use YYYY-MM-DD") from error
+    if parsed_date.isoformat() != relative.parts[1]:
+        raise AuditCapsuleError(f"{label} listing date must use canonical YYYY-MM-DD")
+    slug = relative.parts[2]
+    if slug in {"", ".", ".."}:
+        raise AuditCapsuleError(f"{label} slug must be nonblank")
+    return relative
+
+
+def _assert_regular_tree(path: Path, label: str) -> None:
+    if path.is_symlink():
+        raise AuditCapsuleError(f"{label} contains symlink node: {path}")
+    try:
+        metadata = path.stat(follow_symlinks=False)
+    except FileNotFoundError as error:
+        raise AuditCapsuleError(f"{label} is missing: {path}") from error
+    if stat.S_ISREG(metadata.st_mode):
+        return
+    if not stat.S_ISDIR(metadata.st_mode):
+        raise AuditCapsuleError(f"{label} must contain only regular files and directories: {path}")
+    for child in path.iterdir():
+        _assert_regular_tree(child, label)
 
 
 def _check_no_symlinks(project_root: Path, path: Path, label: str) -> None:
@@ -2253,3 +2476,1207 @@ def finalize_audit_capsule(
         lambda: validate_audit_capsule(project_root, episode_path),
     )
     return paths
+
+
+def _publication_final_episode(project_root: Path, final_episode_relative: Path | str) -> tuple[Path, Path]:
+    relative = _validated_episode_relative(final_episode_relative, "final_episode_relative")
+    final_episode = project_root / relative
+    _check_no_symlinks(project_root, final_episode, "final episode path")
+    if final_episode.is_symlink():
+        raise AuditCapsuleError(f"final episode path must not be a symlink: {final_episode}")
+    return relative, final_episode
+
+
+def _publication_staged_episode(
+    project_root: Path,
+    staged_episode: Path | str,
+    expected_relative: Path,
+) -> tuple[Path, Path]:
+    supplied = Path(staged_episode)
+    physical = supplied if supplied.is_absolute() else project_root / supplied
+    physical = Path(os.path.abspath(physical))
+    _check_no_symlinks(project_root, physical, "staged episode path")
+    try:
+        relative_to_project = physical.relative_to(project_root)
+    except ValueError as error:
+        raise AuditCapsuleError("staged episode path is outside project root") from error
+    parts = relative_to_project.parts
+    if len(parts) != 6 or parts[:2] != (".paper-radio", "staging"):
+        raise AuditCapsuleError(
+            "staged episode path must identify .paper-radio/staging/<run-id>/episodes/<listing-date>/<slug>"
+        )
+    _validated_publication_run_id(parts[2])
+    logical_relative = _validated_episode_relative(Path(*parts[3:]), "staged episode logical path")
+    if logical_relative != expected_relative:
+        raise AuditCapsuleError(
+            f"staged episode logical path {logical_relative.as_posix()!r} does not match "
+            f"final episode path {expected_relative.as_posix()!r}"
+        )
+    if not physical.is_dir():
+        raise AuditCapsuleError(f"staged episode is missing or is not a directory: {physical}")
+    _assert_regular_tree(physical, "staged episode path")
+    staging_root = project_root.joinpath(*parts[:3])
+    _check_no_symlinks(project_root, staging_root, "publication staging root")
+    _assert_regular_tree(staging_root, "publication staging root")
+    return staging_root, physical
+
+
+def _validate_episode_for_publication(project_root: Path, episode_relative: Path, label: str) -> None:
+    errors = validate_audit_capsule(project_root, episode_relative)
+    if errors:
+        raise AuditCapsuleError(f"{label} capsule validation failed:\n- " + "\n- ".join(errors))
+
+
+def _anchored_directory_flags() -> int:
+    if not (sys.platform == "darwin" or sys.platform.startswith("linux")):
+        raise AuditCapsuleError(
+            f"Descriptor-anchored atomic episode publication is unsupported on {sys.platform}"
+        )
+    if (
+        not hasattr(os, "O_DIRECTORY")
+        or not hasattr(os, "O_NOFOLLOW")
+        or os.open not in os.supports_dir_fd
+        or os.stat not in os.supports_dir_fd
+        or os.listdir not in os.supports_fd
+    ):
+        raise AuditCapsuleError(
+            f"Descriptor-anchored atomic episode publication is unavailable on {sys.platform}"
+        )
+    return os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+
+
+def _open_anchored_directory(root_fd: int, relative: Path, label: str, flags: int) -> int:
+    current_fd = os.dup(root_fd)
+    try:
+        for part in relative.parts:
+            next_fd = os.open(part, flags, dir_fd=current_fd)
+            os.close(current_fd)
+            current_fd = next_fd
+    except OSError as error:
+        os.close(current_fd)
+        raise AuditCapsuleError(
+            f"Could not open descriptor-anchored {label} directory without following symlinks: "
+            f"{relative}: {error}"
+        ) from error
+    return current_fd
+
+
+def _metadata_identity(metadata: os.stat_result) -> tuple[int, int]:
+    return metadata.st_dev, metadata.st_ino
+
+
+def _metadata_stability(metadata: os.stat_result) -> tuple[int, int, int, int, int, int]:
+    return (
+        metadata.st_dev,
+        metadata.st_ino,
+        metadata.st_mode,
+        metadata.st_size,
+        metadata.st_mtime_ns,
+        metadata.st_ctime_ns,
+    )
+
+
+def _update_directory_fingerprint(digest: Any, directory_fd: int, label: str, flags: int) -> None:
+    before = os.fstat(directory_fd)
+    try:
+        names = sorted(os.listdir(directory_fd), key=os.fsencode)
+    except OSError as error:
+        raise AuditCapsuleError(f"Could not fingerprint {label}: {error}") from error
+    digest.update(b"directory\0")
+    digest.update(stat.S_IMODE(before.st_mode).to_bytes(4, "big"))
+    for name in names:
+        encoded_name = os.fsencode(name)
+        digest.update(len(encoded_name).to_bytes(8, "big"))
+        digest.update(encoded_name)
+        try:
+            metadata = os.stat(name, dir_fd=directory_fd, follow_symlinks=False)
+        except OSError as error:
+            raise AuditCapsuleError(f"Could not fingerprint {label}/{name}: {error}") from error
+        if stat.S_ISDIR(metadata.st_mode):
+            digest.update(b"directory-entry\0")
+            try:
+                child_fd = os.open(name, flags, dir_fd=directory_fd)
+            except OSError as error:
+                raise AuditCapsuleError(f"Could not safely open {label}/{name}: {error}") from error
+            try:
+                if _metadata_identity(os.fstat(child_fd)) != _metadata_identity(metadata):
+                    raise AuditCapsuleError(f"Directory identity changed while fingerprinting {label}/{name}")
+                _update_directory_fingerprint(digest, child_fd, f"{label}/{name}", flags)
+            finally:
+                os.close(child_fd)
+        elif stat.S_ISREG(metadata.st_mode):
+            digest.update(b"file-entry\0")
+            file_flags = (
+                os.O_RDONLY
+                | os.O_NOFOLLOW
+                | os.O_NONBLOCK
+                | getattr(os, "O_CLOEXEC", 0)
+            )
+            try:
+                file_fd = os.open(name, file_flags, dir_fd=directory_fd)
+            except OSError as error:
+                raise AuditCapsuleError(f"Could not safely open {label}/{name}: {error}") from error
+            try:
+                opened = os.fstat(file_fd)
+                if not stat.S_ISREG(opened.st_mode) or _metadata_identity(opened) != _metadata_identity(metadata):
+                    raise AuditCapsuleError(f"File identity changed while fingerprinting {label}/{name}")
+                file_digest = hashlib.sha256()
+                while block := os.read(file_fd, 1024 * 1024):
+                    file_digest.update(block)
+                after = os.fstat(file_fd)
+                if _metadata_stability(after) != _metadata_stability(opened):
+                    raise AuditCapsuleError(f"File changed while fingerprinting {label}/{name}")
+                digest.update(stat.S_IMODE(opened.st_mode).to_bytes(4, "big"))
+                digest.update(opened.st_size.to_bytes(8, "big"))
+                digest.update(file_digest.digest())
+            finally:
+                os.close(file_fd)
+        else:
+            raise AuditCapsuleError(
+                f"Publication content must contain only regular files and directories: {label}/{name}"
+            )
+    try:
+        names_after = sorted(os.listdir(directory_fd), key=os.fsencode)
+        after = os.fstat(directory_fd)
+    except OSError as error:
+        raise AuditCapsuleError(f"Could not finish fingerprinting {label}: {error}") from error
+    if names_after != names or (
+        after.st_dev,
+        after.st_ino,
+        after.st_mtime_ns,
+        after.st_ctime_ns,
+    ) != (
+        before.st_dev,
+        before.st_ino,
+        before.st_mtime_ns,
+        before.st_ctime_ns,
+    ):
+        raise AuditCapsuleError(f"Directory changed while fingerprinting {label}")
+
+
+def _directory_binding_at(
+    parent_fd: int,
+    name: bytes,
+    label: str,
+    flags: int,
+) -> _DirectoryBinding:
+    try:
+        metadata = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+    except OSError as error:
+        raise AuditCapsuleError(f"Could not inspect {label}: {error}") from error
+    if not stat.S_ISDIR(metadata.st_mode):
+        raise AuditCapsuleError(f"{label} must be a directory")
+    try:
+        directory_fd = os.open(name, flags, dir_fd=parent_fd)
+    except OSError as error:
+        raise AuditCapsuleError(f"Could not safely open {label}: {error}") from error
+    try:
+        opened = os.fstat(directory_fd)
+        if _metadata_identity(opened) != _metadata_identity(metadata):
+            raise AuditCapsuleError(f"{label} changed identity before it was fingerprinted")
+        digest = hashlib.sha256()
+        _update_directory_fingerprint(digest, directory_fd, label, flags)
+        after = os.fstat(directory_fd)
+        if _metadata_identity(after) != _metadata_identity(opened):
+            raise AuditCapsuleError(f"{label} changed identity while it was fingerprinted")
+        return _DirectoryBinding(
+            device=opened.st_dev,
+            inode=opened.st_ino,
+            tree_sha256=digest.hexdigest(),
+        )
+    finally:
+        os.close(directory_fd)
+
+
+def _assert_directory_binding(
+    parent_fd: int,
+    name: bytes,
+    expected: _DirectoryBinding,
+    label: str,
+    flags: int,
+) -> None:
+    actual = _directory_binding_at(parent_fd, name, label, flags)
+    if (actual.device, actual.inode) != (expected.device, expected.inode):
+        raise AuditCapsuleError(f"{label} identity changed after validation")
+    if actual.tree_sha256 != expected.tree_sha256:
+        raise AuditCapsuleError(f"{label} content changed after validation")
+
+
+def _assert_child_absent(parent_fd: int, name: bytes, label: str) -> None:
+    try:
+        os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+    except FileNotFoundError:
+        return
+    except OSError as error:
+        raise AuditCapsuleError(f"Could not verify absent {label}: {error}") from error
+    raise AuditCapsuleError(f"{label} appeared before atomic publication")
+
+
+def _capture_directory_binding(project_root: Path, path: Path, label: str) -> _DirectoryBinding:
+    try:
+        relative = path.relative_to(project_root)
+    except ValueError as error:
+        raise AuditCapsuleError(f"{label} is outside the project root") from error
+    flags = _anchored_directory_flags()
+    root_fd = -1
+    parent_fd = -1
+    try:
+        root_fd = os.open(project_root, flags)
+        parent_fd = _open_anchored_directory(root_fd, relative.parent, f"{label} parent", flags)
+        return _directory_binding_at(parent_fd, os.fsencode(relative.name), label, flags)
+    finally:
+        if parent_fd >= 0:
+            os.close(parent_fd)
+        if root_fd >= 0:
+            os.close(root_fd)
+
+
+@contextmanager
+def _publication_lock(project_root: Path) -> Iterator[None]:
+    flags = _anchored_directory_flags()
+    root_fd = -1
+    paper_radio_fd = -1
+    lock_fd = -1
+    try:
+        root_fd = os.open(project_root, flags)
+        paper_radio_fd = _open_anchored_directory(root_fd, Path(".paper-radio"), "publication lock parent", flags)
+        lock_flags = os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+        lock_fd = os.open("publication.lock", lock_flags, 0o600, dir_fd=paper_radio_fd)
+        lock_metadata = os.fstat(lock_fd)
+        if not stat.S_ISREG(lock_metadata.st_mode) or lock_metadata.st_nlink != 1:
+            raise AuditCapsuleError("Publication lock must be a project-owned regular file with one link")
+        fcntl.flock(lock_fd, fcntl.LOCK_EX)
+    except AuditCapsuleError:
+        raise
+    except OSError as error:
+        raise AuditCapsuleError(f"Could not acquire descriptor-anchored publication lock: {error}") from error
+    try:
+        yield
+    finally:
+        if lock_fd >= 0:
+            try:
+                fcntl.flock(lock_fd, fcntl.LOCK_UN)
+            finally:
+                os.close(lock_fd)
+        if paper_radio_fd >= 0:
+            os.close(paper_radio_fd)
+        if root_fd >= 0:
+            os.close(root_fd)
+
+
+@contextmanager
+def _anchored_publication_parents(
+    project_root: Path,
+    source: Path,
+    destination: Path,
+    *,
+    destination_must_exist: bool,
+    expected_source: _DirectoryBinding,
+    expected_destination: _DirectoryBinding | None,
+) -> Iterator[tuple[int, int, bytes, Path, int, bytes, Path]]:
+    try:
+        source_relative = source.relative_to(project_root)
+        destination_relative = destination.relative_to(project_root)
+    except ValueError as error:
+        raise AuditCapsuleError("Atomic publication paths must remain inside the project root") from error
+    flags = _anchored_directory_flags()
+    root_fd = -1
+    source_parent_fd = -1
+    destination_parent_fd = -1
+
+    def close_descriptors() -> None:
+        for descriptor in (destination_parent_fd, source_parent_fd, root_fd):
+            if descriptor >= 0:
+                os.close(descriptor)
+
+    try:
+        root_fd = os.open(project_root, flags)
+        source_parent_fd = _open_anchored_directory(root_fd, source_relative.parent, "source parent", flags)
+        destination_parent_fd = _open_anchored_directory(
+            root_fd,
+            destination_relative.parent,
+            "destination parent",
+            flags,
+        )
+        source_metadata = os.stat(source_relative.name, dir_fd=source_parent_fd, follow_symlinks=False)
+        if not stat.S_ISDIR(source_metadata.st_mode):
+            raise AuditCapsuleError(f"Atomic publication source must be a directory: {source}")
+        if _metadata_identity(source_metadata) != (expected_source.device, expected_source.inode):
+            raise AuditCapsuleError("Validated publication source identity changed before anchoring")
+        try:
+            destination_metadata = os.stat(
+                destination_relative.name,
+                dir_fd=destination_parent_fd,
+                follow_symlinks=False,
+            )
+        except FileNotFoundError:
+            if destination_must_exist:
+                raise AuditCapsuleError(f"Atomic replacement destination is missing: {destination}") from None
+            destination_metadata = None
+        if destination_metadata is not None:
+            if not destination_must_exist:
+                raise FileExistsError(errno.EEXIST, os.strerror(errno.EEXIST), destination)
+            if not stat.S_ISDIR(destination_metadata.st_mode):
+                raise AuditCapsuleError(f"Atomic replacement destination must be a directory: {destination}")
+            if expected_destination is None or _metadata_identity(destination_metadata) != (
+                expected_destination.device,
+                expected_destination.inode,
+            ):
+                raise AuditCapsuleError("Approved replacement destination identity changed before anchoring")
+        if source_metadata.st_dev != os.fstat(destination_parent_fd).st_dev:
+            raise AuditCapsuleError(
+                f"Atomic episode publication requires staging and final paths on the same filesystem: "
+                f"{source} -> {destination.parent}"
+            )
+    except FileExistsError:
+        close_descriptors()
+        raise
+    except OSError as error:
+        close_descriptors()
+        raise AuditCapsuleError(f"Could not anchor atomic episode publication paths: {error}") from error
+    except BaseException:
+        close_descriptors()
+        raise
+    try:
+        yield (
+            root_fd,
+            source_parent_fd,
+            os.fsencode(source_relative.name),
+            source_relative.parent,
+            destination_parent_fd,
+            os.fsencode(destination_relative.name),
+            destination_relative.parent,
+        )
+    finally:
+        close_descriptors()
+
+
+@contextmanager
+def _reopened_publication_parents(
+    project_root: Path,
+    project_root_fd: int,
+    source_parent_relative: Path,
+    source_parent_fd: int,
+    destination_parent_relative: Path,
+    destination_parent_fd: int,
+    flags: int,
+) -> Iterator[tuple[int, int]]:
+    fresh_root_fd = -1
+    fresh_source_parent_fd = -1
+    fresh_destination_parent_fd = -1
+    try:
+        fresh_root_fd = os.open(project_root, flags)
+        if _metadata_identity(os.fstat(fresh_root_fd)) != _metadata_identity(os.fstat(project_root_fd)):
+            raise AuditCapsuleError("Publication project root identity changed before atomic mutation")
+        fresh_source_parent_fd = _open_anchored_directory(
+            fresh_root_fd,
+            source_parent_relative,
+            "reachable source parent",
+            flags,
+        )
+        fresh_destination_parent_fd = _open_anchored_directory(
+            fresh_root_fd,
+            destination_parent_relative,
+            "reachable destination parent",
+            flags,
+        )
+        if _metadata_identity(os.fstat(fresh_source_parent_fd)) != _metadata_identity(os.fstat(source_parent_fd)):
+            raise AuditCapsuleError("Atomic publication source parent is no longer reachable at its project path")
+        if _metadata_identity(os.fstat(fresh_destination_parent_fd)) != _metadata_identity(
+            os.fstat(destination_parent_fd)
+        ):
+            raise AuditCapsuleError("Atomic publication destination parent is no longer reachable at its project path")
+        yield fresh_source_parent_fd, fresh_destination_parent_fd
+    finally:
+        for descriptor in (fresh_destination_parent_fd, fresh_source_parent_fd, fresh_root_fd):
+            if descriptor >= 0:
+                os.close(descriptor)
+
+
+def _verify_mutation_preconditions(
+    *,
+    project_root: Path,
+    project_root_fd: int,
+    source_parent_fd: int,
+    source_name: bytes,
+    source_parent_relative: Path,
+    destination_parent_fd: int,
+    destination_name: bytes,
+    destination_parent_relative: Path,
+    expected_source: _DirectoryBinding,
+    expected_destination: _DirectoryBinding | None,
+    exchange: bool,
+    flags: int,
+) -> None:
+    with _reopened_publication_parents(
+        project_root,
+        project_root_fd,
+        source_parent_relative,
+        source_parent_fd,
+        destination_parent_relative,
+        destination_parent_fd,
+        flags,
+    ) as (fresh_source_parent_fd, fresh_destination_parent_fd):
+        _assert_directory_binding(source_parent_fd, source_name, expected_source, "validated source", flags)
+        _assert_directory_binding(fresh_source_parent_fd, source_name, expected_source, "validated source", flags)
+        if exchange:
+            if expected_destination is None:
+                raise AuditCapsuleError("Atomic replacement requires an approved destination binding")
+            _assert_directory_binding(
+                destination_parent_fd,
+                destination_name,
+                expected_destination,
+                "approved destination",
+                flags,
+            )
+            _assert_directory_binding(
+                fresh_destination_parent_fd,
+                destination_name,
+                expected_destination,
+                "approved destination",
+                flags,
+            )
+        else:
+            _assert_child_absent(destination_parent_fd, destination_name, "publication destination")
+            _assert_child_absent(fresh_destination_parent_fd, destination_name, "publication destination")
+
+
+def _verify_mutation_postconditions(
+    *,
+    project_root: Path,
+    project_root_fd: int,
+    source_parent_fd: int,
+    source_name: bytes,
+    source_parent_relative: Path,
+    destination_parent_fd: int,
+    destination_name: bytes,
+    destination_parent_relative: Path,
+    expected_source: _DirectoryBinding,
+    expected_destination: _DirectoryBinding | None,
+    exchange: bool,
+    flags: int,
+) -> None:
+    with _reopened_publication_parents(
+        project_root,
+        project_root_fd,
+        source_parent_relative,
+        source_parent_fd,
+        destination_parent_relative,
+        destination_parent_fd,
+        flags,
+    ) as (fresh_source_parent_fd, fresh_destination_parent_fd):
+        _assert_directory_binding(
+            destination_parent_fd,
+            destination_name,
+            expected_source,
+            "committed destination",
+            flags,
+        )
+        _assert_directory_binding(
+            fresh_destination_parent_fd,
+            destination_name,
+            expected_source,
+            "committed destination",
+            flags,
+        )
+        if exchange:
+            if expected_destination is None:
+                raise AuditCapsuleError("Atomic replacement lost its approved destination binding")
+            _assert_directory_binding(
+                source_parent_fd,
+                source_name,
+                expected_destination,
+                "exchanged prior destination",
+                flags,
+            )
+            _assert_directory_binding(
+                fresh_source_parent_fd,
+                source_name,
+                expected_destination,
+                "exchanged prior destination",
+                flags,
+            )
+        else:
+            _assert_child_absent(source_parent_fd, source_name, "published source")
+            _assert_child_absent(fresh_source_parent_fd, source_name, "published source")
+
+
+def _native_anchored_rename(
+    project_root: Path,
+    project_root_fd: int,
+    source_parent_fd: int,
+    source_name: bytes,
+    source_parent_relative: Path,
+    destination_parent_fd: int,
+    destination_name: bytes,
+    destination_parent_relative: Path,
+    *,
+    expected_source: _DirectoryBinding,
+    expected_destination: _DirectoryBinding | None,
+    exchange: bool,
+) -> None:
+    anchored_flags = _anchored_directory_flags()
+    _verify_mutation_preconditions(
+        project_root=project_root,
+        project_root_fd=project_root_fd,
+        source_parent_fd=source_parent_fd,
+        source_name=source_name,
+        source_parent_relative=source_parent_relative,
+        destination_parent_fd=destination_parent_fd,
+        destination_name=destination_name,
+        destination_parent_relative=destination_parent_relative,
+        expected_source=expected_source,
+        expected_destination=expected_destination,
+        exchange=exchange,
+        flags=anchored_flags,
+    )
+    libc = ctypes.CDLL(None, use_errno=True)
+    if sys.platform == "darwin":
+        try:
+            rename_function = libc.renameatx_np
+        except AttributeError as error:
+            raise AuditCapsuleError(
+                "Descriptor-anchored atomic episode publication is unavailable on this macOS system"
+            ) from error
+        rename_function.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+        rename_function.restype = ctypes.c_int
+        flags = 0x00000002 if exchange else 0x00000004
+    elif sys.platform.startswith("linux"):
+        try:
+            rename_function = libc.renameat2
+        except AttributeError as error:
+            raise AuditCapsuleError(
+                "Descriptor-anchored atomic episode publication is unavailable on this Linux system"
+            ) from error
+        rename_function.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+        rename_function.restype = ctypes.c_int
+        flags = 0x00000002 if exchange else 0x00000001
+    else:
+        raise AuditCapsuleError(
+            f"Descriptor-anchored atomic episode publication is unsupported on {sys.platform}"
+        )
+    result = rename_function(
+        source_parent_fd,
+        source_name,
+        destination_parent_fd,
+        destination_name,
+        flags,
+    )
+    if result != 0:
+        error_number = ctypes.get_errno()
+        if not exchange and error_number in {errno.EEXIST, errno.ENOTEMPTY}:
+            raise FileExistsError(error_number, os.strerror(error_number), os.fsdecode(destination_name))
+        unavailable_errors = {errno.ENOSYS, errno.EINVAL}
+        for name in ("ENOTSUP", "EOPNOTSUPP"):
+            if hasattr(errno, name):
+                unavailable_errors.add(getattr(errno, name))
+        if error_number in unavailable_errors:
+            raise AuditCapsuleError(
+                f"Descriptor-anchored atomic {'exchange' if exchange else 'no-replace publication'} "
+                f"is unavailable on {sys.platform}"
+            )
+        raise OSError(error_number, os.strerror(error_number), os.fsdecode(destination_name))
+    _verify_mutation_postconditions(
+        project_root=project_root,
+        project_root_fd=project_root_fd,
+        source_parent_fd=source_parent_fd,
+        source_name=source_name,
+        source_parent_relative=source_parent_relative,
+        destination_parent_fd=destination_parent_fd,
+        destination_name=destination_name,
+        destination_parent_relative=destination_parent_relative,
+        expected_source=expected_source,
+        expected_destination=expected_destination,
+        exchange=exchange,
+        flags=anchored_flags,
+    )
+
+
+def _rename_directory_no_replace(
+    project_root: Path,
+    source: Path,
+    destination: Path,
+    *,
+    expected_source: _DirectoryBinding,
+) -> None:
+    with _anchored_publication_parents(
+        project_root,
+        source,
+        destination,
+        destination_must_exist=False,
+        expected_source=expected_source,
+        expected_destination=None,
+    ) as (
+        project_root_fd,
+        source_parent_fd,
+        source_name,
+        source_parent_relative,
+        destination_parent_fd,
+        destination_name,
+        destination_parent_relative,
+    ):
+        _native_anchored_rename(
+            project_root,
+            project_root_fd,
+            source_parent_fd,
+            source_name,
+            source_parent_relative,
+            destination_parent_fd,
+            destination_name,
+            destination_parent_relative,
+            expected_source=expected_source,
+            expected_destination=None,
+            exchange=False,
+        )
+
+
+def _exchange_directories(
+    project_root: Path,
+    source: Path,
+    destination: Path,
+    *,
+    expected_source: _DirectoryBinding,
+    expected_destination: _DirectoryBinding,
+) -> None:
+    with _anchored_publication_parents(
+        project_root,
+        source,
+        destination,
+        destination_must_exist=True,
+        expected_source=expected_source,
+        expected_destination=expected_destination,
+    ) as (
+        project_root_fd,
+        source_parent_fd,
+        source_name,
+        source_parent_relative,
+        destination_parent_fd,
+        destination_name,
+        destination_parent_relative,
+    ):
+        _native_anchored_rename(
+            project_root,
+            project_root_fd,
+            source_parent_fd,
+            source_name,
+            source_parent_relative,
+            destination_parent_fd,
+            destination_name,
+            destination_parent_relative,
+            expected_source=expected_source,
+            expected_destination=expected_destination,
+            exchange=True,
+        )
+
+
+def _remove_successful_transaction(project_root: Path, staging_root: Path) -> None:
+    if not staging_root.exists():
+        return
+    _check_no_symlinks(project_root, staging_root, "publication staging root")
+    _assert_regular_tree(staging_root, "publication staging root")
+    shutil.rmtree(staging_root)
+    staging_parent = project_root / ".paper-radio" / "staging"
+    paper_radio_root = project_root / ".paper-radio"
+    for empty_directory in (staging_parent, paper_radio_root):
+        try:
+            empty_directory.rmdir()
+        except OSError:
+            break
+
+
+def _cleanup_after_committed_publication(
+    project_root: Path,
+    staging_root: Path,
+    final_episode: Path,
+    operation: str,
+) -> None:
+    try:
+        _remove_successful_transaction(project_root, staging_root)
+    except Exception as error:
+        warnings.warn(
+            f"Episode {operation} committed at {final_episode}; cleanup failed, so leftover staging is retained "
+            f"for inspection at {staging_root}: {error}",
+            RuntimeWarning,
+            stacklevel=2,
+        )
+
+
+def publish_staged_episode(
+    project_root: Path,
+    staged_episode: Path | str,
+    final_episode_relative: Path | str,
+) -> Path:
+    """Validate and atomically publish a new episode without replacement."""
+
+    project = _publication_project_root(project_root)
+    with _publication_lock(project):
+        logical_episode, final_episode = _publication_final_episode(project, final_episode_relative)
+        if final_episode.exists():
+            raise FileExistsError(
+                f"Episode is already published at {final_episode}; use explicit replacement to change it"
+            )
+        staging_root, physical_staged_episode = _publication_staged_episode(
+            project,
+            staged_episode,
+            logical_episode,
+        )
+        _validate_episode_for_publication(staging_root, logical_episode, "staged episode")
+        expected_source = _capture_directory_binding(project, physical_staged_episode, "validated source")
+        final_episode.parent.mkdir(parents=True, exist_ok=True)
+        _check_no_symlinks(project, final_episode.parent, "final episode parent")
+        if final_episode.exists() or final_episode.is_symlink():
+            raise FileExistsError(
+                f"Episode is already published at {final_episode}; use explicit replacement to change it"
+            )
+        try:
+            _rename_directory_no_replace(
+                project,
+                physical_staged_episode,
+                final_episode,
+                expected_source=expected_source,
+            )
+        except FileExistsError as error:
+            raise FileExistsError(
+                f"Episode is already published at {final_episode}; use explicit replacement to change it"
+            ) from error
+        except OSError as error:
+            raise RuntimeError(
+                f"Failed to atomically publish staged episode {physical_staged_episode}: {error}"
+            ) from error
+        _cleanup_after_committed_publication(project, staging_root, final_episode, "publication")
+    return final_episode
+
+
+def _replacement_json(project_root: Path, episode: Path, label: str) -> tuple[Mapping[str, Any], list[str]]:
+    audit = episode / "audit"
+    universe = _mapping(
+        _parse_json_bytes(
+            _read_regular_bytes(project_root, audit / "candidate_universe.json", f"{label} candidate universe"),
+            f"{label} candidate universe",
+        ),
+        f"{label} candidate universe",
+    )
+    snapshots = _parse_json_bytes(
+        _read_regular_bytes(project_root, audit / "reviewed_papers.json", f"{label} reviewed papers"),
+        f"{label} reviewed papers",
+    )
+    selection = _mapping(
+        _parse_json_bytes(
+            _read_regular_bytes(project_root, audit / "episode_selection.json", f"{label} selection"),
+            f"{label} selection",
+        ),
+        f"{label} selection",
+    )
+    candidate_rows = universe.get("papers", [])
+    candidate_ids = sorted(
+        str(row["paper_id"])
+        for row in candidate_rows
+        if isinstance(row, Mapping) and isinstance(row.get("paper_id"), str)
+    )
+    snapshot_rows = snapshots if isinstance(snapshots, list) else []
+    reviewed_ids = sorted(
+        str(row["paper_id"])
+        for row in snapshot_rows
+        if isinstance(row, Mapping) and isinstance(row.get("paper_id"), str)
+    )
+    return {
+        "universe": universe,
+        "snapshots": snapshot_rows,
+        "selection": selection,
+        "episode": episode,
+    }, [*candidate_ids, "", *reviewed_ids]
+
+
+def _rows_by_paper_id(value: object) -> dict[str, Mapping[str, Any]]:
+    rows = value if isinstance(value, list) else []
+    indexed = {
+        str(row["paper_id"]): row
+        for row in rows
+        if isinstance(row, Mapping) and isinstance(row.get("paper_id"), str)
+    }
+    return {paper_id: indexed[paper_id] for paper_id in sorted(indexed)}
+
+
+def _reviewed_evidence(project_root: Path, episode: Path, snapshots: object) -> dict[str, object]:
+    snapshot_rows = _rows_by_paper_id(snapshots)
+    review_rows: dict[str, object] = {}
+    for review_path in sorted((episode / "audit" / "reviews").glob("*.json")):
+        review = _parse_json_bytes(
+            _read_regular_bytes(project_root, review_path, "replacement review evidence"),
+            "replacement review evidence",
+        )
+        if isinstance(review, Mapping) and isinstance(review.get("paper_id"), str):
+            review_rows[str(review["paper_id"])] = review
+    review_rows = {paper_id: review_rows[paper_id] for paper_id in sorted(review_rows)}
+    paper_ids = sorted(set(snapshot_rows) | set(review_rows))
+    papers = {
+        paper_id: {
+            "snapshot_sha256": _canonical_sha256(snapshot_rows[paper_id]) if paper_id in snapshot_rows else None,
+            "review_sha256": _canonical_sha256(review_rows[paper_id]) if paper_id in review_rows else None,
+        }
+        for paper_id in paper_ids
+    }
+    return {
+        "snapshots_sha256": _canonical_sha256(snapshot_rows),
+        "reviews_sha256": _canonical_sha256(review_rows),
+        "papers": papers,
+    }
+
+
+def _row_paper_ids(value: object, field: str) -> list[str]:
+    rows = value.get(field, []) if isinstance(value, Mapping) else []
+    if not isinstance(rows, list):
+        return []
+    return sorted(
+        str(row["paper_id"])
+        for row in rows
+        if isinstance(row, Mapping) and isinstance(row.get("paper_id"), str)
+    )
+
+
+def _structured_episode_scores(project_root: Path, episode: Path, selection: Mapping[str, Any]) -> dict[str, object]:
+    scores: dict[str, dict[str, dict[str, int | float]]] = {}
+    for field in ("selected_papers", "rejected_papers"):
+        rows = selection.get(field, [])
+        if not isinstance(rows, list):
+            continue
+        for row in rows:
+            if not isinstance(row, Mapping) or not isinstance(row.get("paper_id"), str):
+                continue
+            structured = {
+                str(key): value
+                for key, value in row.items()
+                if str(key).endswith("_score")
+                and isinstance(value, int | float)
+                and not isinstance(value, bool)
+            }
+            if structured:
+                scores.setdefault(str(row["paper_id"]), {})["selection"] = structured
+    reviews_dir = episode / "audit" / "reviews"
+    for review_path in sorted(reviews_dir.glob("*.json")):
+        review = _parse_json_bytes(
+            _read_regular_bytes(project_root, review_path, "replacement review"),
+            "replacement review",
+        )
+        if not isinstance(review, Mapping) or not isinstance(review.get("paper_id"), str):
+            continue
+        structured = {
+            str(key): value
+            for key, value in review.items()
+            if str(key).endswith("_score")
+            and isinstance(value, int | float)
+            and not isinstance(value, bool)
+        }
+        if structured:
+            scores.setdefault(str(review["paper_id"]), {})["review"] = structured
+    return {paper_id: scores[paper_id] for paper_id in sorted(scores)}
+
+
+def _set_diff(before: list[str], after: list[str]) -> dict[str, object]:
+    before_set = set(before)
+    after_set = set(after)
+    return {
+        "before_ids": before,
+        "after_ids": after,
+        "added_ids": sorted(after_set - before_set),
+        "removed_ids": sorted(before_set - after_set),
+        "changed": before != after,
+    }
+
+
+def _write_replacement_diff(project_root: Path, diff_path: Path | str, value: Mapping[str, object]) -> Path:
+    relative = _validated_relative_path(diff_path, "replacement diff path")
+    namespace = Path(".paper-radio/replacement-diffs")
+    if len(relative.parts) <= len(namespace.parts) or relative.parts[: len(namespace.parts)] != namespace.parts:
+        raise AuditCapsuleError(
+            "replacement diff path must identify a file beneath .paper-radio/replacement-diffs"
+        )
+    output = project_root / relative
+    flags = _anchored_directory_flags()
+    opened_descriptors: list[int] = []
+    temporary_name: str | None = None
+    parent_fd = -1
+    try:
+        root_fd = os.open(project_root, flags)
+        opened_descriptors.append(root_fd)
+        current_fd = _open_anchored_directory(root_fd, Path(".paper-radio"), "replacement diff root", flags)
+        opened_descriptors.append(current_fd)
+        for part in relative.parent.parts[1:]:
+            try:
+                os.mkdir(part, mode=0o700, dir_fd=current_fd)
+            except FileExistsError:
+                pass
+            try:
+                next_fd = os.open(part, flags, dir_fd=current_fd)
+            except OSError as error:
+                raise AuditCapsuleError(
+                    f"replacement diff path contains an unsafe parent component {part!r}: {error}"
+                ) from error
+            opened_descriptors.append(next_fd)
+            current_fd = next_fd
+        parent_fd = current_fd
+        target_name = relative.name
+        try:
+            target_metadata = os.stat(target_name, dir_fd=parent_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            target_metadata = None
+        if target_metadata is not None and (
+            not stat.S_ISREG(target_metadata.st_mode) or target_metadata.st_nlink != 1
+        ):
+            raise AuditCapsuleError(
+                f"replacement diff path must be a non-aliased regular file or absent: {output}"
+            )
+        temporary_flags = (
+            os.O_WRONLY
+            | os.O_CREAT
+            | os.O_EXCL
+            | os.O_NOFOLLOW
+            | getattr(os, "O_CLOEXEC", 0)
+        )
+        for _attempt in range(100):
+            candidate = f".{target_name}.{secrets.token_hex(8)}.tmp"
+            try:
+                temporary_fd = os.open(candidate, temporary_flags, 0o600, dir_fd=parent_fd)
+            except FileExistsError:
+                continue
+            temporary_name = candidate
+            break
+        else:
+            raise AuditCapsuleError(f"Could not allocate a temporary replacement diff beside {output}")
+        try:
+            contents = memoryview(_json_bytes(value))
+            while contents:
+                written = os.write(temporary_fd, contents)
+                contents = contents[written:]
+            os.fsync(temporary_fd)
+            temporary_metadata = os.fstat(temporary_fd)
+        finally:
+            os.close(temporary_fd)
+
+        fresh_root_fd = os.open(project_root, flags)
+        try:
+            if _metadata_identity(os.fstat(fresh_root_fd)) != _metadata_identity(os.fstat(root_fd)):
+                raise AuditCapsuleError("replacement diff project root changed before atomic write")
+            fresh_parent_fd = _open_anchored_directory(
+                fresh_root_fd,
+                relative.parent,
+                "reachable replacement diff parent",
+                flags,
+            )
+            try:
+                if _metadata_identity(os.fstat(fresh_parent_fd)) != _metadata_identity(os.fstat(parent_fd)):
+                    raise AuditCapsuleError(
+                        "replacement diff parent is no longer reachable at its project path"
+                    )
+            finally:
+                os.close(fresh_parent_fd)
+        finally:
+            os.close(fresh_root_fd)
+
+        os.replace(
+            temporary_name,
+            target_name,
+            src_dir_fd=parent_fd,
+            dst_dir_fd=parent_fd,
+        )
+        temporary_name = None
+        committed_metadata = os.stat(target_name, dir_fd=parent_fd, follow_symlinks=False)
+        if _metadata_identity(committed_metadata) != _metadata_identity(temporary_metadata):
+            raise AuditCapsuleError("replacement diff target identity changed during atomic write")
+        os.fsync(parent_fd)
+        _check_no_symlinks(project_root, output, "replacement diff path")
+        return output
+    finally:
+        if temporary_name is not None and parent_fd >= 0:
+            try:
+                os.unlink(temporary_name, dir_fd=parent_fd)
+            except FileNotFoundError:
+                pass
+        for descriptor in reversed(opened_descriptors):
+            os.close(descriptor)
+
+
+def _prepare_episode_replacement_unlocked(
+    project_root: Path,
+    staged_episode: Path | str,
+    final_episode_relative: Path | str,
+    *,
+    diff_path: Path | str | None = None,
+) -> dict[str, object]:
+    """Validate staged and current episodes and produce a deterministic replacement diff."""
+
+    project = _publication_project_root(project_root)
+    logical_episode, final_episode = _publication_final_episode(project, final_episode_relative)
+    if not final_episode.is_dir():
+        raise FileNotFoundError(f"Existing episode required for explicit replacement: {final_episode}")
+    staging_root, physical_staged_episode = _publication_staged_episode(
+        project,
+        staged_episode,
+        logical_episode,
+    )
+    _validate_episode_for_publication(project, logical_episode, "existing episode")
+    _validate_episode_for_publication(staging_root, logical_episode, "staged episode")
+    before_values, before_ids = _replacement_json(project, final_episode, "existing")
+    after_values, after_ids = _replacement_json(staging_root, physical_staged_episode, "staged")
+    before_candidates, before_reviewed = before_ids[: before_ids.index("")], before_ids[before_ids.index("") + 1 :]
+    after_candidates, after_reviewed = after_ids[: after_ids.index("")], after_ids[after_ids.index("") + 1 :]
+    before_selection = _mapping(before_values["selection"], "existing selection")
+    after_selection = _mapping(after_values["selection"], "staged selection")
+    before_selected = _row_paper_ids(before_selection, "selected_papers")
+    after_selected = _row_paper_ids(after_selection, "selected_papers")
+    before_rejected = _row_paper_ids(before_selection, "rejected_papers")
+    after_rejected = _row_paper_ids(after_selection, "rejected_papers")
+    before_scores = _structured_episode_scores(project, final_episode, before_selection)
+    after_scores = _structured_episode_scores(staging_root, physical_staged_episode, after_selection)
+    before_universe = _mapping(before_values["universe"], "existing universe")
+    after_universe = _mapping(after_values["universe"], "staged universe")
+    before_candidate_rows = _rows_by_paper_id(before_universe.get("papers"))
+    after_candidate_rows = _rows_by_paper_id(after_universe.get("papers"))
+    changed_candidate_ids = sorted(
+        paper_id
+        for paper_id in set(before_candidate_rows) & set(after_candidate_rows)
+        if before_candidate_rows[paper_id] != after_candidate_rows[paper_id]
+    )
+    before_universe_metadata = {
+        str(key): value
+        for key, value in before_universe.items()
+        if key not in {"papers", "candidate_id_rows_sha256"}
+    }
+    after_universe_metadata = {
+        str(key): value
+        for key, value in after_universe.items()
+        if key not in {"papers", "candidate_id_rows_sha256"}
+    }
+    before_universe_sha = _canonical_sha256(before_universe)
+    after_universe_sha = _canonical_sha256(after_universe)
+    candidate_membership = _set_diff(before_candidates, after_candidates)
+    before_reviewed_evidence = _reviewed_evidence(project, final_episode, before_values["snapshots"])
+    after_reviewed_evidence = _reviewed_evidence(
+        staging_root,
+        physical_staged_episode,
+        after_values["snapshots"],
+    )
+    before_reviewed_papers = cast(dict[str, object], before_reviewed_evidence["papers"])
+    after_reviewed_papers = cast(dict[str, object], after_reviewed_evidence["papers"])
+    changed_reviewed_ids = sorted(
+        paper_id
+        for paper_id in set(before_reviewed_papers) & set(after_reviewed_papers)
+        if before_reviewed_papers[paper_id] != after_reviewed_papers[paper_id]
+    )
+    before_reviewed_sha = _canonical_sha256(before_reviewed_evidence)
+    after_reviewed_sha = _canonical_sha256(after_reviewed_evidence)
+    reviewed_membership = _set_diff(before_reviewed, after_reviewed)
+    before_dossier = final_episode / "notebooklm_bundle" / "research_dossier.md"
+    after_dossier = physical_staged_episode / "notebooklm_bundle" / "research_dossier.md"
+    before_dossier_sha = _safe_file_sha256(project, before_dossier, "existing dossier")
+    after_dossier_sha = _safe_file_sha256(staging_root, after_dossier, "staged dossier")
+    diff: dict[str, object] = {
+        "schema_version": 1,
+        "episode_path": logical_episode.as_posix(),
+        "candidate_universe": {
+            **candidate_membership,
+            "membership_changed": candidate_membership["changed"],
+            "before_sha256": before_universe_sha,
+            "after_sha256": after_universe_sha,
+            "content_changed": before_universe_sha != after_universe_sha,
+            "changed_candidate_ids": changed_candidate_ids,
+            "metadata_changed": before_universe_metadata != after_universe_metadata,
+            "changed": candidate_membership["changed"] or before_universe_sha != after_universe_sha,
+            "before_count": len(before_candidates),
+            "after_count": len(after_candidates),
+        },
+        "reviewed_papers": {
+            **reviewed_membership,
+            "membership_changed": reviewed_membership["changed"],
+            "before_sha256": before_reviewed_sha,
+            "after_sha256": after_reviewed_sha,
+            "content_changed": before_reviewed_sha != after_reviewed_sha,
+            "before_snapshots_sha256": before_reviewed_evidence["snapshots_sha256"],
+            "after_snapshots_sha256": after_reviewed_evidence["snapshots_sha256"],
+            "before_reviews_sha256": before_reviewed_evidence["reviews_sha256"],
+            "after_reviews_sha256": after_reviewed_evidence["reviews_sha256"],
+            "changed_paper_ids": changed_reviewed_ids,
+            "changed": reviewed_membership["changed"] or before_reviewed_sha != after_reviewed_sha,
+        },
+        "selection": {
+            "selected": _set_diff(before_selected, after_selected),
+            "rejected": _set_diff(before_rejected, after_rejected),
+            "scores": {
+                "before": before_scores,
+                "after": after_scores,
+                "changed": before_scores != after_scores,
+            },
+        },
+        "dossier": {
+            "before_sha256": before_dossier_sha,
+            "after_sha256": after_dossier_sha,
+            "content_changed": before_dossier_sha != after_dossier_sha,
+        },
+    }
+    if diff_path is not None:
+        _write_replacement_diff(project, diff_path, diff)
+    return diff
+
+
+def prepare_episode_replacement(
+    project_root: Path,
+    staged_episode: Path | str,
+    final_episode_relative: Path | str,
+    *,
+    diff_path: Path | str | None = None,
+) -> dict[str, object]:
+    """Validate staged and current episodes and produce a deterministic replacement diff."""
+
+    project = _publication_project_root(project_root)
+    with _publication_lock(project):
+        return _prepare_episode_replacement_unlocked(
+            project,
+            staged_episode,
+            final_episode_relative,
+            diff_path=diff_path,
+        )
+
+
+def publish_replacement_episode(
+    project_root: Path,
+    staged_episode: Path | str,
+    final_episode_relative: Path | str,
+    *,
+    approved: bool,
+    diff_path: Path | str | None = None,
+) -> dict[str, object] | Path:
+    """Preview or explicitly approve a descriptor-anchored atomic episode exchange."""
+
+    project = _publication_project_root(project_root)
+    with _publication_lock(project):
+        diff = _prepare_episode_replacement_unlocked(
+            project,
+            staged_episode,
+            final_episode_relative,
+            diff_path=diff_path,
+        )
+        if not approved:
+            return diff
+        logical_episode, final_episode = _publication_final_episode(project, final_episode_relative)
+        staging_root, physical_staged_episode = _publication_staged_episode(
+            project,
+            staged_episode,
+            logical_episode,
+        )
+        expected_source = _capture_directory_binding(project, physical_staged_episode, "validated source")
+        expected_destination = _capture_directory_binding(project, final_episode, "approved destination")
+        try:
+            _exchange_directories(
+                project,
+                physical_staged_episode,
+                final_episode,
+                expected_source=expected_source,
+                expected_destination=expected_destination,
+            )
+        except OSError as error:
+            raise RuntimeError(
+                f"Failed to atomically exchange staged episode {physical_staged_episode}; "
+                f"no replacement was committed: {error}"
+            ) from error
+        _cleanup_after_committed_publication(project, staging_root, final_episode, "replacement")
+        return final_episode

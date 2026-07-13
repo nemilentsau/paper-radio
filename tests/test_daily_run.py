@@ -1,6 +1,10 @@
 import json
+import os
+import shutil
+import subprocess
 import tempfile
 import unittest
+from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import patch
 
@@ -13,7 +17,14 @@ from paper_radio.discovery.applied_assessment import (
     build_applied_candidate_pool,
     write_applied_assessment_job_manifests,
 )
+from paper_radio.episodes.audit_capsule import (
+    AuditCapsuleError,
+    EpisodePublicationTransaction,
+    finalize_audit_capsule,
+    validate_audit_capsule,
+)
 from paper_radio.episodes.daily import (
+    DailyRunReport,
     _ensure_applied_pool,
     _ensure_candidate_shortlist,
     _ensure_reviews,
@@ -27,6 +38,7 @@ from paper_radio.episodes.daily import (
 from paper_radio.episodes.planning import EpisodeJobPlan
 from paper_radio.records.candidates import CandidatePaths
 from paper_radio.records.papers import PaperRecord, write_paper_record
+from tests.test_audit_capsule import AuditCapsuleFixture
 
 
 def make_paper(paper_id: str) -> PaperRecord:
@@ -160,10 +172,11 @@ class DailyRunTest(unittest.TestCase):
                     expected_run_date: str = run_date,
                     expected_slug: str = episode_slug,
                     expected_job_id: str = episode_selection_job_id,
-                    expected_root: Path = root,
                     expected_paper_ids: list[str] = paper_ids,
                     **kwargs,
                 ):
+                    staging_root = kwargs["root"]
+                    self.assertIn(".paper-radio/staging", staging_root.as_posix())
                     self.assertEqual(
                         kwargs["episode_path"],
                         Path("episodes") / expected_run_date / expected_slug,
@@ -172,13 +185,19 @@ class DailyRunTest(unittest.TestCase):
                         kwargs["episode_id"],
                         f"episode-{expected_run_date}-{expected_slug.replace('_', '-')}",
                     )
+                    output_path = staging_root / kwargs["episode_path"] / "episode_selection.json"
+                    output_path.parent.mkdir(parents=True, exist_ok=True)
+                    output_path.write_text("{}\n", encoding="utf-8")
                     return (
                         expected_job_id,
-                        expected_root
-                        / f"episodes/{expected_run_date}/{expected_slug}/episode_selection.json",
+                        output_path,
                         False,
                         expected_paper_ids[:1],
                     )
+
+                def fake_reviews(actual_root: Path, actual_paper_ids: list[str], agent: str) -> None:
+                    for paper_id in actual_paper_ids:
+                        self.write_review_record(actual_root, paper_id)
 
                 with (
                     patch(
@@ -195,7 +214,7 @@ class DailyRunTest(unittest.TestCase):
                     ),
                     patch("paper_radio.episodes.daily._ensure_sources", return_value=[]),
                     patch("paper_radio.episodes.daily.write_review_job_manifest"),
-                    patch("paper_radio.episodes.daily._ensure_reviews"),
+                    patch("paper_radio.episodes.daily._ensure_reviews", side_effect=fake_reviews),
                     patch("paper_radio.episodes.daily.validate_reviews_ready"),
                     patch(
                         "paper_radio.episodes.daily._ensure_episode_selection",
@@ -204,6 +223,10 @@ class DailyRunTest(unittest.TestCase):
                     patch("paper_radio.episodes.daily.create_episode_manifest"),
                     patch("paper_radio.episodes.daily.write_episode_job_manifests") as plan_episode,
                     patch("paper_radio.episodes.daily.run_episode", return_value=[]),
+                    patch(
+                        "paper_radio.episodes.daily.publish_staged_episode",
+                        side_effect=self.publish_unvalidated_test_episode,
+                    ),
                 ):
                     plan_episode.return_value = EpisodeJobPlan(
                         review_job_ids=[f"review-{paper_ids[0]}"],
@@ -470,7 +493,21 @@ class DailyRunTest(unittest.TestCase):
             encoding="utf-8",
         )
         (candidate_dir / f"{source}.md").write_text("# candidates\n", encoding="utf-8")
+        self.initialize_publication_seed_repository(root)
         return candidate_path
+
+    def initialize_publication_seed_repository(self, root: Path) -> None:
+        if not (root / ".git").exists():
+            subprocess.run(["git", "init"], cwd=root, check=True, capture_output=True, text=True)
+        seed_roots = [relative for relative in (Path("config"), Path("data/memory")) if (root / relative).exists()]
+        if seed_roots:
+            subprocess.run(
+                ["git", "add", "--", *[path.as_posix() for path in seed_roots]],
+                cwd=root,
+                check=True,
+                capture_output=True,
+                text=True,
+            )
 
     def write_applied_candidates(
         self,
@@ -748,6 +785,234 @@ class DailyRunTest(unittest.TestCase):
             ),
         )
 
+    def publish_unvalidated_test_episode(
+        self,
+        project_root: Path,
+        staged_episode: Path | str,
+        final_episode_relative: Path | str,
+    ) -> Path:
+        staged = Path(staged_episode)
+        final_episode = project_root / Path(final_episode_relative)
+        final_episode.parent.mkdir(parents=True, exist_ok=True)
+        os.replace(staged, final_episode)
+        staging_root = staged.parents[2]
+        shutil.rmtree(staging_root)
+        return final_episode
+
+    def run_transactional_daily_fixture(
+        self,
+        root: Path,
+        episode_assembler: Callable[
+            [Path, Path, str, str, list[str], str],
+            tuple[EpisodeJobPlan, list[list[str]]],
+        ],
+    ) -> DailyRunReport:
+        listing_date = "2026-07-10"
+        episode_slug = "01_frontier_ml_roundup"
+        title = "Frontier ML roundup for July 10"
+        episode_type = "frontier_ml_roundup"
+        paper_ids = ["arxiv-2607.00001", "arxiv-2607.00002"] + [
+            f"arxiv-2607.100{index:02d}" for index in range(8)
+        ]
+        schedule = root / "config/arxiv_announcement_schedule.yaml"
+        schedule.parent.mkdir(parents=True, exist_ok=True)
+        schedule.write_text(
+            'timezone: "America/New_York"\ncutoff: "14:00"\nclosed_announcement_dates: []\nlisting_overrides: {}\n',
+            encoding="utf-8",
+        )
+        candidate_path = self.write_candidates(root, listing_date, paper_ids)
+
+        def fake_run_job(manifest_path: Path, job_id: str, agent: str, *, root: Path):
+            if job_id == "candidate-shortlist-2026-07-10-arxiv":
+                self.write_shortlist_record(
+                    root,
+                    listing_date,
+                    "arxiv",
+                    paper_ids,
+                    episode_type=episode_type,
+                )
+                return []
+            if job_id.startswith("review-"):
+                self.write_review_record(root, job_id.removeprefix("review-"))
+                return []
+            if job_id == "episode-2026-07-10-01-frontier-ml-roundup-selection":
+                self.assertIn(".paper-radio/staging", root.as_posix())
+                self.write_episode_selection_record(
+                    root,
+                    listing_date,
+                    episode_slug,
+                    title,
+                    episode_type,
+                    paper_ids,
+                    [paper_ids[0]],
+                    max_selected=10,
+                )
+                return []
+            raise AssertionError(f"unexpected job {job_id}")
+
+        with (
+            patch("paper_radio.episodes.daily.run_job", side_effect=fake_run_job),
+            patch("paper_radio.episodes.daily.fetch_paper_source", side_effect=self.fake_fetch_source),
+        ):
+            return run_daily(
+                root=root,
+                run_date="2026-07-13",
+                listing_date=listing_date,
+                candidate_path=candidate_path,
+                episode_slug=episode_slug,
+                title=title,
+                episode_type=episode_type,
+                agent="codex",
+                skip_enrichment=True,
+                episode_assembler=episode_assembler,
+            )
+
+    def test_run_daily_publishes_only_after_real_staged_capsule_validation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            logical_episode = Path("episodes/2026-07-10/01_frontier_ml_roundup")
+            staged_tree: dict[str, bytes] = {}
+
+            def assemble(
+                staging_root: Path,
+                episode_path: Path,
+                title: str,
+                episode_type: str,
+                selected_ids: list[str],
+                agent: str,
+            ) -> tuple[EpisodeJobPlan, list[list[str]]]:
+                self.assertEqual(episode_path, logical_episode)
+                self.assertEqual(title, "Frontier ML roundup for July 10")
+                self.assertEqual(episode_type, "frontier_ml_roundup")
+                self.assertEqual(selected_ids, ["arxiv-2607.00001"])
+                self.assertEqual(agent, "codex")
+                self.assertFalse((root / logical_episode).exists())
+                fixture = AuditCapsuleFixture(staging_root)
+                fixture.stage()
+                fixture.write_downstream()
+                summary, usage_path = fixture.usage()
+                finalize_audit_capsule(
+                    staging_root,
+                    logical_episode,
+                    summary,
+                    usage_path,
+                    agent,
+                )
+                staged_tree.update(
+                    {
+                        path.relative_to(fixture.episode).as_posix(): path.read_bytes()
+                        for path in fixture.episode.rglob("*")
+                        if path.is_file()
+                    }
+                )
+                return (
+                    EpisodeJobPlan(
+                        review_job_ids=["review-arxiv-2607.00001"],
+                        source_dossier_job_id="episode-2026-07-10-01-frontier-ml-roundup-dossier",
+                    ),
+                    [],
+                )
+
+            report = self.run_transactional_daily_fixture(root, assemble)
+
+            final_episode = root / logical_episode
+            self.assertEqual(report.episode_path, logical_episode)
+            self.assertEqual(report.episode_selection_path, final_episode / "episode_selection.json")
+            self.assertEqual(
+                {
+                    path.relative_to(final_episode).as_posix(): path.read_bytes()
+                    for path in final_episode.rglob("*")
+                    if path.is_file()
+                },
+                staged_tree,
+            )
+            shutil.rmtree(root / "agent_jobs")
+            shutil.rmtree(root / "data/reviews")
+            self.assertEqual(validate_audit_capsule(root, logical_episode), [])
+            self.assertFalse((root / ".paper-radio/staging").exists())
+
+    def test_run_daily_assembly_failure_keeps_staging_and_never_exposes_partial_final(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            logical_episode = Path("episodes/2026-07-10/01_frontier_ml_roundup")
+
+            def fail_assembly(
+                staging_root: Path,
+                episode_path: Path,
+                title: str,
+                episode_type: str,
+                selected_ids: list[str],
+                agent: str,
+            ) -> tuple[EpisodeJobPlan, list[list[str]]]:
+                partial = staging_root / episode_path / "partial-output.txt"
+                partial.write_text("inspect me\n", encoding="utf-8")
+                raise RuntimeError("injected assembly failure")
+
+            with self.assertRaisesRegex(RuntimeError, r"\.paper-radio/staging/.+injected assembly failure"):
+                self.run_transactional_daily_fixture(root, fail_assembly)
+
+            self.assertFalse((root / logical_episode).exists())
+            staging_roots = list((root / ".paper-radio/staging").iterdir())
+            self.assertEqual(len(staging_roots), 1)
+            self.assertEqual(
+                (staging_roots[0] / logical_episode / "partial-output.txt").read_text(encoding="utf-8"),
+                "inspect me\n",
+            )
+
+    def test_run_daily_seed_failure_reports_existing_staging_for_inspection(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            def unexpected_assembly(
+                staging_root: Path,
+                episode_path: Path,
+                title: str,
+                episode_type: str,
+                selected_ids: list[str],
+                agent: str,
+            ) -> tuple[EpisodeJobPlan, list[list[str]]]:
+                raise AssertionError("assembly must not run after seed failure")
+
+            try:
+                with (
+                    patch.object(
+                        EpisodePublicationTransaction,
+                        "_copy_tracked_default_inputs",
+                        side_effect=AuditCapsuleError("injected seed failure"),
+                    ),
+                    self.assertRaisesRegex(RuntimeError, r"staging preserved at .+injected seed failure"),
+                ):
+                    self.run_transactional_daily_fixture(root, unexpected_assembly)
+            except AuditCapsuleError as error:
+                self.fail(f"seed failure escaped without staging context: {error}")
+
+            staging_roots = list((root / ".paper-radio/staging").iterdir())
+            self.assertEqual(len(staging_roots), 1)
+            self.assertTrue(staging_roots[0].is_dir())
+
+    def test_run_daily_fresh_refuses_existing_episode_without_deleting_it(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            episode = root / "episodes/2026-07-10/01_frontier_ml_roundup"
+            episode.mkdir(parents=True)
+            (episode / "sentinel").write_bytes(b"durable episode")
+
+            with (
+                patch(
+                    "paper_radio.episodes.daily._ensure_candidate_batch",
+                    side_effect=AssertionError("existing episode must fail before discovery"),
+                ),
+                self.assertRaisesRegex(FileExistsError, "explicit replacement"),
+            ):
+                run_daily(
+                    root=root,
+                    run_date="2026-07-13",
+                    listing_date="2026-07-10",
+                    fresh=True,
+                )
+
+            self.assertEqual((episode / "sentinel").read_bytes(), b"durable episode")
+
     def test_run_daily_shortlists_reviews_and_selects_from_full_candidate_pool(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -797,6 +1062,10 @@ class DailyRunTest(unittest.TestCase):
                 patch("paper_radio.episodes.daily.fetch_paper_source", side_effect=self.fake_fetch_source),
                 patch("paper_radio.episodes.daily.write_episode_job_manifests") as plan_episode,
                 patch("paper_radio.episodes.daily.run_episode", return_value=[]),
+                patch(
+                    "paper_radio.episodes.daily.publish_staged_episode",
+                    side_effect=self.publish_unvalidated_test_episode,
+                ),
             ):
                 plan_episode.return_value = EpisodeJobPlan(
                     review_job_ids=[f"review-{paper_id}" for paper_id in selected_ids],
@@ -995,6 +1264,10 @@ class DailyRunTest(unittest.TestCase):
                     "paper_radio.episodes.daily.run_episode",
                     side_effect=lambda *_args, **_kwargs: events.append("episode_runner") or [],
                 ),
+                patch(
+                    "paper_radio.episodes.daily.publish_staged_episode",
+                    side_effect=self.publish_unvalidated_test_episode,
+                ),
             ):
                 plan_episode.return_value = EpisodeJobPlan(
                     review_job_ids=[f"review-{paper_id}" for paper_id in selected_ids],
@@ -1120,6 +1393,10 @@ class DailyRunTest(unittest.TestCase):
                 patch("paper_radio.episodes.daily.fetch_paper_source", side_effect=self.fake_fetch_source),
                 patch("paper_radio.episodes.daily.write_episode_job_manifests") as plan_episode,
                 patch("paper_radio.episodes.daily.run_episode", return_value=[]),
+                patch(
+                    "paper_radio.episodes.daily.publish_staged_episode",
+                    side_effect=self.publish_unvalidated_test_episode,
+                ),
             ):
                 plan_episode.return_value = EpisodeJobPlan(
                     review_job_ids=[f"review-{paper_id}" for paper_id in selected_ids],
@@ -1178,6 +1455,10 @@ class DailyRunTest(unittest.TestCase):
                 patch("paper_radio.episodes.daily.fetch_paper_source", side_effect=self.fake_fetch_source),
                 patch("paper_radio.episodes.daily.write_episode_job_manifests") as plan_episode,
                 patch("paper_radio.episodes.daily.run_episode", return_value=[]),
+                patch(
+                    "paper_radio.episodes.daily.publish_staged_episode",
+                    side_effect=self.publish_unvalidated_test_episode,
+                ),
             ):
                 plan_episode.return_value = EpisodeJobPlan(
                     review_job_ids=[f"review-{paper_id}" for paper_id in selected_ids],
@@ -1203,12 +1484,11 @@ class DailyRunTest(unittest.TestCase):
             selection = json.loads(report.episode_selection_path.read_text(encoding="utf-8"))
             self.assertEqual(selection["max_selected"], 2)
 
-    def test_run_daily_fresh_removes_run_date_candidates_episode_and_candidate_artifacts(self):
+    def test_run_daily_fresh_removes_run_date_candidates_and_runtime_candidate_artifacts(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             paper_ids = [f"arxiv-2605.000{index:02d}" for index in range(1, 11)]
             self.write_candidates(root, "2026-05-13", paper_ids)
-            (root / "episodes" / "2026-05-13" / "01_frontier_ml_roundup").mkdir(parents=True)
             for path in [
                 root / "data" / "triage" / "shortlists" / "2026-05-13" / "arxiv.json",
                 root / "data" / "papers" / "arxiv-2605.00001.json",
@@ -1275,6 +1555,10 @@ class DailyRunTest(unittest.TestCase):
                 patch("paper_radio.episodes.daily.fetch_paper_source", side_effect=self.fake_fetch_source),
                 patch("paper_radio.episodes.daily.write_episode_job_manifests") as plan_episode,
                 patch("paper_radio.episodes.daily.run_episode", return_value=[]),
+                patch(
+                    "paper_radio.episodes.daily.publish_staged_episode",
+                    side_effect=self.publish_unvalidated_test_episode,
+                ),
             ):
                 plan_episode.return_value = EpisodeJobPlan(
                     review_job_ids=["review-arxiv-2605.00001"],
@@ -1406,6 +1690,10 @@ class DailyRunTest(unittest.TestCase):
                 patch("paper_radio.episodes.daily.fetch_paper_source", side_effect=self.fake_fetch_source),
                 patch("paper_radio.episodes.daily.write_episode_job_manifests") as plan_episode,
                 patch("paper_radio.episodes.daily.run_episode", return_value=[]),
+                patch(
+                    "paper_radio.episodes.daily.publish_staged_episode",
+                    side_effect=self.publish_unvalidated_test_episode,
+                ),
             ):
                 plan_episode.return_value = EpisodeJobPlan(
                     review_job_ids=["review-arxiv-2605.00002"],
@@ -1748,7 +2036,7 @@ class DailyRunTest(unittest.TestCase):
                 ["../../../escaped-paper"],
                 source="custom_applied",
             )
-            protected = root / "episodes/2026-07-11/02_applied_domain_ml_roundup/existing.txt"
+            protected = root / "episodes/2026-07-11/unrelated_episode/existing.txt"
             protected.parent.mkdir(parents=True)
             protected.write_text("must survive", encoding="utf-8")
 

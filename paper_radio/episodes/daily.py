@@ -1,4 +1,6 @@
 import shutil
+import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -46,12 +48,23 @@ from paper_radio.discovery.shortlist import (
     write_candidate_shortlist_job_manifest,
 )
 from paper_radio.discovery.source_fetch import SourceFetchError, fetch_paper_source, validate_full_text_source
+from paper_radio.episodes.audit_capsule import EpisodePublicationTransaction, publish_staged_episode
 from paper_radio.episodes.history import find_episode_paper_usage
 from paper_radio.episodes.manifest import create_episode_manifest, default_episode_id
-from paper_radio.episodes.planning import write_episode_job_manifests, write_review_job_manifest
+from paper_radio.episodes.planning import (
+    EpisodeJobPlan,
+    write_episode_job_manifests,
+    write_review_job_manifest,
+)
 from paper_radio.episodes.runner import run_episode, validate_reviews_ready
 from paper_radio.episodes.selection import read_episode_selection_paper_ids, write_episode_selection_job_manifest
-from paper_radio.records.papers import PaperRecord, load_paper_record, write_paper_record
+from paper_radio.records.papers import (
+    PaperRecord,
+    load_paper_record,
+    paper_json_path,
+    paper_markdown_path,
+    write_paper_record,
+)
 from paper_radio.validation.outputs import (
     OutputValidationError,
     validate_job_output,
@@ -61,6 +74,11 @@ from paper_radio.validation.outputs import (
 DEFAULT_DAILY_PAGE_SIZE = DEFAULT_DISCOVERY_PAGE_SIZE
 DEFAULT_DAILY_MAX_CANDIDATES_PER_QUERY: int | None = None
 DEFAULT_DAILY_REQUEST_TIMEOUT_SECONDS = DEFAULT_DISCOVERY_REQUEST_TIMEOUT_SECONDS
+
+EpisodeAssembler = Callable[
+    [Path, Path, str, str, list[str], str],
+    tuple[EpisodeJobPlan, list[list[str]]],
+]
 
 
 @dataclass(frozen=True)
@@ -584,6 +602,68 @@ def _ensure_episode_selection(
     return plan.job_id, output_path, job_run, read_episode_selection_paper_ids(output_path)
 
 
+def _ensure_episode_is_unpublished(root: Path, episode_path: Path) -> None:
+    resolved_root = root.resolve()
+    final_episode = resolved_root / episode_path
+    if root.is_symlink() or final_episode.is_symlink():
+        raise RuntimeError(f"Final episode path is unsafe because it contains a symlink: {final_episode}")
+    try:
+        if final_episode.resolve(strict=False) != final_episode:
+            raise RuntimeError(f"Final episode path resolves unexpectedly: {final_episode}")
+    except OSError as error:
+        raise RuntimeError(f"Final episode path is unsafe: {final_episode}") from error
+    if final_episode.exists():
+        raise FileExistsError(
+            f"Episode is already published at {final_episode}; use explicit replacement to change it"
+        )
+
+
+def _declared_episode_input_paths(root: Path, paper_ids: list[str]) -> list[Path]:
+    declared: list[Path] = []
+    seen: set[Path] = set()
+    for paper_id in paper_ids:
+        paper = load_paper_record(root, paper_id)
+        paths = [
+            paper_json_path(root, paper_id),
+            paper_markdown_path(root, paper_id),
+            root / "data" / "reviews" / f"{paper_id}.json",
+        ]
+        for optional_path in (paper.local_pdf_path, paper.full_text_path):
+            if optional_path:
+                paths.append(resolve_project_path(root, optional_path))
+        for path in paths:
+            try:
+                relative = path.relative_to(root)
+            except ValueError as error:
+                raise RuntimeError(
+                    f"Declared episode input for {paper_id} is outside the project root: {path}"
+                ) from error
+            if relative not in seen:
+                seen.add(relative)
+                declared.append(relative)
+    return declared
+
+
+def _assemble_staged_episode(
+    staging_root: Path,
+    episode_path: Path,
+    title: str,
+    episode_type: str,
+    selected_paper_ids: list[str],
+    agent: str,
+) -> tuple[EpisodeJobPlan, list[list[str]]]:
+    create_episode_manifest(
+        root=staging_root,
+        episode_path=episode_path.as_posix(),
+        title=title,
+        episode_type=episode_type,
+        paper_ids=selected_paper_ids,
+    )
+    plan = write_episode_job_manifests(staging_root, episode_path.as_posix())
+    commands = run_episode(episode_path.as_posix(), agent, root=staging_root)
+    return plan, commands
+
+
 def run_daily(
     root: Path = PROJECT_ROOT,
     run_date: str = "",
@@ -601,6 +681,7 @@ def run_daily(
     episode_paper_limit: int | None = None,
     skip_enrichment: bool = False,
     listing_date: str | None = None,
+    episode_assembler: EpisodeAssembler | None = None,
 ) -> DailyRunReport:
     run_date = validate_run_date(run_date)
     if listing_date is not None and candidate_date is not None:
@@ -636,11 +717,11 @@ def run_daily(
     selected_episode_type = episode_type or preset.default_episode_type
     selected_title = title or preset.title_for_listing_date(identity_date)
     episode_path = Path("episodes") / identity_date / selected_episode_slug
+    _ensure_episode_is_unpublished(root, episode_path)
     if candidate_path is not None:
         _candidate_paper_ids(resolve_project_path(root, candidate_path))
 
     if fresh:
-        _remove_episode_artifacts(root, identity_date, selected_episode_slug)
         if preset.name == "applied" and candidate_path is None:
             if applied_artifact_namespace is None:
                 raise AssertionError("Applied artifact namespace was validated")
@@ -763,9 +844,21 @@ def run_daily(
         else min(episode_paper_limit, len(review_candidate_paper_ids))
     )
     episode_id = default_episode_id(episode_path.as_posix())
-    episode_selection_job_id, episode_selection_path, episode_selection_job_run, selected_review_paper_ids = (
-        _ensure_episode_selection(
-            root=root,
+    publication_run_id = (
+        f"{identity_date}-{selected_episode_slug[:64]}-{uuid.uuid4().hex}"
+    )
+    publication_staging_root = root / ".paper-radio" / "staging" / publication_run_id
+    assembler = episode_assembler or _assemble_staged_episode
+    try:
+        transaction = EpisodePublicationTransaction(root, publication_run_id)
+        transaction.copy_inputs(_declared_episode_input_paths(root, review_candidate_paper_ids))
+        (
+            episode_selection_job_id,
+            staged_episode_selection_path,
+            episode_selection_job_run,
+            selected_review_paper_ids,
+        ) = _ensure_episode_selection(
+            root=transaction.staging_root,
             episode_path=episode_path,
             episode_id=episode_id,
             title=selected_title,
@@ -775,19 +868,31 @@ def run_daily(
             agent=agent,
             fresh=fresh,
         )
-    )
-    if not selected_review_paper_ids:
-        raise RuntimeError(f"No papers were selected for episode for daily run {run_date}")
-
-    create_episode_manifest(
-        root=root,
-        episode_path=episode_path.as_posix(),
-        title=selected_title,
-        episode_type=selected_episode_type,
-        paper_ids=selected_review_paper_ids,
-    )
-    episode_plan = write_episode_job_manifests(root, episode_path.as_posix())
-    episode_commands = run_episode(episode_path.as_posix(), agent, root=root)
+        if not selected_review_paper_ids:
+            raise RuntimeError(f"No papers were selected for episode for daily run {run_date}")
+        episode_plan, episode_commands = assembler(
+            transaction.staging_root,
+            episode_path,
+            selected_title,
+            selected_episode_type,
+            selected_review_paper_ids,
+            agent,
+        )
+        publish_staged_episode(
+            root,
+            transaction.staged_episode(episode_path),
+            episode_path,
+        )
+    except Exception as error:
+        staging_status = (
+            f"staging preserved at {publication_staging_root}"
+            if publication_staging_root.exists() or publication_staging_root.is_symlink()
+            else f"staging was not created at {publication_staging_root}"
+        )
+        raise RuntimeError(
+            f"Daily episode assembly or publication failed; {staging_status}: {error}"
+        ) from error
+    episode_selection_path = root / episode_path / staged_episode_selection_path.name
 
     return DailyRunReport(
         run_date=run_date,

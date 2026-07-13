@@ -1,5 +1,7 @@
+import fcntl
 import hashlib
 import json
+import multiprocessing
 import os
 import shutil
 import subprocess
@@ -7,15 +9,19 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-from typing import cast
+from typing import Any, cast
 from unittest.mock import patch
 
 import paper_radio.episodes.audit_capsule as audit_module
 from paper_radio.agents.contracts import job_contract
 from paper_radio.episodes.audit_capsule import (
     AuditCapsuleError,
+    EpisodePublicationTransaction,
     audit_capsule_paths,
     finalize_audit_capsule,
+    prepare_episode_replacement,
+    publish_replacement_episode,
+    publish_staged_episode,
     stage_audit_capsule_evidence,
     validate_audit_capsule,
 )
@@ -31,6 +37,45 @@ def _sha256(contents: bytes) -> str:
     return hashlib.sha256(contents).hexdigest()
 
 
+def _tree_bytes(root: Path) -> dict[str, bytes]:
+    return {
+        path.relative_to(root).as_posix(): path.read_bytes()
+        for path in sorted(root.rglob("*"))
+        if path.is_file()
+    }
+
+
+def _hold_publication_lock(root: str, ready: Any, release: Any) -> None:
+    with audit_module._publication_lock(Path(root)):
+        ready.set()
+        if not release.wait(10):
+            raise RuntimeError("timed out waiting to release publication lock")
+
+
+def _probe_then_enter_publication_lock(
+    root: str,
+    exclusion_observed: Any,
+    release: Any,
+    entered: Any,
+) -> None:
+    lock_path = Path(root) / ".paper-radio/publication.lock"
+    descriptor = os.open(lock_path, os.O_RDWR | os.O_NOFOLLOW)
+    try:
+        try:
+            fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            exclusion_observed.set()
+        else:
+            fcntl.flock(descriptor, fcntl.LOCK_UN)
+            raise AssertionError("second process acquired publication lock before release")
+    finally:
+        os.close(descriptor)
+    if not release.wait(10):
+        raise RuntimeError("timed out waiting for holder release")
+    with audit_module._publication_lock(Path(root)):
+        entered.set()
+
+
 class AuditCapsuleFixture:
     def __init__(self, root: Path, reviewed_ids: list[str] | None = None, *, selected_count: int = 1) -> None:
         self.root = root
@@ -41,7 +86,7 @@ class AuditCapsuleFixture:
             encoding="utf-8",
         )
         self.episode = root / "episodes" / "2026-07-10" / "01_frontier_ml_roundup"
-        self.episode.mkdir(parents=True)
+        self.episode.mkdir(parents=True, exist_ok=True)
         self.reviewed_ids = reviewed_ids or ["arxiv-2607.00001", "arxiv-2607.00002"]
         self.selected_count = selected_count
         self.review_paths = [f"data/reviews/{paper_id}.json" for paper_id in self.reviewed_ids]
@@ -373,6 +418,851 @@ class AuditCapsuleFixture:
 
 
 class AuditCapsuleTest(unittest.TestCase):
+    def _finalized_transaction_fixture(
+        self,
+        project_root: Path,
+        run_id: str,
+        *,
+        reviewed_ids: list[str] | None = None,
+        dossier_text: str | None = None,
+    ) -> tuple[EpisodePublicationTransaction, AuditCapsuleFixture]:
+        schedule = project_root / "config/arxiv_announcement_schedule.yaml"
+        schedule.parent.mkdir(parents=True, exist_ok=True)
+        if not schedule.exists():
+            schedule.write_text(
+                'timezone: "America/New_York"\ncutoff: "14:00"\nclosed_announcement_dates: []\nlisting_overrides: {}\n',
+                encoding="utf-8",
+            )
+        transaction = EpisodePublicationTransaction(project_root, run_id, seed_paths=["config"])
+        fixture = AuditCapsuleFixture(transaction.staging_root, reviewed_ids=reviewed_ids)
+        fixture.stage()
+        fixture.write_downstream()
+        if dossier_text is not None:
+            (fixture.episode / "notebooklm_bundle/research_dossier.md").write_text(
+                dossier_text,
+                encoding="utf-8",
+            )
+        summary, usage_path = fixture.usage()
+        finalize_audit_capsule(
+            fixture.root,
+            fixture.episode.relative_to(fixture.root),
+            summary,
+            usage_path,
+            "codex",
+        )
+        return transaction, fixture
+
+    def test_publication_transaction_preserves_logical_layout_and_only_seeds_tracked_default_inputs(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "config").mkdir()
+            (root / "config/discovery_presets.yaml").write_text("presets: {}\n", encoding="utf-8")
+            (root / "config/local-overrides.yaml").write_text("local: true\n", encoding="utf-8")
+            (root / "data/memory").mkdir(parents=True)
+            (root / "data/memory/vocab.json").write_text("{}\n", encoding="utf-8")
+            (root / "data/memory/private-notes.md").write_text("local notes\n", encoding="utf-8")
+            (root / "data/reviews").mkdir(parents=True)
+            (root / "data/reviews/runtime.json").write_text("runtime\n", encoding="utf-8")
+            commands = (
+                ["git", "init"],
+                ["git", "config", "user.email", "audit@example.test"],
+                ["git", "config", "user.name", "Audit Fixture"],
+                ["git", "add", "config/discovery_presets.yaml", "data/memory/vocab.json"],
+                ["git", "commit", "-m", "tracked defaults"],
+            )
+            for command in commands:
+                subprocess.run(command, cwd=root, check=True, capture_output=True, text=True)
+
+            transaction = EpisodePublicationTransaction(root, "run-2026-07-13_001")
+            logical_episode = Path("episodes/2026-07-10/01_frontier_ml_roundup")
+
+            self.assertEqual(
+                transaction.staging_root,
+                root / ".paper-radio/staging/run-2026-07-13_001",
+            )
+            self.assertEqual(
+                transaction.staged_episode(logical_episode),
+                transaction.staging_root / logical_episode,
+            )
+            self.assertEqual(
+                (transaction.staging_root / "config/discovery_presets.yaml").read_bytes(),
+                (root / "config/discovery_presets.yaml").read_bytes(),
+            )
+            self.assertEqual(
+                (transaction.staging_root / "data/memory/vocab.json").read_bytes(),
+                (root / "data/memory/vocab.json").read_bytes(),
+            )
+            self.assertFalse((transaction.staging_root / "config/local-overrides.yaml").exists())
+            self.assertFalse((transaction.staging_root / "data/memory/private-notes.md").exists())
+            self.assertFalse((transaction.staging_root / "data/reviews/runtime.json").exists())
+
+            copied = transaction.copy_inputs(["data/reviews/runtime.json"])
+            self.assertEqual(copied, [transaction.staging_root / "data/reviews/runtime.json"])
+            self.assertEqual(copied[0].read_text(encoding="utf-8"), "runtime\n")
+
+    def test_default_seed_copy_rejects_deleted_tracked_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tracked = root / "config/tracked.yaml"
+            tracked.parent.mkdir(parents=True)
+            tracked.write_text("tracked: true\n", encoding="utf-8")
+            commands = (
+                ["git", "init"],
+                ["git", "config", "user.email", "audit@example.test"],
+                ["git", "config", "user.name", "Audit Fixture"],
+                ["git", "add", "config/tracked.yaml"],
+                ["git", "commit", "-m", "tracked default"],
+            )
+            for command in commands:
+                subprocess.run(command, cwd=root, check=True, capture_output=True, text=True)
+            tracked.unlink()
+
+            with self.assertRaisesRegex(AuditCapsuleError, "tracked default input.*missing"):
+                EpisodePublicationTransaction(root, "deleted-tracked-input")
+
+    def test_default_seed_copy_rejects_dangling_tracked_symlink_as_symlink(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            tracked = root / "data/memory/dangling.md"
+            tracked.parent.mkdir(parents=True)
+            tracked.symlink_to(root / "missing-target.md")
+            commands = (
+                ["git", "init"],
+                ["git", "config", "user.email", "audit@example.test"],
+                ["git", "config", "user.name", "Audit Fixture"],
+                ["git", "add", "data/memory/dangling.md"],
+                ["git", "commit", "-m", "tracked dangling symlink"],
+            )
+            for command in commands:
+                subprocess.run(command, cwd=root, check=True, capture_output=True, text=True)
+
+            with self.assertRaisesRegex(AuditCapsuleError, "symlink"):
+                EpisodePublicationTransaction(root, "dangling-tracked-symlink")
+
+    def test_publication_transaction_rejects_unsafe_run_ids_paths_and_symlinks(self) -> None:
+        unsafe_run_ids = ("", ".", "..", "nested/run", "nested\\run")
+        for run_id in unsafe_run_ids:
+            with self.subTest(run_id=run_id), tempfile.TemporaryDirectory() as tmp:
+                with self.assertRaises((AuditCapsuleError, ValueError)):
+                    EpisodePublicationTransaction(Path(tmp), run_id)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "project"
+            outside = Path(tmp) / "outside"
+            root.mkdir()
+            outside.mkdir()
+            (root / "data").mkdir()
+            (root / "data/input.json").write_text("{}\n", encoding="utf-8")
+            transaction = EpisodePublicationTransaction(root, "safe-run", seed_paths=[])
+            for raw_path in (Path("../outside"), (root / "data/input.json").resolve()):
+                with self.subTest(raw_path=raw_path), self.assertRaisesRegex(
+                    AuditCapsuleError, r"project-relative|\.\."
+                ):
+                    transaction.copy_inputs([raw_path])
+            with self.assertRaisesRegex(AuditCapsuleError, "episodes/<listing-date>/<slug>"):
+                transaction.staged_episode("data/not-an-episode")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "project"
+            outside = Path(tmp) / "outside"
+            root.mkdir()
+            outside.mkdir()
+            (root / ".paper-radio").symlink_to(outside, target_is_directory=True)
+            with self.assertRaisesRegex(AuditCapsuleError, "symlink"):
+                EpisodePublicationTransaction(root, "redirected")
+
+    def test_missing_final_publishes_exact_valid_tree_and_identical_retry_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            transaction, fixture = self._finalized_transaction_fixture(root, "publish-once")
+            staged_episode = fixture.episode
+            expected = _tree_bytes(staged_episode)
+            logical_episode = staged_episode.relative_to(transaction.staging_root)
+
+            published = publish_staged_episode(root, staged_episode, logical_episode)
+
+            self.assertEqual(published, root / logical_episode)
+            self.assertEqual(_tree_bytes(published), expected)
+            self.assertFalse(transaction.staging_root.exists())
+            with self.assertRaisesRegex(FileExistsError, "explicit replacement|already published"):
+                publish_staged_episode(root, staged_episode, logical_episode)
+            self.assertEqual(_tree_bytes(published), expected)
+
+    def test_existing_final_and_invalid_staging_are_refused_without_mutation(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            transaction = EpisodePublicationTransaction(root, "refuse-existing", seed_paths=[])
+            logical_episode = Path("episodes/2026-07-10/01_frontier_ml_roundup")
+            staged_episode = transaction.staged_episode(logical_episode)
+            staged_episode.mkdir(parents=True)
+            (staged_episode / "partial.txt").write_text("partial\n", encoding="utf-8")
+            final_episode = root / logical_episode
+            final_episode.mkdir(parents=True)
+            (final_episode / "sentinel").write_bytes(b"original\x00bytes")
+            before = _tree_bytes(final_episode)
+
+            with self.assertRaisesRegex(FileExistsError, "explicit replacement"):
+                publish_staged_episode(root, staged_episode, logical_episode)
+
+            self.assertEqual(_tree_bytes(final_episode), before)
+            self.assertTrue(staged_episode.exists())
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            transaction = EpisodePublicationTransaction(root, "invalid-stage", seed_paths=[])
+            logical_episode = Path("episodes/2026-07-10/01_frontier_ml_roundup")
+            staged_episode = transaction.staged_episode(logical_episode)
+            staged_episode.mkdir(parents=True)
+            (staged_episode / "manifest.json").write_text("{}\n", encoding="utf-8")
+
+            with self.assertRaisesRegex(AuditCapsuleError, "capsule|validation|invalid"):
+                publish_staged_episode(root, staged_episode, logical_episode)
+
+            self.assertFalse((root / logical_episode).exists())
+            self.assertTrue(transaction.staging_root.exists())
+
+    def test_publication_rejects_symlinked_staging_and_final_nodes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "project"
+            outside = Path(tmp) / "outside"
+            root.mkdir()
+            outside.mkdir()
+            transaction = EpisodePublicationTransaction(root, "symlink-stage", seed_paths=[])
+            logical_episode = Path("episodes/2026-07-10/01_frontier_ml_roundup")
+            staged_episode = transaction.staged_episode(logical_episode)
+            staged_episode.parent.mkdir(parents=True)
+            staged_episode.symlink_to(outside, target_is_directory=True)
+            with self.assertRaisesRegex(AuditCapsuleError, "symlink"):
+                publish_staged_episode(root, staged_episode, logical_episode)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "project"
+            outside = Path(tmp) / "outside"
+            root.mkdir()
+            outside.mkdir()
+            transaction, fixture = self._finalized_transaction_fixture(root, "symlink-final")
+            (root / "episodes").symlink_to(outside, target_is_directory=True)
+            with self.assertRaisesRegex(AuditCapsuleError, "symlink"):
+                publish_staged_episode(
+                    root,
+                    fixture.episode,
+                    fixture.episode.relative_to(transaction.staging_root),
+                )
+
+    def test_replace_failure_leaves_final_absent_and_staging_for_inspection(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            transaction, fixture = self._finalized_transaction_fixture(root, "replace-fails")
+            logical_episode = fixture.episode.relative_to(transaction.staging_root)
+
+            with (
+                patch.object(
+                    audit_module,
+                    "_rename_directory_no_replace",
+                    side_effect=OSError("injected"),
+                    create=True,
+                ),
+                self.assertRaisesRegex(RuntimeError, str(fixture.episode)),
+            ):
+                publish_staged_episode(root, fixture.episode, logical_episode)
+
+            self.assertFalse((root / logical_episode).exists())
+            self.assertTrue(transaction.staging_root.exists())
+            self.assertTrue(fixture.episode.exists())
+
+    def test_concurrent_final_created_at_rename_boundary_wins_without_replacement(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            transaction, fixture = self._finalized_transaction_fixture(root, "publish-race")
+            logical_episode = fixture.episode.relative_to(transaction.staging_root)
+            final_episode = root / logical_episode
+            real_no_replace = getattr(audit_module, "_rename_directory_no_replace", None)
+            real_replace = os.replace
+            competing_inode: int | None = None
+
+            def create_competing_final(destination: Path | str) -> None:
+                nonlocal competing_inode
+                target = Path(destination)
+                target.mkdir()
+                competing_inode = target.stat().st_ino
+
+            def race_at_no_replace(*arguments: object, **keywords: object) -> None:
+                create_competing_final(final_episode)
+                if real_no_replace is None:
+                    raise AssertionError("atomic no-replace primitive is unavailable")
+                cast(Any, real_no_replace)(*arguments, **keywords)
+
+            def race_at_unsafe_replace(source: Path | str, destination: Path | str) -> None:
+                create_competing_final(destination)
+                real_replace(source, destination)
+
+            with (
+                patch.object(
+                    audit_module,
+                    "_rename_directory_no_replace",
+                    side_effect=race_at_no_replace,
+                    create=True,
+                ),
+                patch("paper_radio.episodes.audit_capsule.os.replace", side_effect=race_at_unsafe_replace),
+                self.assertRaisesRegex(FileExistsError, "explicit replacement"),
+            ):
+                publish_staged_episode(root, fixture.episode, logical_episode)
+
+            self.assertEqual(final_episode.stat().st_ino, competing_inode)
+            self.assertEqual(_tree_bytes(final_episode), {})
+            self.assertTrue(fixture.episode.exists())
+            self.assertTrue(transaction.staging_root.exists())
+
+    def test_destination_parent_symlink_swap_at_rename_boundary_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "project"
+            outside = Path(tmp) / "outside"
+            root.mkdir()
+            outside.mkdir()
+            transaction, fixture = self._finalized_transaction_fixture(root, "parent-swap")
+            logical_episode = fixture.episode.relative_to(transaction.staging_root)
+            final_episode = root / logical_episode
+            destination_parent = final_episode.parent
+            displaced_parent = destination_parent.with_name(f"{destination_parent.name}-displaced")
+            real_no_replace = audit_module._rename_directory_no_replace
+
+            def swap_parent_then_rename(
+                project_root: Path,
+                source: Path,
+                destination: Path,
+                **keywords: object,
+            ) -> None:
+                destination_parent.rename(displaced_parent)
+                destination_parent.symlink_to(outside, target_is_directory=True)
+                cast(Any, real_no_replace)(project_root, source, destination, **keywords)
+
+            with (
+                patch.object(audit_module, "_rename_directory_no_replace", side_effect=swap_parent_then_rename),
+                self.assertRaisesRegex(AuditCapsuleError, "symlink|anchored|directory"),
+            ):
+                publish_staged_episode(root, fixture.episode, logical_episode)
+
+            self.assertFalse((outside / final_episode.name).exists())
+            self.assertTrue(fixture.episode.exists())
+            self.assertTrue(transaction.staging_root.exists())
+
+    def test_validated_staged_episode_substitution_at_native_boundary_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            transaction, fixture = self._finalized_transaction_fixture(root, "source-substitution")
+            logical_episode = fixture.episode.relative_to(transaction.staging_root)
+            final_episode = root / logical_episode
+            retained_valid_episode = fixture.episode.with_name(f"{fixture.episode.name}-validated")
+            validated_bytes = _tree_bytes(fixture.episode)
+            real_native_rename = audit_module._native_anchored_rename
+
+            def substitute_source_then_rename(*arguments: object, **keywords: object) -> None:
+                fixture.episode.rename(retained_valid_episode)
+                fixture.episode.mkdir()
+                (fixture.episode / "unvalidated.txt").write_text("not the validated episode\n", encoding="utf-8")
+                cast(Any, real_native_rename)(*arguments, **keywords)
+
+            with (
+                patch.object(
+                    audit_module,
+                    "_native_anchored_rename",
+                    side_effect=substitute_source_then_rename,
+                ),
+                self.assertRaisesRegex(AuditCapsuleError, "source.*identity|validated.*source.*changed"),
+            ):
+                publish_staged_episode(root, fixture.episode, logical_episode)
+
+            self.assertFalse(final_episode.exists())
+            self.assertEqual(_tree_bytes(retained_valid_episode), validated_bytes)
+            self.assertEqual(
+                _tree_bytes(fixture.episode),
+                {"unvalidated.txt": b"not the validated episode\n"},
+            )
+            self.assertTrue(transaction.staging_root.exists())
+
+    def test_opened_destination_parent_displacement_before_native_call_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "project"
+            outside = Path(tmp) / "outside"
+            root.mkdir()
+            outside.mkdir()
+            transaction, fixture = self._finalized_transaction_fixture(root, "parent-displacement")
+            logical_episode = fixture.episode.relative_to(transaction.staging_root)
+            final_episode = root / logical_episode
+            destination_parent = final_episode.parent
+            displaced_parent = outside / destination_parent.name
+            real_native_rename = audit_module._native_anchored_rename
+
+            def displace_opened_parent_then_rename(*arguments: object, **keywords: object) -> None:
+                destination_parent.rename(displaced_parent)
+                destination_parent.symlink_to(displaced_parent, target_is_directory=True)
+                cast(Any, real_native_rename)(*arguments, **keywords)
+
+            with (
+                patch.object(
+                    audit_module,
+                    "_native_anchored_rename",
+                    side_effect=displace_opened_parent_then_rename,
+                ),
+                self.assertRaisesRegex(AuditCapsuleError, "destination parent.*reachable|symlink|identity"),
+            ):
+                publish_staged_episode(root, fixture.episode, logical_episode)
+
+            self.assertFalse((displaced_parent / final_episode.name).exists())
+            self.assertTrue(fixture.episode.exists())
+            self.assertTrue(transaction.staging_root.exists())
+
+    def test_committed_new_publication_returns_success_when_cleanup_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            transaction, fixture = self._finalized_transaction_fixture(root, "cleanup-fails")
+            logical_episode = fixture.episode.relative_to(transaction.staging_root)
+            final_episode = root / logical_episode
+            new_bytes = _tree_bytes(fixture.episode)
+
+            try:
+                with (
+                    patch.object(
+                        audit_module,
+                        "_remove_successful_transaction",
+                        side_effect=OSError("injected cleanup failure"),
+                    ),
+                    self.assertWarnsRegex(RuntimeWarning, "publication committed.*cleanup.*staging"),
+                ):
+                    published = publish_staged_episode(root, fixture.episode, logical_episode)
+            except OSError as error:
+                self.fail(f"cleanup failure escaped after committed publication: {error}")
+
+            self.assertEqual(published, final_episode)
+            self.assertEqual(_tree_bytes(final_episode), new_bytes)
+            self.assertTrue(transaction.staging_root.exists())
+
+    def test_publication_lock_serializes_two_processes_until_explicit_release(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            EpisodePublicationTransaction(root, "lock-serialization", seed_paths=[])
+            context = multiprocessing.get_context("spawn")
+            ready = context.Event()
+            release = context.Event()
+            exclusion_observed = context.Event()
+            entered = context.Event()
+            holder = context.Process(
+                target=_hold_publication_lock,
+                args=(str(root), ready, release),
+            )
+            contender = context.Process(
+                target=_probe_then_enter_publication_lock,
+                args=(str(root), exclusion_observed, release, entered),
+            )
+            try:
+                holder.start()
+                self.assertTrue(ready.wait(10), "holder did not acquire publication lock")
+                contender.start()
+                self.assertTrue(
+                    exclusion_observed.wait(10),
+                    "second process did not observe lock exclusion",
+                )
+                self.assertFalse(entered.is_set())
+                release.set()
+                self.assertTrue(entered.wait(10), "second process did not enter after release")
+            finally:
+                release.set()
+                for process in (contender, holder):
+                    if process.pid is None:
+                        continue
+                    process.join(10)
+                    if process.is_alive():
+                        process.terminate()
+                        process.join(10)
+            self.assertEqual(holder.exitcode, 0)
+            self.assertEqual(contender.exitcode, 0)
+
+    def test_unsafe_sibling_in_staging_transaction_is_rejected_before_publication(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "project"
+            outside = Path(tmp) / "outside"
+            root.mkdir()
+            outside.mkdir()
+            transaction, fixture = self._finalized_transaction_fixture(root, "unsafe-sibling")
+            logical_episode = fixture.episode.relative_to(transaction.staging_root)
+            (transaction.staging_root / "unsafe-sibling").symlink_to(outside, target_is_directory=True)
+
+            with self.assertRaisesRegex(AuditCapsuleError, "symlink"):
+                publish_staged_episode(root, fixture.episode, logical_episode)
+
+            self.assertFalse((root / logical_episode).exists())
+            self.assertTrue(fixture.episode.exists())
+            self.assertTrue(transaction.staging_root.exists())
+
+    def test_replacement_preview_is_deterministic_and_approval_is_required(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old_transaction, old_fixture = self._finalized_transaction_fixture(root, "old")
+            logical_episode = old_fixture.episode.relative_to(old_transaction.staging_root)
+            final_episode = publish_staged_episode(root, old_fixture.episode, logical_episode)
+            old_bytes = _tree_bytes(final_episode)
+            new_ids = ["arxiv-2607.00001", "arxiv-2607.00003"]
+            new_transaction, new_fixture = self._finalized_transaction_fixture(
+                root,
+                "new",
+                reviewed_ids=new_ids,
+                dossier_text="# Changed Research Dossier\n",
+            )
+            diff_path = Path(".paper-radio/replacement-diffs/frontier.json")
+
+            first = prepare_episode_replacement(
+                root,
+                new_fixture.episode,
+                logical_episode,
+                diff_path=diff_path,
+            )
+            second = publish_replacement_episode(
+                root,
+                new_fixture.episode,
+                logical_episode,
+                approved=False,
+                diff_path=diff_path,
+            )
+
+            self.assertEqual(first, second)
+            self.assertEqual(
+                (root / diff_path).read_bytes(),
+                (json.dumps(first, indent=2, ensure_ascii=False, sort_keys=True) + "\n").encode(),
+            )
+            self.assertEqual(_tree_bytes(final_episode), old_bytes)
+            self.assertEqual(first["candidate_universe"]["before_count"], 2)  # type: ignore[index]
+            self.assertEqual(first["candidate_universe"]["after_count"], 2)  # type: ignore[index]
+            self.assertEqual(first["candidate_universe"]["added_ids"], ["arxiv-2607.00003"])  # type: ignore[index]
+            self.assertEqual(first["reviewed_papers"]["removed_ids"], ["arxiv-2607.00002"])  # type: ignore[index]
+            self.assertTrue(first["dossier"]["content_changed"])  # type: ignore[index]
+            self.assertIn("scores", first["selection"])  # type: ignore[operator]
+            self.assertTrue(new_transaction.staging_root.exists())
+
+    def test_replacement_diff_path_cannot_alias_final_or_staged_episode_files(self) -> None:
+        for target_kind in ("final", "staged"):
+            for approved in (False, True):
+                with (
+                    self.subTest(target_kind=target_kind, approved=approved),
+                    tempfile.TemporaryDirectory() as tmp,
+                ):
+                    root = Path(tmp)
+                    old_transaction, old_fixture = self._finalized_transaction_fixture(
+                        root,
+                        f"old-diff-alias-{target_kind}-{approved}",
+                    )
+                    logical_episode = old_fixture.episode.relative_to(old_transaction.staging_root)
+                    final_episode = publish_staged_episode(root, old_fixture.episode, logical_episode)
+                    new_transaction, new_fixture = self._finalized_transaction_fixture(
+                        root,
+                        f"new-diff-alias-{target_kind}-{approved}",
+                        reviewed_ids=["arxiv-2607.00001", "arxiv-2607.00003"],
+                    )
+                    old_bytes = _tree_bytes(final_episode)
+                    new_bytes = _tree_bytes(new_fixture.episode)
+                    target = (
+                        final_episode / "manifest.json"
+                        if target_kind == "final"
+                        else new_fixture.episode / "manifest.json"
+                    )
+
+                    with self.assertRaisesRegex(AuditCapsuleError, "replacement diff path.*replacement-diffs"):
+                        publish_replacement_episode(
+                            root,
+                            new_fixture.episode,
+                            logical_episode,
+                            approved=approved,
+                            diff_path=target.relative_to(root),
+                        )
+
+                    self.assertEqual(_tree_bytes(final_episode), old_bytes)
+                    self.assertEqual(_tree_bytes(new_fixture.episode), new_bytes)
+                    self.assertTrue(new_transaction.staging_root.exists())
+
+    def test_replacement_diff_atomic_write_failure_preserves_existing_bytes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old_transaction, old_fixture = self._finalized_transaction_fixture(root, "old-diff-atomic")
+            logical_episode = old_fixture.episode.relative_to(old_transaction.staging_root)
+            publish_staged_episode(root, old_fixture.episode, logical_episode)
+            _new_transaction, new_fixture = self._finalized_transaction_fixture(
+                root,
+                "new-diff-atomic",
+                reviewed_ids=["arxiv-2607.00001", "arxiv-2607.00003"],
+            )
+            diff_path = root / ".paper-radio/replacement-diffs/frontier.json"
+            diff_path.parent.mkdir(parents=True)
+            original_bytes = b"previous approved preview\n"
+            diff_path.write_bytes(original_bytes)
+            real_replace = os.replace
+
+            def fail_diff_replace(
+                source: Path | str,
+                destination: Path | str,
+                **keywords: object,
+            ) -> None:
+                if Path(destination).name == diff_path.name:
+                    raise OSError("injected atomic diff replacement failure")
+                cast(Any, real_replace)(source, destination, **keywords)
+
+            with (
+                patch("paper_radio.episodes.audit_capsule.os.replace", side_effect=fail_diff_replace),
+                self.assertRaisesRegex(OSError, "injected atomic diff replacement failure"),
+            ):
+                prepare_episode_replacement(
+                    root,
+                    new_fixture.episode,
+                    logical_episode,
+                    diff_path=diff_path.relative_to(root),
+                )
+
+            self.assertEqual(diff_path.read_bytes(), original_bytes)
+            self.assertEqual(list(diff_path.parent.glob(".frontier.json.*")), [])
+
+    def test_replacement_diff_namespace_rejects_directory_and_symlink_aliases(self) -> None:
+        for case in ("namespace-directory", "symlink-parent", "symlink-node"):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp) / "project"
+                outside = Path(tmp) / "outside"
+                root.mkdir()
+                outside.mkdir()
+                paper_radio_root = root / ".paper-radio"
+                paper_radio_root.mkdir()
+                namespace = paper_radio_root / "replacement-diffs"
+                if case == "namespace-directory":
+                    target = namespace
+                elif case == "symlink-parent":
+                    namespace.mkdir()
+                    (namespace / "linked").symlink_to(outside, target_is_directory=True)
+                    target = namespace / "linked/frontier.json"
+                else:
+                    namespace.mkdir()
+                    outside_target = outside / "outside.json"
+                    outside_target.write_bytes(b"outside bytes\n")
+                    target = namespace / "frontier.json"
+                    target.symlink_to(outside_target)
+
+                with self.assertRaisesRegex(AuditCapsuleError, "replacement diff|unsafe parent"):
+                    audit_module._write_replacement_diff(
+                        root,
+                        target.relative_to(root),
+                        {"schema_version": 1},
+                    )
+
+                if case == "symlink-node":
+                    self.assertEqual((outside / "outside.json").read_bytes(), b"outside bytes\n")
+
+    def test_replacement_preview_detects_same_id_universe_and_review_content_changes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old_transaction, old_fixture = self._finalized_transaction_fixture(root, "old-content")
+            logical_episode = old_fixture.episode.relative_to(old_transaction.staging_root)
+            publish_staged_episode(root, old_fixture.episode, logical_episode)
+
+            new_transaction = EpisodePublicationTransaction(root, "new-content", seed_paths=["config"])
+            new_fixture = AuditCapsuleFixture(new_transaction.staging_root)
+            changed_universe = new_fixture.universe()
+            candidate_rows = cast(list[dict[str, object]], changed_universe["papers"])
+            candidate_rows[0]["query_memberships"] = ["machine_learning"]
+            changed_universe["candidate_id_rows_sha256"] = _canonical_sha256(candidate_rows)
+            new_fixture.write_universe(changed_universe)
+            changed_review_path = new_fixture.root / new_fixture.review_paths[0]
+            changed_review = json.loads(changed_review_path.read_text(encoding="utf-8"))
+            changed_review["one_line_claim"] = (
+                "The revised review identifies a narrower, testable scientific claim for the same paper."
+            )
+            changed_review_path.write_text(json.dumps(changed_review, indent=2) + "\n", encoding="utf-8")
+            new_fixture.stage()
+            new_fixture.write_downstream()
+            summary, usage_path = new_fixture.usage()
+            finalize_audit_capsule(
+                new_fixture.root,
+                new_fixture.episode.relative_to(new_fixture.root),
+                summary,
+                usage_path,
+                "codex",
+            )
+
+            diff = prepare_episode_replacement(root, new_fixture.episode, logical_episode)
+            universe_diff = cast(dict[str, object], diff["candidate_universe"])
+            reviewed_diff = cast(dict[str, object], diff["reviewed_papers"])
+
+            self.assertEqual(universe_diff["before_ids"], universe_diff["after_ids"])
+            self.assertTrue(universe_diff["changed"])
+            self.assertFalse(universe_diff["membership_changed"])
+            self.assertNotEqual(universe_diff["before_sha256"], universe_diff["after_sha256"])
+            self.assertEqual(universe_diff["changed_candidate_ids"], [new_fixture.reviewed_ids[0]])
+            self.assertEqual(reviewed_diff["before_ids"], reviewed_diff["after_ids"])
+            self.assertFalse(reviewed_diff["membership_changed"])
+            self.assertTrue(reviewed_diff["changed"])
+            self.assertNotEqual(reviewed_diff["before_sha256"], reviewed_diff["after_sha256"])
+            self.assertEqual(reviewed_diff["changed_paper_ids"], [new_fixture.reviewed_ids[0]])
+
+    def test_approved_replacement_publishes_exact_tree_and_exchange_failure_preserves_both(self) -> None:
+        for inject_failure in (False, True):
+            with self.subTest(inject_failure=inject_failure), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                old_transaction, old_fixture = self._finalized_transaction_fixture(root, "old")
+                logical_episode = old_fixture.episode.relative_to(old_transaction.staging_root)
+                final_episode = publish_staged_episode(root, old_fixture.episode, logical_episode)
+                old_bytes = _tree_bytes(final_episode)
+                new_transaction, new_fixture = self._finalized_transaction_fixture(
+                    root,
+                    "new",
+                    reviewed_ids=["arxiv-2607.00001", "arxiv-2607.00003"],
+                    dossier_text="# Replacement dossier\n",
+                )
+                new_bytes = _tree_bytes(new_fixture.episode)
+
+                if inject_failure:
+                    try:
+                        with (
+                            patch.object(
+                                audit_module,
+                                "_native_anchored_rename",
+                                side_effect=OSError("injected exchange failure"),
+                            ),
+                            self.assertRaisesRegex(RuntimeError, "exchange.*no replacement was committed"),
+                        ):
+                            publish_replacement_episode(
+                                root,
+                                new_fixture.episode,
+                                logical_episode,
+                                approved=True,
+                            )
+                    except AuditCapsuleError as error:
+                        self.fail(f"native exchange failure was mislabeled as an anchoring failure: {error}")
+                    self.assertEqual(_tree_bytes(final_episode), old_bytes)
+                    self.assertEqual(_tree_bytes(new_fixture.episode), new_bytes)
+                    self.assertTrue(new_transaction.staging_root.exists())
+                else:
+                    published = publish_replacement_episode(
+                        root,
+                        new_fixture.episode,
+                        logical_episode,
+                        approved=True,
+                    )
+                    self.assertEqual(published, final_episode)
+                    self.assertEqual(_tree_bytes(final_episode), new_bytes)
+                    self.assertFalse(new_transaction.staging_root.exists())
+
+    def test_replacement_never_exposes_missing_public_path_at_commit_boundary(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old_transaction, old_fixture = self._finalized_transaction_fixture(root, "old-window")
+            logical_episode = old_fixture.episode.relative_to(old_transaction.staging_root)
+            final_episode = publish_staged_episode(root, old_fixture.episode, logical_episode)
+            _new_transaction, new_fixture = self._finalized_transaction_fixture(
+                root,
+                "new-window",
+                reviewed_ids=["arxiv-2607.00001", "arxiv-2607.00003"],
+            )
+            real_native_rename = audit_module._native_anchored_rename
+            public_path_was_absent = False
+            observed_exchange = False
+
+            def observe_exchange(*arguments: object, **keywords: object) -> None:
+                nonlocal observed_exchange, public_path_was_absent
+                cast(Any, real_native_rename)(*arguments, **keywords)
+                observed_exchange = bool(keywords.get("exchange"))
+                public_path_was_absent = public_path_was_absent or not final_episode.exists()
+
+            with patch.object(audit_module, "_native_anchored_rename", side_effect=observe_exchange):
+                published = publish_replacement_episode(
+                    root,
+                    new_fixture.episode,
+                    logical_episode,
+                    approved=True,
+                )
+
+            self.assertEqual(published, final_episode)
+            self.assertTrue(observed_exchange)
+            self.assertFalse(public_path_was_absent)
+
+    def test_replacement_destination_substitution_at_native_boundary_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old_transaction, old_fixture = self._finalized_transaction_fixture(root, "old-substitution")
+            logical_episode = old_fixture.episode.relative_to(old_transaction.staging_root)
+            final_episode = publish_staged_episode(root, old_fixture.episode, logical_episode)
+            old_bytes = _tree_bytes(final_episode)
+            new_transaction, new_fixture = self._finalized_transaction_fixture(
+                root,
+                "new-substitution",
+                reviewed_ids=["arxiv-2607.00001", "arxiv-2607.00003"],
+            )
+            new_bytes = _tree_bytes(new_fixture.episode)
+            retained_old_episode = final_episode.with_name(f"{final_episode.name}-validated")
+            real_native_rename = audit_module._native_anchored_rename
+
+            def substitute_destination_then_exchange(*arguments: object, **keywords: object) -> None:
+                final_episode.rename(retained_old_episode)
+                final_episode.mkdir()
+                (final_episode / "unapproved.txt").write_text("not the approved destination\n", encoding="utf-8")
+                cast(Any, real_native_rename)(*arguments, **keywords)
+
+            with (
+                patch.object(
+                    audit_module,
+                    "_native_anchored_rename",
+                    side_effect=substitute_destination_then_exchange,
+                ),
+                self.assertRaisesRegex(AuditCapsuleError, "destination.*identity|approved.*destination.*changed"),
+            ):
+                publish_replacement_episode(
+                    root,
+                    new_fixture.episode,
+                    logical_episode,
+                    approved=True,
+                )
+
+            self.assertEqual(_tree_bytes(retained_old_episode), old_bytes)
+            self.assertEqual(_tree_bytes(new_fixture.episode), new_bytes)
+            self.assertEqual(
+                _tree_bytes(final_episode),
+                {"unapproved.txt": b"not the approved destination\n"},
+            )
+            self.assertTrue(new_transaction.staging_root.exists())
+
+    def test_committed_replacement_returns_success_and_retains_old_episode_when_cleanup_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old_transaction, old_fixture = self._finalized_transaction_fixture(root, "old-cleanup")
+            logical_episode = old_fixture.episode.relative_to(old_transaction.staging_root)
+            final_episode = publish_staged_episode(root, old_fixture.episode, logical_episode)
+            old_bytes = _tree_bytes(final_episode)
+            new_transaction, new_fixture = self._finalized_transaction_fixture(
+                root,
+                "new-cleanup",
+                reviewed_ids=["arxiv-2607.00001", "arxiv-2607.00003"],
+            )
+            staged_episode = new_fixture.episode
+            new_bytes = _tree_bytes(staged_episode)
+
+            try:
+                with (
+                    patch.object(
+                        audit_module,
+                        "_remove_successful_transaction",
+                        side_effect=OSError("injected cleanup failure"),
+                    ),
+                    self.assertWarnsRegex(RuntimeWarning, "replacement committed.*cleanup.*staging"),
+                ):
+                    published = publish_replacement_episode(
+                        root,
+                        staged_episode,
+                        logical_episode,
+                        approved=True,
+                    )
+            except OSError as error:
+                self.fail(f"cleanup failure escaped after committed replacement: {error}")
+
+            self.assertEqual(published, final_episode)
+            self.assertEqual(_tree_bytes(final_episode), new_bytes)
+            self.assertEqual(_tree_bytes(staged_episode), old_bytes)
+            self.assertTrue(new_transaction.staging_root.exists())
+
     def test_stage_uses_the_same_validated_candidate_and_review_byte_buffers(self) -> None:
         for source_kind in ("candidate", "review"):
             with self.subTest(source_kind=source_kind), tempfile.TemporaryDirectory() as tmp:
