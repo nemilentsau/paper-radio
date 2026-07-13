@@ -1861,6 +1861,27 @@ class AuditCapsuleTest(unittest.TestCase):
             self.assertEqual(link["durable_path"], "audit/episode_selection.json")
             self.assertRegex(link["canonical_sha256"], r"^[0-9a-f]{64}$")
 
+            original_read = audit_module._read_regular_bytes
+
+            def fail_runtime_selection_read(root: Path, path: Path, label: str) -> bytes:
+                if label.startswith("run receipt selection output"):
+                    raise OSError("probe selection read failure")
+                return original_read(root, path, label)
+
+            with patch.object(
+                audit_module,
+                "_read_regular_bytes",
+                side_effect=fail_runtime_selection_read,
+            ):
+                errors = validate_audit_capsule(
+                    fixture.root,
+                    fixture.episode.relative_to(fixture.root),
+                )
+            self.assertTrue(
+                any("selection output" in error and "probe selection read failure" in error for error in errors),
+                errors,
+            )
+
             fixture.selection_path.unlink()
             self.assertEqual(
                 validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root)),

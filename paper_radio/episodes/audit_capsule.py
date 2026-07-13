@@ -1197,7 +1197,7 @@ def _receipt_errors(
                             str(key),
                             f"run receipt jobs[{index}].{digest_field}[{key}]",
                         )
-                    except AuditCapsuleError as error:
+                    except (AuditCapsuleError, OSError) as error:
                         errors.append(str(error))
                         continue
                     if available_path.exists():
@@ -1273,8 +1273,10 @@ def _receipt_errors(
                             ),
                             "durable audit selection",
                         )
-                    except AuditCapsuleError as error:
-                        errors.append(str(error))
+                    except (AuditCapsuleError, OSError) as error:
+                        errors.append(
+                            f"run receipt selection output {job_id!r} cannot read durable selection: {error}"
+                        )
                     else:
                         if (
                             not _is_sha256(linked_digest)
@@ -1303,8 +1305,10 @@ def _receipt_errors(
                                     errors.append(
                                         f"run receipt selection output {job_id!r} canonical linkage is inconsistent"
                                     )
-                        except AuditCapsuleError as error:
-                            errors.append(str(error))
+                        except (AuditCapsuleError, OSError) as error:
+                            errors.append(
+                                f"run receipt selection output {job_id!r} cannot read runtime selection: {error}"
+                            )
     if manifest is not None:
         required_jobs = {
             job_id: str(identity["kind"]) for job_id, identity in required_identities.items()
