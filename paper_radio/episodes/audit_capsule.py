@@ -749,12 +749,14 @@ def _manifest_errors(
         errors.append("manifest paper_ids reference papers outside reviewed set")
     if isinstance(selection, Mapping):
         for field in ("episode_id", "episode_type", "title"):
-            if field in manifest and selection.get(field) != manifest.get(field):
+            if selection.get(field) != manifest.get(field):
                 errors.append(f"selection {field} must match manifest {field}")
     if not isinstance(manifest.get("episode_id"), str) or not str(manifest.get("episode_id")).strip():
         errors.append("manifest episode_id must be nonblank")
     if not isinstance(manifest.get("episode_type"), str) or not str(manifest.get("episode_type")).strip():
         errors.append("manifest episode_type must be nonblank")
+    if not isinstance(manifest.get("title"), str) or not str(manifest.get("title")).strip():
+        errors.append("manifest title must be nonblank")
     return errors, {str(key): value for key, value in manifest.items()}
 
 
@@ -1080,9 +1082,21 @@ def _receipt_errors(
                     ):
                         errors.append(f"run receipt review output {job_id!r} digest linkage is inconsistent")
     if manifest is not None:
-        missing_jobs = sorted(_required_job_ids(manifest, reviewed_ids, str(completion_profile)) - job_ids)
+        try:
+            required_jobs = _required_job_kinds(manifest, reviewed_ids, str(completion_profile))
+        except AuditCapsuleError as error:
+            errors.append(str(error))
+            required_jobs = {}
+        missing_jobs = sorted(set(required_jobs) - job_ids)
         if missing_jobs:
             errors.append(f"run receipt is missing required job provenance: {', '.join(missing_jobs)}")
+        for index, job in enumerate(receipt_jobs):
+            job_id = job.get("job_id")
+            if isinstance(job_id, str) and job_id in required_jobs and job.get("kind") != required_jobs[job_id]:
+                errors.append(
+                    f"run receipt jobs[{index}] {job_id!r} has kind {job.get('kind')!r}; "
+                    f"expected kind {required_jobs[job_id]!r}"
+                )
     usage = receipt.get("usage")
     if not isinstance(usage, Mapping):
         errors.append("run receipt usage must be an object")
@@ -1297,20 +1311,33 @@ def _validate_usage_summary(
     return totals, elapsed
 
 
-def _required_job_ids(
+def _required_job_kinds(
     manifest: Mapping[str, Any],
     reviewed_ids: list[str],
     completion_profile: str,
-) -> set[str]:
+) -> dict[str, str]:
     episode_id = str(manifest["episode_id"])
-    required = {
-        *(review_job_id(paper_id) for paper_id in reviewed_ids),
-        f"{episode_id}-selection",
-        memory_card_selection_job_id(episode_id),
-        str(manifest.get("script_job_id") or source_dossier_job_id(episode_id)),
-    }
+    required_rows = [
+        *((review_job_id(paper_id), "review") for paper_id in reviewed_ids),
+        (f"{episode_id}-selection", "episode_selection"),
+        (memory_card_selection_job_id(episode_id), "memory_card_selection"),
+        (str(manifest.get("script_job_id") or source_dossier_job_id(episode_id)), "source_dossier"),
+    ]
     if completion_profile == "full":
-        required.update({research_ideas_job_id(episode_id), promote_memory_job_id(episode_id)})
+        required_rows.extend(
+            [
+                (research_ideas_job_id(episode_id), "research_ideas"),
+                (promote_memory_job_id(episode_id), "promote_memory"),
+            ]
+        )
+    required: dict[str, str] = {}
+    for job_id, kind in required_rows:
+        previous = required.get(job_id)
+        if previous is not None and previous != kind:
+            raise AuditCapsuleError(
+                f"required job_id {job_id!r} is assigned conflicting kinds {previous!r} and {kind!r}"
+            )
+        required[job_id] = kind
     return required
 
 
@@ -1356,15 +1383,31 @@ def _job_io_digests(
     project_root: Path,
     record: Mapping[str, Any],
     durable_artifact_keys: set[str],
+    manifest_cache: dict[Path, list[dict[str, Any]]],
 ) -> tuple[Mapping[str, Any], dict[str, str], dict[str, str], list[str], list[str]]:
     manifest_value = record.get("manifest_path")
     if not isinstance(manifest_value, str) or not manifest_value:
         raise AuditCapsuleError(f"usage job {record.get('job_id')!r} is missing manifest_path")
     manifest_path = _safe_project_path(project_root, manifest_value, "usage job manifest_path")
-    try:
-        jobs = load_jsonl(manifest_path)
-    except (OSError, ValueError, json.JSONDecodeError) as error:
-        raise AuditCapsuleError(f"cannot read job manifest provenance {manifest_path}: {error}") from error
+    jobs = manifest_cache.get(manifest_path)
+    if jobs is None:
+        try:
+            jobs = load_jsonl(manifest_path)
+        except (OSError, ValueError, json.JSONDecodeError) as error:
+            raise AuditCapsuleError(f"cannot read job manifest provenance {manifest_path}: {error}") from error
+        seen_manifest_ids: set[str] = set()
+        for index, row in enumerate(jobs):
+            manifest_job_id = row.get("job_id")
+            if not isinstance(manifest_job_id, str) or not manifest_job_id.strip():
+                raise AuditCapsuleError(
+                    f"job manifest provenance {manifest_path} row {index} has a blank job_id"
+                )
+            if manifest_job_id in seen_manifest_ids:
+                raise AuditCapsuleError(
+                    f"job manifest provenance {manifest_path} has duplicate job_id {manifest_job_id!r}"
+                )
+            seen_manifest_ids.add(manifest_job_id)
+        manifest_cache[manifest_path] = jobs
     job_id = str(record["job_id"])
     matches = [row for row in jobs if row.get("job_id") == job_id]
     if not matches:
@@ -1413,20 +1456,35 @@ def _job_io_digests(
     )
 
 
+def _validate_required_job_records(
+    records: list[dict[str, Any]],
+    required_jobs: Mapping[str, str],
+) -> None:
+    seen = {str(record["job_id"]) for record in records}
+    missing = sorted(set(required_jobs) - seen)
+    if missing:
+        raise AuditCapsuleError(f"usage log is missing required job provenance: {', '.join(missing)}")
+    for record in records:
+        job_id = str(record["job_id"])
+        expected_kind = required_jobs.get(job_id)
+        if expected_kind is not None and record.get("kind") != expected_kind:
+            raise AuditCapsuleError(
+                f"required job {job_id!r} has kind {record.get('kind')!r}; expected kind {expected_kind!r}"
+            )
+
+
 def _job_receipts(
     project_root: Path,
     records: list[dict[str, Any]],
-    required_ids: set[str],
+    required_jobs: Mapping[str, str],
     durable_artifact_keys: set[str],
 ) -> list[dict[str, object]]:
-    seen = {str(record["job_id"]) for record in records}
-    missing = sorted(required_ids - seen)
-    if missing:
-        raise AuditCapsuleError(f"usage log is missing required job provenance: {', '.join(missing)}")
+    _validate_required_job_records(records, required_jobs)
     receipts: list[dict[str, object]] = []
+    manifest_cache: dict[Path, list[dict[str, Any]]] = {}
     for record in records:
         job, input_sha256, output_sha256, non_durable_inputs, non_durable_outputs = _job_io_digests(
-            project_root, record, durable_artifact_keys
+            project_root, record, durable_artifact_keys, manifest_cache
         )
         manifest_kind = str(job["kind"])
         contract = job_contract(manifest_kind)
@@ -1526,7 +1584,7 @@ def _build_run_receipt(
     job_receipts = _job_receipts(
         project_root,
         records,
-        _required_job_ids(manifest, reviewed_ids, completion_profile),
+        _required_job_kinds(manifest, reviewed_ids, completion_profile),
         set(artifacts),
     )
     for job in job_receipts:
@@ -1622,6 +1680,10 @@ def finalize_audit_capsule(
         raise AuditCapsuleError("Audit capsule cannot be finalized:\n- " + "\n- ".join(pre_errors))
     usage_path = _safe_project_path(project_root, usage_log_path, "usage log path")
     records = _load_usage_records(Path(os.path.abspath(project_root)), usage_path, agent)
+    _validate_required_job_records(
+        records,
+        _required_job_kinds(manifest, reviewed_ids, completion_profile),
+    )
     previous_snapshot_bytes = paths.reviewed_papers.read_bytes()
     review_status_by_id = {
         str(record["job_id"]).removeprefix("review-"): str(record["status"])

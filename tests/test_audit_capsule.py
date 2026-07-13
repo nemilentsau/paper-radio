@@ -968,6 +968,123 @@ class AuditCapsuleTest(unittest.TestCase):
             errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
             self.assertTrue(any("selection title" in error for error in errors))
 
+    def test_manifest_title_is_required_and_exact_during_finalize_and_historical_validation(self) -> None:
+        for mutation in ("missing", "blank", "mismatch"):
+            with self.subTest(phase="finalize", mutation=mutation), tempfile.TemporaryDirectory() as tmp:
+                fixture = AuditCapsuleFixture(Path(tmp))
+                fixture.stage()
+                fixture.write_downstream()
+                manifest_path = fixture.episode / "manifest.json"
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                if mutation == "missing":
+                    del manifest["title"]
+                    message = "manifest title must be nonblank"
+                elif mutation == "blank":
+                    manifest["title"] = "   "
+                    message = "manifest title must be nonblank"
+                else:
+                    manifest["title"] = "A different episode title"
+                    message = "selection title must match manifest title"
+                manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+                summary, usage_path = fixture.usage()
+
+                with self.assertRaisesRegex(AuditCapsuleError, message):
+                    finalize_audit_capsule(
+                        fixture.root,
+                        fixture.episode.relative_to(fixture.root),
+                        summary,
+                        usage_path,
+                        "codex",
+                    )
+
+            with self.subTest(phase="historical", mutation=mutation), tempfile.TemporaryDirectory() as tmp:
+                fixture = AuditCapsuleFixture(Path(tmp))
+                paths = fixture.stage()
+                fixture.write_downstream()
+                summary, usage_path = fixture.usage()
+                finalize_audit_capsule(
+                    fixture.root,
+                    fixture.episode.relative_to(fixture.root),
+                    summary,
+                    usage_path,
+                    "codex",
+                )
+                manifest_path = fixture.episode / "manifest.json"
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                if mutation == "missing":
+                    del manifest["title"]
+                    message = "manifest title must be nonblank"
+                elif mutation == "blank":
+                    manifest["title"] = "   "
+                    message = "manifest title must be nonblank"
+                else:
+                    manifest["title"] = "A different episode title"
+                    message = "selection title must match manifest title"
+                manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+                errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
+                self.assertTrue(any(message in error for error in errors), errors)
+                self.assertTrue(paths.run_receipt.exists())
+
+    def test_required_job_ids_are_bound_to_expected_kinds_for_each_completion_profile(self) -> None:
+        cases = (
+            ("full-selection", False, "-selection", "memory_card_selection"),
+            ("dossier-selection", True, "-selection", "memory_card_selection"),
+            ("full-research", False, "-research-ideas", "promote_memory"),
+            ("dossier-review", True, "review-", "memory_card_selection"),
+        )
+        for name, dossier_only, job_marker, wrong_kind in cases:
+            with self.subTest(case=name), tempfile.TemporaryDirectory() as tmp:
+                fixture = AuditCapsuleFixture(Path(tmp))
+                fixture.stage()
+                fixture.write_downstream(dossier_only=dossier_only)
+                summary, usage_path = fixture.usage(dossier_only=dossier_only)
+                rows = [json.loads(line) for line in usage_path.read_text(encoding="utf-8").splitlines()]
+                if job_marker == "review-":
+                    row = next(item for item in rows if str(item["job_id"]).startswith(job_marker))
+                else:
+                    row = next(item for item in rows if str(item["job_id"]).endswith(job_marker))
+                row["kind"] = wrong_kind
+                manifest_path = fixture.root / row["manifest_path"]
+                manifest_rows = [json.loads(line) for line in manifest_path.read_text(encoding="utf-8").splitlines()]
+                manifest_job = next(item for item in manifest_rows if item["job_id"] == row["job_id"])
+                manifest_job["kind"] = wrong_kind
+                manifest_path.write_text(
+                    "".join(json.dumps(item) + "\n" for item in manifest_rows),
+                    encoding="utf-8",
+                )
+                usage_path.write_text("".join(json.dumps(item) + "\n" for item in rows), encoding="utf-8")
+
+                with self.assertRaisesRegex(AuditCapsuleError, "expected kind"):
+                    finalize_audit_capsule(
+                        fixture.root,
+                        fixture.episode.relative_to(fixture.root),
+                        summary,
+                        usage_path,
+                        "codex",
+                        dossier_only=dossier_only,
+                    )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            paths = fixture.stage()
+            fixture.write_downstream()
+            summary, usage_path = fixture.usage()
+            finalize_audit_capsule(
+                fixture.root,
+                fixture.episode.relative_to(fixture.root),
+                summary,
+                usage_path,
+                "codex",
+            )
+            receipt = json.loads(paths.run_receipt.read_text(encoding="utf-8"))
+            selection_job = next(job for job in receipt["jobs"] if str(job["job_id"]).endswith("-selection"))
+            selection_job["kind"] = "memory_card_selection"
+            paths.run_receipt.write_text(json.dumps(receipt), encoding="utf-8")
+
+            errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
+            self.assertTrue(any("expected kind" in error for error in errors), errors)
+
     def test_usage_rows_are_bound_to_unique_manifest_jobs(self) -> None:
         cases = ("kind", "output", "duplicate-manifest", "duplicate-usage")
         for case in cases:
@@ -1005,6 +1122,34 @@ class AuditCapsuleTest(unittest.TestCase):
                         usage_path,
                         "codex",
                     )
+
+    def test_referenced_job_manifest_rejects_duplicate_unrelated_job_ids(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            fixture.stage()
+            fixture.write_downstream()
+            summary, usage_path = fixture.usage()
+            rows = [json.loads(line) for line in usage_path.read_text(encoding="utf-8").splitlines()]
+            dossier_row = next(row for row in rows if row["kind"] == "source_dossier")
+            manifest_path = fixture.root / dossier_row["manifest_path"]
+            unrelated = {
+                "job_id": "unrelated-job",
+                "kind": "source_dossier",
+                "input_paths": [fixture.episode.relative_to(fixture.root).joinpath("manifest.json").as_posix()],
+                "output_path": fixture.episode.relative_to(fixture.root).joinpath("script.json").as_posix(),
+            }
+            with manifest_path.open("a", encoding="utf-8") as manifest_file:
+                manifest_file.write(json.dumps(unrelated) + "\n")
+                manifest_file.write(json.dumps(unrelated) + "\n")
+
+            with self.assertRaisesRegex(AuditCapsuleError, "duplicate job_id 'unrelated-job'"):
+                finalize_audit_capsule(
+                    fixture.root,
+                    fixture.episode.relative_to(fixture.root),
+                    summary,
+                    usage_path,
+                    "codex",
+                )
 
     def test_review_output_digest_links_runtime_review_to_durable_copy(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
