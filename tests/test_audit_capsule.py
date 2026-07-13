@@ -1514,7 +1514,7 @@ class AuditCapsuleTest(unittest.TestCase):
             output_path.parent.mkdir(parents=True, exist_ok=True)
             output_path.write_text("{}\n", encoding="utf-8")
             operational = fixture._usage_row(
-                "operational-candidate-shortlist",
+                "candidate-shortlist-2026-07-10-operational",
                 "candidate_shortlist",
                 output_path.relative_to(fixture.root).as_posix(),
             )
@@ -1555,6 +1555,121 @@ class AuditCapsuleTest(unittest.TestCase):
             self.assertNotIn("episode_id", receipt_job)
             shutil.rmtree(fixture.root / "agent_jobs" / "manifests")
             self.assertEqual(validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root)), [])
+
+    def test_operational_jobs_forbid_episode_identity_and_require_kind_specific_ids(self) -> None:
+        cases = (
+            ("candidate_shortlist", "candidate-shortlist-2026-07-10-frontier", "episode_id"),
+            (
+                "applied_candidate_assessment",
+                "applied-assessment-2026-07-10-applied-lane-0001",
+                "paper_ids",
+            ),
+            (
+                "applied_candidate_shortlist",
+                "applied-candidate-shortlist-2026-07-10-applied",
+                "review_paths",
+            ),
+        )
+
+        def prepare(
+            root: Path,
+            kind: str,
+            job_id: str,
+            *,
+            manifest_identity_field: str | None = None,
+        ) -> tuple[
+            AuditCapsuleFixture,
+            audit_module.AuditCapsulePaths,
+            dict[str, object],
+            Path,
+            dict[str, object],
+        ]:
+            fixture = AuditCapsuleFixture(root)
+            paths = fixture.stage()
+            fixture.write_downstream()
+            summary, usage_path = fixture.usage()
+            output_path = fixture.root / "data" / "triage" / f"{kind}.json"
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            output_path.write_text("{}\n", encoding="utf-8")
+            operational = fixture._usage_row(
+                job_id,
+                kind,
+                output_path.relative_to(fixture.root).as_posix(),
+            )
+            with usage_path.open("a", encoding="utf-8") as usage_file:
+                usage_file.write(json.dumps(operational) + "\n")
+            manifest_path = fixture.root / str(operational["manifest_path"])
+            manifest_path.parent.mkdir(parents=True, exist_ok=True)
+            manifest_row: dict[str, object] = {
+                "job_id": operational["job_id"],
+                "kind": operational["kind"],
+                "input_paths": [fixture.episode.relative_to(fixture.root).joinpath("manifest.json").as_posix()],
+                "output_path": operational["output_path"],
+            }
+            if manifest_identity_field is not None:
+                manifest_row[manifest_identity_field] = ["fake"] if manifest_identity_field.endswith("s") else "fake"
+            manifest_path.write_text(json.dumps(manifest_row) + "\n", encoding="utf-8")
+            summary["call_count"] = cast(int, summary["call_count"]) + 1
+            summary["executed_call_count"] = cast(int, summary["executed_call_count"]) + 1
+            summary["elapsed_seconds_total"] = cast(float, summary["elapsed_seconds_total"]) + 1.0
+            totals = dict(cast(dict[str, int], summary["token_usage_totals"]))
+            totals["input_tokens"] += 10
+            totals["output_tokens"] += 2
+            summary["token_usage_totals"] = totals
+            return fixture, paths, summary, usage_path, operational
+
+        for kind, job_id, identity_field in cases:
+            with self.subTest(kind=kind, phase="manifest"), tempfile.TemporaryDirectory() as tmp:
+                fixture, _, summary, usage_path, _ = prepare(
+                    Path(tmp),
+                    kind,
+                    job_id,
+                    manifest_identity_field=identity_field,
+                )
+                with self.assertRaisesRegex(AuditCapsuleError, "operational.*identity"):
+                    finalize_audit_capsule(
+                        fixture.root,
+                        fixture.episode.relative_to(fixture.root),
+                        summary,
+                        usage_path,
+                        "codex",
+                    )
+
+            with self.subTest(kind=kind, phase="historical"), tempfile.TemporaryDirectory() as tmp:
+                fixture, paths, summary, usage_path, operational = prepare(Path(tmp), kind, job_id)
+                finalize_audit_capsule(
+                    fixture.root,
+                    fixture.episode.relative_to(fixture.root),
+                    summary,
+                    usage_path,
+                    "codex",
+                )
+                receipt = json.loads(paths.run_receipt.read_text(encoding="utf-8"))
+                receipt_job = next(job for job in receipt["jobs"] if job["job_id"] == operational["job_id"])
+                self.assertEqual(receipt_job["identity_scope"], "operational")
+                self.assertTrue(
+                    {"episode_id", "paper_id", "paper_ids", "review_paths"}.isdisjoint(receipt_job)
+                )
+                shutil.rmtree(fixture.root / "agent_jobs" / "manifests")
+                receipt_job[identity_field] = ["fake"] if identity_field.endswith("s") else "fake"
+                paths.run_receipt.write_text(json.dumps(receipt), encoding="utf-8")
+                errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
+                self.assertTrue(any("operational" in error and "identity" in error for error in errors), errors)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture, _, summary, usage_path, _ = prepare(
+                Path(tmp),
+                "candidate_shortlist",
+                "episode-2026-07-10-01-frontier-ml-roundup-dossier-extra",
+            )
+            with self.assertRaisesRegex(AuditCapsuleError, "candidate_shortlist.*job_id"):
+                finalize_audit_capsule(
+                    fixture.root,
+                    fixture.episode.relative_to(fixture.root),
+                    summary,
+                    usage_path,
+                    "codex",
+                )
 
     def test_usage_rows_are_bound_to_unique_manifest_jobs(self) -> None:
         cases = ("kind", "output", "duplicate-manifest", "duplicate-usage")

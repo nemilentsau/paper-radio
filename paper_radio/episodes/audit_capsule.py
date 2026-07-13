@@ -94,6 +94,12 @@ _OPERATIONAL_JOB_KINDS = {
     "applied_candidate_assessment",
     "applied_candidate_shortlist",
 }
+_OPERATIONAL_JOB_ID_PREFIXES = {
+    "candidate_shortlist": "candidate-shortlist-",
+    "applied_candidate_assessment": "applied-assessment-",
+    "applied_candidate_shortlist": "applied-candidate-shortlist-",
+}
+_EPISODE_IDENTITY_FIELDS = {"episode_id", "paper_id", "paper_ids", "review_paths"}
 _STRUCTURED_REFERENCE_PATHS = (
     "episode_angle.json",
     "research_ideas.json",
@@ -1058,6 +1064,14 @@ def _receipt_errors(
                                 errors.append(
                                     f"run receipt jobs[{index}] identity {field} must be {value!r}"
                                 )
+                    else:
+                        errors.extend(
+                            _operational_identity_errors(
+                                job,
+                                f"run receipt jobs[{index}]",
+                                manifest_row=False,
+                            )
+                        )
             if not _is_sha256(job.get("output_schema_sha256")):
                 errors.append(f"run receipt jobs[{index}].output_schema_sha256 is malformed")
             project_root = episode.parents[2]
@@ -1113,6 +1127,14 @@ def _receipt_errors(
                                 manifest_job,
                                 job_id,
                                 job_expected_identity,
+                            )
+                        )
+                    else:
+                        errors.extend(
+                            _operational_identity_errors(
+                                manifest_job,
+                                f"run receipt jobs[{index}] manifest job",
+                                manifest_row=True,
                             )
                         )
                     if manifest_job.get("kind") != kind:
@@ -1509,6 +1531,9 @@ def _job_identity_for_kind(
     job_id: str,
 ) -> dict[str, object] | None:
     if kind in _OPERATIONAL_JOB_KINDS:
+        prefix = _OPERATIONAL_JOB_ID_PREFIXES[kind]
+        if not job_id.startswith(prefix) or job_id == prefix:
+            raise AuditCapsuleError(f"{kind} operational job_id must start with {prefix!r}")
         return None
     if kind not in _EPISODE_IDENTITY_JOB_KINDS:
         raise AuditCapsuleError(f"job {job_id!r} has no audit identity contract for kind {kind!r}")
@@ -1539,6 +1564,21 @@ def _job_identity_for_kind(
     if kind in {"memory_card_selection", "source_dossier", "research_ideas"}:
         identity["review_paths"] = selected_review_paths
     return identity
+
+
+def _operational_identity_errors(
+    row: Mapping[str, Any],
+    label: str,
+    *,
+    manifest_row: bool,
+) -> list[str]:
+    forbidden = set(_EPISODE_IDENTITY_FIELDS)
+    if manifest_row:
+        forbidden.add("identity_scope")
+    present = sorted(forbidden & set(row))
+    if not present:
+        return []
+    return [f"{label} operational identity fields are forbidden: {', '.join(present)}"]
 
 
 def _manifest_job_identity_errors(
@@ -1732,7 +1772,15 @@ def _job_receipts(
             str(job.get("kind", "")),
             job_id,
         )
-        if expected_identity is not None:
+        if expected_identity is None:
+            operational_errors = _operational_identity_errors(
+                job,
+                f"job {job_id!r}",
+                manifest_row=True,
+            )
+            if operational_errors:
+                raise AuditCapsuleError("invalid operational audit identity:\n- " + "\n- ".join(operational_errors))
+        else:
             identity_errors = _manifest_job_identity_errors(job, job_id, expected_identity)
             if identity_errors:
                 raise AuditCapsuleError("invalid audit job identity:\n- " + "\n- ".join(identity_errors))
