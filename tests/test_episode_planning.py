@@ -2,6 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from typing import cast
 
 from paper_radio.agents.runner import build_job_prompt
 from paper_radio.episodes.planning import (
@@ -82,6 +83,12 @@ class EpisodePlanningTest(unittest.TestCase):
                 ),
                 encoding="utf-8",
             )
+            angle_index = root / "data/series/episode_angles.jsonl"
+            angle_index.parent.mkdir(parents=True)
+            angle_index.write_text('{"episode_id":"prior-episode"}\n', encoding="utf-8")
+            card_path = root / "data/memory/cards/red-flag/prior-card.md"
+            card_path.parent.mkdir(parents=True)
+            card_path.write_text("# Prior card\n", encoding="utf-8")
 
             result = write_episode_job_manifests(root, "episodes/2026-05-12/01_peft")
 
@@ -140,6 +147,10 @@ class EpisodePlanningTest(unittest.TestCase):
                 source_jobs[0]["memory_card_selection_path"],
                 "episodes/2026-05-12/01_peft/memory_card_selection.json",
             )
+            self.assertIn(
+                "data/series/episode_angles.jsonl",
+                cast(list[str], source_jobs[0]["input_paths"]),
+            )
             self.assertNotIn("schema_path", source_jobs[0])
 
             self.assertEqual(len(research_jobs), 1)
@@ -170,6 +181,10 @@ class EpisodePlanningTest(unittest.TestCase):
             self.assertEqual(memory_jobs[0]["job_id"], "episode-2026-05-12-01-promote-memory")
             self.assertEqual(memory_jobs[0]["memory_note_path"], "episodes/2026-05-12/01_peft/memory_note.md")
             self.assertEqual(memory_jobs[0]["vocab_path"], "data/memory/vocab.json")
+            self.assertIn(
+                "data/memory/cards/red-flag/prior-card.md",
+                cast(list[str], memory_jobs[0]["input_paths"]),
+            )
             self.assertNotIn("schema_path", memory_jobs[0])
             self.assertTrue((root / "data" / "memory" / "vocab.json").exists())
 

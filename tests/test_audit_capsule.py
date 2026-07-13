@@ -290,6 +290,26 @@ class AuditCapsuleFixture:
             transient_outputs.append("memory_update.json")
         for relative in transient_outputs:
             (self.episode / relative).write_text("{}\n", encoding="utf-8")
+        if not dossier_only:
+            episode_relative = self.episode.relative_to(self.root).as_posix()
+            (self.episode / "memory_update.json").write_text(
+                json.dumps(
+                    {
+                        "episode_id": episode_id,
+                        "updates": [],
+                        "proposed_new_tags": [],
+                        "no_update_reason": (
+                            "The fixture does not propose durable memory because it only exercises capsule plumbing."
+                        ),
+                        "citations": [
+                            f"{episode_relative}/memory_note.md",
+                            f"{episode_relative}/notebooklm_bundle/research_dossier.md",
+                        ],
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
         job_rows: list[dict[str, object]] = [
             *[
                 self._usage_row(f"review-{paper_id}", "review", f"data/reviews/{paper_id}.json")
@@ -469,13 +489,24 @@ class AuditCapsuleTest(unittest.TestCase):
             (root / "data/memory").mkdir(parents=True)
             (root / "data/memory/vocab.json").write_text("{}\n", encoding="utf-8")
             (root / "data/memory/private-notes.md").write_text("local notes\n", encoding="utf-8")
+            (root / "data/series").mkdir(parents=True)
+            (root / "data/series/episode_angles.jsonl").write_text(
+                '{"episode_id":"prior-episode"}\n',
+                encoding="utf-8",
+            )
             (root / "data/reviews").mkdir(parents=True)
             (root / "data/reviews/runtime.json").write_text("runtime\n", encoding="utf-8")
             commands = (
                 ["git", "init"],
                 ["git", "config", "user.email", "audit@example.test"],
                 ["git", "config", "user.name", "Audit Fixture"],
-                ["git", "add", "config/discovery_presets.yaml", "data/memory/vocab.json"],
+                [
+                    "git",
+                    "add",
+                    "config/discovery_presets.yaml",
+                    "data/memory/vocab.json",
+                    "data/series/episode_angles.jsonl",
+                ],
                 ["git", "commit", "-m", "tracked defaults"],
             )
             for command in commands:
@@ -499,6 +530,10 @@ class AuditCapsuleTest(unittest.TestCase):
             self.assertEqual(
                 (transaction.staging_root / "data/memory/vocab.json").read_bytes(),
                 (root / "data/memory/vocab.json").read_bytes(),
+            )
+            self.assertEqual(
+                (transaction.staging_root / "data/series/episode_angles.jsonl").read_bytes(),
+                (root / "data/series/episode_angles.jsonl").read_bytes(),
             )
             self.assertFalse((transaction.staging_root / "config/local-overrides.yaml").exists())
             self.assertFalse((transaction.staging_root / "data/memory/private-notes.md").exists())
@@ -1708,6 +1743,66 @@ class AuditCapsuleTest(unittest.TestCase):
             )
             self.assertEqual(paths.run_receipt.read_bytes(), first_bytes)
 
+    def test_finalize_hashes_mutable_staged_inputs_from_the_original_project_snapshot(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            schedule = root / "config/arxiv_announcement_schedule.yaml"
+            schedule.parent.mkdir(parents=True)
+            schedule.write_text(
+                'timezone: "America/New_York"\ncutoff: "14:00"\nclosed_announcement_dates: []\nlisting_overrides: {}\n',
+                encoding="utf-8",
+            )
+            vocab = root / "data/memory/vocab.json"
+            vocab.parent.mkdir(parents=True)
+            vocab.write_text('{"tags":{}}\n', encoding="utf-8")
+            angle_index = root / "data/series/episode_angles.jsonl"
+            angle_index.parent.mkdir(parents=True)
+            original_angle_bytes = b'{"episode_id":"prior-episode"}\n'
+            angle_index.write_bytes(original_angle_bytes)
+            (root / ".gitignore").write_text(".paper-radio/\n", encoding="utf-8")
+            for command in (
+                ["git", "init"],
+                ["git", "config", "user.email", "audit@example.test"],
+                ["git", "config", "user.name", "Audit Fixture"],
+                ["git", "add", "."],
+                ["git", "commit", "-m", "original inputs"],
+            ):
+                subprocess.run(command, cwd=root, check=True, capture_output=True, text=True)
+
+            transaction = EpisodePublicationTransaction(root, "mutable-input")
+            fixture = AuditCapsuleFixture(transaction.staging_root)
+            paths = fixture.stage()
+            fixture.write_downstream()
+            with patch.object(AuditCapsuleFixture, "_initialize_git_repository"):
+                summary, usage_path = fixture.usage()
+            dossier_manifest = transaction.staging_root / job_contract("source_dossier").manifest_relpath
+            manifest_rows = [json.loads(line) for line in dossier_manifest.read_text(encoding="utf-8").splitlines()]
+            dossier_job = next(row for row in manifest_rows if row["kind"] == "source_dossier")
+            dossier_job["input_paths"].append("data/series/episode_angles.jsonl")
+            dossier_manifest.write_text(
+                "".join(json.dumps(row) + "\n" for row in manifest_rows),
+                encoding="utf-8",
+            )
+            staged_angle_index = transaction.staging_root / "data/series/episode_angles.jsonl"
+            staged_angle_index.write_bytes(
+                original_angle_bytes + b'{"episode_id":"current-episode"}\n'
+            )
+
+            finalize_audit_capsule(
+                transaction.staging_root,
+                fixture.episode.relative_to(transaction.staging_root),
+                summary,
+                usage_path,
+                "codex",
+            )
+
+            receipt = json.loads(paths.run_receipt.read_text(encoding="utf-8"))
+            dossier_receipt = next(job for job in receipt["jobs"] if job["kind"] == "source_dossier")
+            self.assertEqual(
+                dossier_receipt["input_sha256"]["data/series/episode_angles.jsonl"],
+                hashlib.sha256(original_angle_bytes).hexdigest(),
+            )
+
     def test_finalize_ignores_caller_git_and_time_fields_and_detects_real_dirty_state(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             fixture = AuditCapsuleFixture(Path(tmp))
@@ -1851,11 +1946,19 @@ class AuditCapsuleTest(unittest.TestCase):
                 usage_path,
                 "codex",
             )
+            runtime_review = fixture.root / "data" / "reviews" / f"{fixture.reviewed_ids[0]}.json"
+            original_runtime_review = (paths.reviews_dir / f"{fixture.reviewed_ids[0]}.json").read_bytes()
+            runtime_review.write_text('{"replaced":"by a later runtime run"}\n', encoding="utf-8")
+            self.assertEqual(
+                validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root)),
+                [],
+            )
+            runtime_review.write_bytes(original_runtime_review)
             receipt = json.loads(paths.run_receipt.read_text(encoding="utf-8"))
             receipt["jobs"][0]["output_sha256"][f"data/reviews/{fixture.reviewed_ids[0]}.json"] = "0" * 64
             paths.run_receipt.write_text(json.dumps(receipt), encoding="utf-8")
             errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
-            self.assertTrue(any("digest mismatch" in error for error in errors))
+            self.assertTrue(any("digest linkage is inconsistent" in error for error in errors))
 
             finalize_audit_capsule(
                 fixture.root,
@@ -2874,12 +2977,15 @@ class AuditCapsuleTest(unittest.TestCase):
 
             runtime_review = fixture.root / link["runtime_path"]
             runtime_review.write_bytes(runtime_review.read_bytes() + b"\n")
-            errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
-            self.assertTrue(any("review output" in error and "digest" in error for error in errors))
-            runtime_review.unlink()
             self.assertEqual(
                 validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root)),
                 [],
+            )
+            durable_review = fixture.episode / link["durable_path"]
+            durable_review.write_bytes(durable_review.read_bytes() + b"\n")
+            errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
+            self.assertTrue(
+                any(f"audit/reviews/{fixture.reviewed_ids[0]}.json" in error and "digest" in error for error in errors)
             )
 
     def test_selection_output_links_runtime_selection_to_durable_copy(self) -> None:

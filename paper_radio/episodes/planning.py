@@ -138,7 +138,12 @@ def _source_dossier_job(
         "episode_type": str(manifest["episode_type"]),
         "paper_ids": paper_ids,
         "review_paths": review_paths,
-        "input_paths": [f"{episode_path}/manifest.json", *review_paths, memory_card_selection_path],
+        "input_paths": [
+            f"{episode_path}/manifest.json",
+            *review_paths,
+            memory_card_selection_path,
+            "data/series/episode_angles.jsonl",
+        ],
         "episode_manifest_path": f"{episode_path}/manifest.json",
         "output_path": f"{episode_path}/script.json",
         "notebooklm_bundle_dir": f"{episode_path}/notebooklm_bundle",
@@ -150,6 +155,7 @@ def _source_dossier_job(
 
 def _promote_memory_job(root: Path, manifest: dict[str, Any], episode_path: str) -> dict[str, Any]:
     episode_id = str(manifest["episode_id"])
+    candidate_card_paths = _candidate_card_paths(root)
     return {
         "job_id": promote_memory_job_id(episode_id),
         "kind": "promote_memory",
@@ -162,13 +168,14 @@ def _promote_memory_job(root: Path, manifest: dict[str, Any], episode_path: str)
         "memory_note_path": f"{episode_path}/memory_note.md",
         "vocab_path": "data/memory/vocab.json",
         "cards_dir": "data/memory/cards",
-        "candidate_card_paths": _candidate_card_paths(root),
+        "candidate_card_paths": candidate_card_paths,
         "input_paths": [
             f"{episode_path}/manifest.json",
             f"{episode_path}/script.json",
             f"{episode_path}/notebooklm_bundle/research_dossier.md",
             f"{episode_path}/memory_note.md",
             "data/memory/vocab.json",
+            *candidate_card_paths,
         ],
         "output_path": f"{episode_path}/memory_update.json",
     }

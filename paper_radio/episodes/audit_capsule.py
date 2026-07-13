@@ -45,7 +45,7 @@ _SHA256_RE = re.compile(r"[0-9a-f]{64}")
 _GIT_COMMIT_RE = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 _UTC_TIMESTAMP_RE = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z")
 _PUBLICATION_RUN_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
-_DEFAULT_PUBLICATION_SEED_PATHS = (Path("config"), Path("data/memory"))
+_DEFAULT_PUBLICATION_SEED_PATHS = (Path("config"), Path("data/memory"), Path("data/series"))
 _UNIVERSE_FIELDS = {
     "schema_version",
     "listing_date",
@@ -1456,7 +1456,10 @@ def _receipt_errors(
                     except (AuditCapsuleError, OSError) as error:
                         errors.append(str(error))
                         continue
-                    if available_path.exists():
+                    bound_to_artifact = isinstance(artifact_digests, Mapping) and key in artifact_digests
+                    historical_only = digest_field == "input_sha256" and not bound_to_artifact
+                    transient_only = str(key) in non_durable and not bound_to_artifact
+                    if available_path.exists() and not historical_only and not transient_only:
                         try:
                             actual_digest = _safe_file_sha256(
                                 episode.parents[2],
@@ -1473,7 +1476,7 @@ def _receipt_errors(
                                     else f"run receipt jobs[{index}].{digest_field}"
                                 )
                                 errors.append(f"{prefix} digest mismatch for {key}")
-                    elif str(key) not in non_durable:
+                    elif not historical_only and not transient_only:
                         errors.append(
                             f"run receipt jobs[{index}].{digest_field} required durable path is missing: {key}"
                         )
@@ -1988,6 +1991,41 @@ def _digest_declared_paths(project_root: Path, values: Sequence[object], label: 
     return dict(sorted(digests.items()))
 
 
+def _original_root_for_staging_project(project_root: Path) -> Path | None:
+    project = Path(os.path.abspath(project_root))
+    if project.parent.name != "staging" or project.parent.parent.name != ".paper-radio":
+        return None
+    _validated_publication_run_id(project.name)
+    original_root = project.parents[2]
+    _check_no_symlinks(original_root, project, "publication staging root")
+    return original_root
+
+
+def _digest_declared_input_paths(project_root: Path, values: Sequence[object], label: str) -> dict[str, str]:
+    original_root = _original_root_for_staging_project(project_root)
+    digests: dict[str, str] = {}
+    for index, value in enumerate(values):
+        if not isinstance(value, str) or not value:
+            raise AuditCapsuleError(f"{label}[{index}] must be a nonblank path")
+        staged_path = _safe_project_path(project_root, value, f"{label}[{index}]")
+        if not staged_path.is_file():
+            raise AuditCapsuleError(f"{label}[{index}] is missing or not a file: {staged_path}")
+        relative = staged_path.relative_to(project_root)
+        digest_path = staged_path
+        digest_root = project_root
+        if original_root is not None:
+            original_path = _safe_project_path(original_root, relative, f"{label}[{index}] original input")
+            if original_path.is_file():
+                digest_path = original_path
+                digest_root = original_root
+        digests[relative.as_posix()] = _safe_file_sha256(
+            digest_root,
+            digest_path,
+            f"{label}[{index}]",
+        )
+    return dict(sorted(digests.items()))
+
+
 def _is_known_transient_path(value: str) -> bool:
     path = Path(value)
     parts = path.parts
@@ -2113,7 +2151,7 @@ def _job_io_digests(
                 ),
             ]
         )
-    input_sha256 = _digest_declared_paths(project_root, raw_inputs, f"job {job_id} input_paths")
+    input_sha256 = _digest_declared_input_paths(project_root, raw_inputs, f"job {job_id} input_paths")
     output_sha256 = _digest_declared_paths(project_root, output_values, f"job {job_id} output_paths")
     return (
         job,

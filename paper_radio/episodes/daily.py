@@ -16,7 +16,7 @@ from paper_radio.core.identifiers import (
     validate_run_date,
     validate_safe_path_segment,
 )
-from paper_radio.core.io import load_jsonl, read_json
+from paper_radio.core.io import load_jsonl, read_json, upsert_jsonl_by_key
 from paper_radio.core.paths import resolve_project_path
 from paper_radio.discovery.announcement_batches import (
     AnnouncementBatch,
@@ -65,6 +65,7 @@ from paper_radio.episodes.planning import (
 )
 from paper_radio.episodes.runner import run_episode, validate_reviews_ready
 from paper_radio.episodes.selection import read_episode_selection_paper_ids, write_episode_selection_job_manifest
+from paper_radio.memory.cards import apply_memory_update_file
 from paper_radio.records.papers import (
     PaperRecord,
     load_paper_record,
@@ -746,6 +747,38 @@ def _stage_usage_provenance_inputs(
         transaction.copy_inputs(declared)
 
 
+def _reconcile_published_episode_state(root: Path, episode_path: Path) -> None:
+    episode = root / episode_path
+    manifest_path = episode / "manifest.json"
+    angle_path = episode / "episode_angle.json"
+    if not manifest_path.is_file() or not angle_path.is_file():
+        return
+    manifest = read_json(manifest_path)
+    angle = read_json(angle_path)
+    if not isinstance(manifest, dict) or not isinstance(angle, dict):
+        raise RuntimeError(f"Published episode state is malformed for {episode_path}")
+    episode_id = str(manifest.get("episode_id", ""))
+    if not episode_id or angle.get("episode_id") != episode_id:
+        raise RuntimeError(f"Published episode angle does not match manifest for {episode_path}")
+    upsert_jsonl_by_key(
+        root / "data" / "series" / "episode_angles.jsonl",
+        [angle],
+        key="episode_id",
+    )
+    memory_update_path = episode / "memory_update.json"
+    if memory_update_path.is_file():
+        episode_relative = episode_path.as_posix()
+        apply_memory_update_file(
+            root,
+            {
+                "episode_id": episode_id,
+                "output_path": f"{episode_relative}/memory_update.json",
+                "memory_note_path": f"{episode_relative}/memory_note.md",
+                "bundle_output_path": f"{episode_relative}/notebooklm_bundle/research_dossier.md",
+            },
+        )
+
+
 def _assemble_staged_episode(
     staging_root: Path,
     episode_path: Path,
@@ -1020,6 +1053,7 @@ def run_daily(
             transaction.staged_episode(episode_path),
             episode_path,
         )
+        _reconcile_published_episode_state(root, episode_path)
     except Exception as error:
         staging_status = (
             f"staging preserved at {publication_staging_root}"
