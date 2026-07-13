@@ -1,10 +1,14 @@
 import hashlib
 import json
+import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from typing import cast
+from unittest.mock import patch
 
+import paper_radio.episodes.audit_capsule as audit_module
 from paper_radio.episodes.audit_capsule import (
     AuditCapsuleError,
     audit_capsule_paths,
@@ -191,7 +195,7 @@ class AuditCapsuleFixture:
             self.selection_path,
         )
 
-    def write_downstream(self) -> None:
+    def write_downstream(self, *, dossier_only: bool = False) -> None:
         selected_ids = [str(row["paper_id"]) for row in self.selection()["selected_papers"]]  # type: ignore[index]
         manifest = {
             "episode_id": "episode-2026-07-10-01-frontier-ml-roundup",
@@ -206,15 +210,20 @@ class AuditCapsuleFixture:
                 "episode_id": manifest["episode_id"],
                 "supporting_papers": selected_ids,
             },
-            "research_ideas.json": {
-                "episode_id": manifest["episode_id"],
-                "ideas": [{"seed_papers": selected_ids}],
-            },
-            "research_ideas.md": "# Research Ideas\n",
             "memory_note.md": "# Memory Note\n",
             "notebooklm_bundle/research_dossier.md": "# Research Dossier\n",
             "notebooklm_bundle/HANDOFF.md": "# NotebookLM Handoff\n",
         }
+        if not dossier_only:
+            artifacts.update(
+                {
+                    "research_ideas.json": {
+                        "episode_id": manifest["episode_id"],
+                        "ideas": [{"seed_papers": selected_ids}],
+                    },
+                    "research_ideas.md": "# Research Ideas\n",
+                }
+            )
         for relative, contents in artifacts.items():
             path = self.episode / relative
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -223,9 +232,12 @@ class AuditCapsuleFixture:
             else:
                 path.write_text(json.dumps(contents, indent=2) + "\n", encoding="utf-8")
 
-    def usage(self) -> tuple[dict[str, object], Path]:
+    def usage(self, *, dossier_only: bool = False) -> tuple[dict[str, object], Path]:
         episode_id = "episode-2026-07-10-01-frontier-ml-roundup"
-        for relative in ("script.json", "memory_card_selection.json", "memory_update.json"):
+        transient_outputs = ["script.json", "memory_card_selection.json"]
+        if not dossier_only:
+            transient_outputs.append("memory_update.json")
+        for relative in transient_outputs:
             (self.episode / relative).write_text("{}\n", encoding="utf-8")
         job_rows: list[dict[str, object]] = [
             *[
@@ -240,17 +252,22 @@ class AuditCapsuleFixture:
                 status="reused",
             ),
             self._usage_row(f"{episode_id}-dossier", "source_dossier", str(self.episode / "script.json")),
-            self._usage_row(
-                f"{episode_id}-research-ideas",
-                "research_ideas",
-                str(self.episode / "research_ideas.json"),
-            ),
-            self._usage_row(
-                f"{episode_id}-promote-memory",
-                "promote_memory",
-                str(self.episode / "memory_update.json"),
-            ),
         ]
+        if not dossier_only:
+            job_rows.extend(
+                [
+                    self._usage_row(
+                        f"{episode_id}-research-ideas",
+                        "research_ideas",
+                        str(self.episode / "research_ideas.json"),
+                    ),
+                    self._usage_row(
+                        f"{episode_id}-promote-memory",
+                        "promote_memory",
+                        str(self.episode / "memory_update.json"),
+                    ),
+                ]
+            )
         manifests: dict[Path, list[dict[str, object]]] = {}
         for record in job_rows:
             manifest_path = self.root / str(record["manifest_path"])
@@ -333,6 +350,57 @@ class AuditCapsuleFixture:
 
 
 class AuditCapsuleTest(unittest.TestCase):
+    def test_stage_uses_the_same_validated_candidate_and_review_byte_buffers(self) -> None:
+        for source_kind in ("candidate", "review"):
+            with self.subTest(source_kind=source_kind), tempfile.TemporaryDirectory() as tmp:
+                fixture = AuditCapsuleFixture(Path(tmp))
+                original_read_json = audit_module._read_json
+                hook_called = False
+                validated_bytes: bytes | None = None
+
+                if source_kind == "candidate":
+                    source_path = fixture.universe_path
+                    swapped = fixture.universe()
+                    swapped["preset"] = {**swapped["preset"], "name": "swapped-frontier"}  # type: ignore[arg-type]
+                    swapped_bytes = (json.dumps(swapped, indent=2, sort_keys=True) + "\n").encode()
+                else:
+                    paper_id = fixture.reviewed_ids[0]
+                    source_path = fixture.root / "data" / "reviews" / f"{paper_id}.json"
+                    swapped = json.loads(source_path.read_text(encoding="utf-8"))
+                    swapped["verdict"] = (
+                        "A changed but still substantive verdict that must not replace the bytes already validated."
+                    )
+                    swapped_bytes = (json.dumps(swapped, indent=2) + "\n").encode()
+
+                def swap_after_parse(
+                    path: Path,
+                    label: str,
+                    original=original_read_json,
+                    target=source_path,
+                    replacement=swapped_bytes,
+                    kind=source_kind,
+                ) -> object:
+                    nonlocal hook_called, validated_bytes
+                    parsed = original(path, label)
+                    if path == target:
+                        hook_called = True
+                        validated_bytes = replacement if kind == "candidate" else target.read_bytes()
+                        target.write_bytes(replacement)
+                        if kind == "candidate":
+                            return json.loads(replacement)
+                    return parsed
+
+                with patch("paper_radio.episodes.audit_capsule._read_json", side_effect=swap_after_parse):
+                    paths = fixture.stage()
+
+                staged_path = (
+                    paths.candidate_universe
+                    if source_kind == "candidate"
+                    else paths.reviews_dir / f"{fixture.reviewed_ids[0]}.json"
+                )
+                expected = validated_bytes if hook_called else source_path.read_bytes()
+                self.assertEqual(staged_path.read_bytes(), expected)
+
     def test_public_paths_are_frozen_and_use_the_episode_audit_layout(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -722,8 +790,6 @@ class AuditCapsuleTest(unittest.TestCase):
                 fixture.root / "logs",
             ):
                 if path.exists():
-                    import shutil
-
                     shutil.rmtree(path)
             for relative in ("script.json", "memory_card_selection.json", "memory_update.json"):
                 (fixture.episode / relative).unlink(missing_ok=True)
@@ -864,6 +930,185 @@ class AuditCapsuleTest(unittest.TestCase):
                         usage_path,
                         "codex",
                     )
+
+    def test_selection_identity_must_match_manifest_during_finalize_and_historical_validation(self) -> None:
+        for field in ("episode_id", "episode_type", "title"):
+            with self.subTest(field=field), tempfile.TemporaryDirectory() as tmp:
+                fixture = AuditCapsuleFixture(Path(tmp))
+                paths = fixture.stage()
+                fixture.write_downstream()
+                selection = json.loads(paths.selection.read_text(encoding="utf-8"))
+                selection[field] = f"mismatched-{field}"
+                paths.selection.write_text(json.dumps(selection), encoding="utf-8")
+                summary, usage_path = fixture.usage()
+                with self.assertRaisesRegex(AuditCapsuleError, field):
+                    finalize_audit_capsule(
+                        fixture.root,
+                        fixture.episode.relative_to(fixture.root),
+                        summary,
+                        usage_path,
+                        "codex",
+                    )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            paths = fixture.stage()
+            fixture.write_downstream()
+            summary, usage_path = fixture.usage()
+            finalize_audit_capsule(
+                fixture.root,
+                fixture.episode.relative_to(fixture.root),
+                summary,
+                usage_path,
+                "codex",
+            )
+            selection = json.loads(paths.selection.read_text(encoding="utf-8"))
+            selection["title"] = "Historical mismatch"
+            paths.selection.write_text(json.dumps(selection), encoding="utf-8")
+            errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
+            self.assertTrue(any("selection title" in error for error in errors))
+
+    def test_usage_rows_are_bound_to_unique_manifest_jobs(self) -> None:
+        cases = ("kind", "output", "duplicate-manifest", "duplicate-usage")
+        for case in cases:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
+                fixture = AuditCapsuleFixture(Path(tmp))
+                fixture.stage()
+                fixture.write_downstream()
+                summary, usage_path = fixture.usage()
+                rows = [json.loads(line) for line in usage_path.read_text(encoding="utf-8").splitlines()]
+                dossier_row = next(row for row in rows if row["kind"] == "source_dossier")
+                if case == "kind":
+                    dossier_row["kind"] = "research_ideas"
+                elif case == "output":
+                    dossier_row["output_path"] = fixture.episode.joinpath("research_ideas.json").as_posix()
+                elif case == "duplicate-manifest":
+                    manifest_path = fixture.root / dossier_row["manifest_path"]
+                    manifest_rows = manifest_path.read_text(encoding="utf-8").splitlines()
+                    manifest_path.write_text("\n".join([*manifest_rows, manifest_rows[0]]) + "\n", encoding="utf-8")
+                else:
+                    rows.append(dict(dossier_row))
+                    summary["call_count"] = len(rows)
+                    summary["executed_call_count"] = cast(int, summary["executed_call_count"]) + 1
+                    summary["elapsed_seconds_total"] = cast(float, summary["elapsed_seconds_total"]) + 1.0
+                    totals = dict(cast(dict[str, int], summary["token_usage_totals"]))
+                    totals["input_tokens"] += 10
+                    totals["output_tokens"] += 2
+                    summary["token_usage_totals"] = totals
+                usage_path.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+
+                with self.assertRaisesRegex(AuditCapsuleError, "duplicate|kind|output"):
+                    finalize_audit_capsule(
+                        fixture.root,
+                        fixture.episode.relative_to(fixture.root),
+                        summary,
+                        usage_path,
+                        "codex",
+                    )
+
+    def test_review_output_digest_links_runtime_review_to_durable_copy(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            paths = fixture.stage()
+            fixture.write_downstream()
+            summary, usage_path = fixture.usage()
+            finalize_audit_capsule(
+                fixture.root,
+                fixture.episode.relative_to(fixture.root),
+                summary,
+                usage_path,
+                "codex",
+            )
+            receipt = json.loads(paths.run_receipt.read_text(encoding="utf-8"))
+            review_job = next(job for job in receipt["jobs"] if job["kind"] == "review")
+            link = review_job["review_output_link"]
+            self.assertEqual(link["runtime_path"], f"data/reviews/{fixture.reviewed_ids[0]}.json")
+            self.assertEqual(link["durable_path"], f"audit/reviews/{fixture.reviewed_ids[0]}.json")
+            self.assertEqual(link["sha256"], receipt["artifact_sha256"][link["durable_path"]])
+
+            runtime_review = fixture.root / link["runtime_path"]
+            runtime_review.write_bytes(runtime_review.read_bytes() + b"\n")
+            errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
+            self.assertTrue(any("review output" in error and "digest" in error for error in errors))
+            runtime_review.unlink()
+            self.assertEqual(
+                validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root)),
+                [],
+            )
+
+    def test_historical_receipt_usage_aggregates_and_log_digest_are_self_consistent(self) -> None:
+        mutations = ("call_count", "tokens", "elapsed", "log-digest", "duplicate-job")
+        for mutation in mutations:
+            with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as tmp:
+                fixture = AuditCapsuleFixture(Path(tmp))
+                paths = fixture.stage()
+                fixture.write_downstream()
+                summary, usage_path = fixture.usage()
+                finalize_audit_capsule(
+                    fixture.root,
+                    fixture.episode.relative_to(fixture.root),
+                    summary,
+                    usage_path,
+                    "codex",
+                )
+                receipt = json.loads(paths.run_receipt.read_text(encoding="utf-8"))
+                if mutation == "call_count":
+                    receipt["usage"]["call_count"] += 1
+                elif mutation == "tokens":
+                    receipt["usage"]["token_usage_totals"]["input_tokens"] += 1
+                elif mutation == "elapsed":
+                    receipt["usage"]["elapsed_seconds_total"] += 1.0
+                elif mutation == "log-digest":
+                    receipt["usage_log_sha256"] = "0" * 64
+                else:
+                    receipt["jobs"].append(dict(receipt["jobs"][0]))
+                paths.run_receipt.write_text(json.dumps(receipt), encoding="utf-8")
+                errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
+                self.assertTrue(any("usage" in error or "duplicate job" in error for error in errors))
+
+    def test_dossier_only_completion_profile_omits_post_dossier_outputs_and_jobs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            paths = fixture.stage()
+            fixture.write_downstream(dossier_only=True)
+            summary, usage_path = fixture.usage(dossier_only=True)
+
+            finalize_audit_capsule(
+                fixture.root,
+                fixture.episode.relative_to(fixture.root),
+                summary,
+                usage_path,
+                "codex",
+                dossier_only=True,
+            )
+
+            receipt = json.loads(paths.run_receipt.read_text(encoding="utf-8"))
+            self.assertEqual(receipt["completion_profile"], "dossier_only")
+            self.assertFalse(any(job["kind"] in {"research_ideas", "promote_memory"} for job in receipt["jobs"]))
+            self.assertEqual(validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root)), [])
+
+            forbidden_job = dict(receipt["jobs"][-1])
+            forbidden_job["kind"] = "research_ideas"
+            receipt["jobs"].append(forbidden_job)
+            paths.run_receipt.write_text(json.dumps(receipt), encoding="utf-8")
+            errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
+            self.assertTrue(any("dossier_only profile forbids" in error for error in errors))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            paths = fixture.stage()
+            fixture.write_downstream()
+            (fixture.episode / "research_ideas.json").unlink()
+            summary, usage_path = fixture.usage()
+            with self.assertRaisesRegex(AuditCapsuleError, "research_ideas.json"):
+                finalize_audit_capsule(
+                    fixture.root,
+                    fixture.episode.relative_to(fixture.root),
+                    summary,
+                    usage_path,
+                    "codex",
+                )
+            self.assertFalse(paths.run_receipt.exists())
 
     def test_validation_returns_required_paths_first_and_actionable_digest_errors(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
