@@ -3138,6 +3138,149 @@ class EditorialBaselineResetTest(unittest.TestCase):
             self.assertEqual((target / "must-survive.txt").read_bytes(), sentinel_bytes)
             self.assertEqual((displaced / "approved.json").read_bytes(), b"approved review\n")
 
+    def test_top_level_file_swap_at_unlink_boundary_preserves_unapproved_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "data/memory/cards/topic/approved.md"
+            target.parent.mkdir(parents=True)
+            target.write_bytes(b"approved card\n")
+            sentinel = root / "docs/unowned-sentinel.md"
+            sentinel.parent.mkdir(parents=True)
+            sentinel_bytes = b"must survive\n"
+            sentinel.write_bytes(sentinel_bytes)
+            displaced = root / "docs/approved-displaced.md"
+            preview = preview_editorial_baseline_reset(root)
+            original_unlink = os.unlink
+            attack_complete = False
+
+            def swap_then_unlink(path: str, *, dir_fd: int | None = None) -> None:
+                nonlocal attack_complete
+                if not attack_complete:
+                    attack_complete = True
+                    if target.exists():
+                        target.rename(displaced)
+                    sentinel.rename(target)
+                original_unlink(path, dir_fd=dir_fd)
+
+            with (
+                patch.object(reset_module.os, "unlink", side_effect=swap_then_unlink),
+                self.assertRaisesRegex(ResetError, "identity|approved|changed"),
+            ):
+                reset_editorial_baseline(root, confirmation=preview.confirmation)
+
+            self.assertTrue(attack_complete)
+            self.assertEqual(target.read_bytes(), sentinel_bytes)
+
+    def test_recursive_file_swap_at_unlink_boundary_preserves_unapproved_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "data/reviews/nested/approved.json"
+            target.parent.mkdir(parents=True)
+            target.write_bytes(b"approved review\n")
+            sentinel = root / "docs/unowned-sentinel.json"
+            sentinel.parent.mkdir(parents=True)
+            sentinel_bytes = b"must survive\n"
+            sentinel.write_bytes(sentinel_bytes)
+            displaced = root / "docs/approved-displaced.json"
+            preview = preview_editorial_baseline_reset(root)
+            original_unlink = os.unlink
+            attack_complete = False
+
+            def swap_then_unlink(path: str, *, dir_fd: int | None = None) -> None:
+                nonlocal attack_complete
+                if not attack_complete:
+                    attack_complete = True
+                    if target.exists():
+                        target.rename(displaced)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    sentinel.rename(target)
+                original_unlink(path, dir_fd=dir_fd)
+
+            with (
+                patch.object(reset_module.os, "unlink", side_effect=swap_then_unlink),
+                self.assertRaisesRegex(ResetError, "identity|approved|changed"),
+            ):
+                reset_editorial_baseline(root, confirmation=preview.confirmation)
+
+            self.assertTrue(attack_complete)
+            self.assertEqual(target.read_bytes(), sentinel_bytes)
+
+    def test_directory_swap_at_rmdir_boundary_preserves_unapproved_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "data/reviews/nested"
+            target.mkdir(parents=True)
+            sentinel = root / "docs/unowned-sentinel-directory"
+            sentinel.mkdir(parents=True)
+            displaced = root / "docs/approved-displaced-directory"
+            preview = preview_editorial_baseline_reset(root)
+            original_rmdir = os.rmdir
+            attack_complete = False
+
+            def swap_then_rmdir(path: str, *, dir_fd: int | None = None) -> None:
+                nonlocal attack_complete
+                if not attack_complete:
+                    attack_complete = True
+                    if target.exists():
+                        target.rename(displaced)
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    sentinel.rename(target)
+                original_rmdir(path, dir_fd=dir_fd)
+
+            with (
+                patch.object(reset_module.os, "rmdir", side_effect=swap_then_rmdir),
+                self.assertRaisesRegex(ResetError, "identity|approved|changed"),
+            ):
+                reset_editorial_baseline(root, confirmation=preview.confirmation)
+
+            self.assertTrue(attack_complete)
+            self.assertTrue(target.is_dir())
+
+    def test_wrong_inode_moved_to_quarantine_is_restored_before_failure(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "data/memory/cards/topic/approved.md"
+            target.parent.mkdir(parents=True)
+            approved_bytes = b"approved card\n"
+            target.write_bytes(approved_bytes)
+            sentinel = root / "docs/unowned-sentinel.md"
+            sentinel.parent.mkdir(parents=True)
+            sentinel_bytes = b"must survive\n"
+            sentinel.write_bytes(sentinel_bytes)
+            displaced = root / "docs/approved-displaced.md"
+            preview = preview_editorial_baseline_reset(root)
+            original_rename = os.rename
+            attack_complete = False
+
+            def swap_then_rename(
+                source: str,
+                destination: str,
+                *,
+                src_dir_fd: int | None = None,
+                dst_dir_fd: int | None = None,
+            ) -> None:
+                nonlocal attack_complete
+                if not attack_complete and src_dir_fd is not None and dst_dir_fd is not None:
+                    attack_complete = True
+                    original_rename(target, displaced)
+                    original_rename(sentinel, target)
+                original_rename(
+                    source,
+                    destination,
+                    src_dir_fd=src_dir_fd,
+                    dst_dir_fd=dst_dir_fd,
+                )
+
+            with (
+                patch.object(reset_module.os, "rename", side_effect=swap_then_rename),
+                self.assertRaisesRegex(ResetError, "identity|approved|changed"),
+            ):
+                reset_editorial_baseline(root, confirmation=preview.confirmation)
+
+            self.assertTrue(attack_complete)
+            self.assertEqual(target.read_bytes(), sentinel_bytes)
+            self.assertEqual(displaced.read_bytes(), approved_bytes)
+
 
 if __name__ == "__main__":
     unittest.main()

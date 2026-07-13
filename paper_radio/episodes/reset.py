@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import json
 import os
+import secrets
 import stat
 from dataclasses import dataclass
 from pathlib import Path
@@ -81,6 +82,15 @@ class _ResetState:
     preview: ResetPreview
     bindings: tuple[tuple[str, _ApprovedBinding], ...]
     already_absent: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class _ResetQuarantine:
+    root_fd: int
+    directory_fd: int
+    name: str
+    device: int
+    inode: int
 
 
 def _project_root(root: Path) -> Path:
@@ -461,6 +471,222 @@ def _open_parent(project: Path, relative: Path) -> tuple[int, int]:
         raise
 
 
+def _create_reset_quarantine(project: Path) -> _ResetQuarantine:
+    root_fd = os.open(project, _anchored_directory_flags())
+    directory_fd = -1
+    name = ""
+    try:
+        for _attempt in range(100):
+            name = f".paper-radio-reset-{secrets.token_hex(16)}"
+            try:
+                os.mkdir(name, mode=0o700, dir_fd=root_fd)
+            except FileExistsError:
+                continue
+            break
+        else:
+            raise ResetError("Could not allocate a private reset quarantine")
+        directory_fd = os.open(name, _anchored_directory_flags(), dir_fd=root_fd)
+        metadata = os.fstat(directory_fd)
+        if not stat.S_ISDIR(metadata.st_mode) or stat.S_IMODE(metadata.st_mode) & 0o077:
+            raise ResetError("Reset quarantine is not a private directory")
+        return _ResetQuarantine(
+            root_fd=root_fd,
+            directory_fd=directory_fd,
+            name=name,
+            device=metadata.st_dev,
+            inode=metadata.st_ino,
+        )
+    except Exception:
+        if directory_fd >= 0:
+            os.close(directory_fd)
+        if name:
+            try:
+                os.rmdir(name, dir_fd=root_fd)
+            except OSError:
+                pass
+        os.close(root_fd)
+        raise
+
+
+def _finish_reset_quarantine(quarantine: _ResetQuarantine) -> None:
+    try:
+        names = os.listdir(quarantine.directory_fd)
+        if names:
+            raise ResetError(
+                f"Reset quarantine retained entries after a failed mutation: {quarantine.name}"
+            )
+        metadata = os.stat(
+            quarantine.name,
+            dir_fd=quarantine.root_fd,
+            follow_symlinks=False,
+        )
+        if (
+            not stat.S_ISDIR(metadata.st_mode)
+            or _metadata_identity(metadata) != (quarantine.device, quarantine.inode)
+        ):
+            raise ResetError("Reset quarantine identity changed before cleanup")
+        os.rmdir(quarantine.name, dir_fd=quarantine.root_fd)
+    except ResetError:
+        raise
+    except OSError as error:
+        raise ResetError(f"Could not clean the private reset quarantine: {error}") from error
+    finally:
+        os.close(quarantine.directory_fd)
+        os.close(quarantine.root_fd)
+
+
+def _binding_at(
+    parent_fd: int,
+    name: str,
+    label: str,
+) -> _ApprovedBinding:
+    try:
+        metadata = os.stat(name, dir_fd=parent_fd, follow_symlinks=False)
+        if stat.S_ISDIR(metadata.st_mode):
+            descriptor = os.open(name, _anchored_directory_flags(), dir_fd=parent_fd)
+            try:
+                return _directory_binding_from_descriptor(descriptor, metadata, label)
+            finally:
+                os.close(descriptor)
+        if stat.S_ISREG(metadata.st_mode) and metadata.st_nlink == 1:
+            descriptor = os.open(
+                name,
+                os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | getattr(os, "O_CLOEXEC", 0),
+                dir_fd=parent_fd,
+            )
+            try:
+                return _regular_binding_from_descriptor(descriptor, metadata, label)
+            finally:
+                os.close(descriptor)
+        raise ResetError(f"{label} is not a non-aliased regular file or directory")
+    except ResetError:
+        raise
+    except OSError as error:
+        raise ResetError(f"Could not inspect {label}: {error}") from error
+
+
+def _restore_wrong_quarantine_move(
+    quarantine: _ResetQuarantine,
+    tombstone: str,
+    parent_fd: int,
+    original_name: str,
+    moved_identity: tuple[int, int],
+    label: str,
+) -> None:
+    try:
+        os.stat(original_name, dir_fd=parent_fd, follow_symlinks=False)
+    except FileNotFoundError:
+        pass
+    except OSError as error:
+        raise ResetError(f"Could not restore changed {label}: {error}") from error
+    else:
+        raise ResetError(
+            f"Could not restore changed {label} without replacing another filesystem entry"
+        )
+    try:
+        os.rename(
+            tombstone,
+            original_name,
+            src_dir_fd=quarantine.directory_fd,
+            dst_dir_fd=parent_fd,
+        )
+        restored = os.stat(original_name, dir_fd=parent_fd, follow_symlinks=False)
+    except OSError as error:
+        raise ResetError(f"Could not restore changed {label}: {error}") from error
+    if _metadata_identity(restored) != moved_identity:
+        raise ResetError(f"Changed {label} was not restored to its original name")
+
+
+def _quarantine_approved_target(
+    project: Path,
+    relative: Path,
+    expected: _ApprovedBinding,
+    quarantine: _ResetQuarantine,
+) -> str:
+    root_fd, parent_fd = _open_parent(project, relative)
+    tombstone = f"entry-{secrets.token_hex(16)}"
+    try:
+        _assert_name_binding(parent_fd, relative.name, expected, f"reset target {relative.as_posix()}")
+        os.rename(
+            relative.name,
+            tombstone,
+            src_dir_fd=parent_fd,
+            dst_dir_fd=quarantine.directory_fd,
+        )
+        moved_metadata = os.stat(
+            tombstone,
+            dir_fd=quarantine.directory_fd,
+            follow_symlinks=False,
+        )
+        moved_identity = _metadata_identity(moved_metadata)
+        try:
+            actual = _binding_at(
+                quarantine.directory_fd,
+                tombstone,
+                f"quarantined reset target {relative.as_posix()}",
+            )
+        except ResetError as error:
+            _restore_wrong_quarantine_move(
+                quarantine,
+                tombstone,
+                parent_fd,
+                relative.name,
+                moved_identity,
+                f"reset target {relative.as_posix()}",
+            )
+            raise ResetError(
+                f"Reset target changed before its approved object was quarantined: {relative.as_posix()}"
+            ) from error
+        if actual != expected:
+            _restore_wrong_quarantine_move(
+                quarantine,
+                tombstone,
+                parent_fd,
+                relative.name,
+                moved_identity,
+                f"reset target {relative.as_posix()}",
+            )
+            raise ResetError(
+                f"Reset target changed before its approved object was quarantined: {relative.as_posix()}"
+            )
+        return tombstone
+    except ResetError:
+        raise
+    except OSError as error:
+        raise ResetError(f"Could not quarantine reset target {relative.as_posix()}: {error}") from error
+    finally:
+        if parent_fd != root_fd:
+            os.close(parent_fd)
+        os.close(root_fd)
+
+
+def _assert_logical_target_absent(project: Path, relative: Path) -> None:
+    try:
+        root_fd, parent_fd = _open_parent(project, relative)
+    except FileNotFoundError:
+        return
+    except OSError as error:
+        raise ResetError(
+            f"Reset target changed after its approved object was quarantined: {relative.as_posix()}: {error}"
+        ) from error
+    try:
+        try:
+            os.stat(relative.name, dir_fd=parent_fd, follow_symlinks=False)
+        except FileNotFoundError:
+            return
+        except OSError as error:
+            raise ResetError(
+                f"Could not verify removed reset target {relative.as_posix()}: {error}"
+            ) from error
+        raise ResetError(
+            f"Reset target changed after its approved object was quarantined: {relative.as_posix()}"
+        )
+    finally:
+        if parent_fd != root_fd:
+            os.close(parent_fd)
+        os.close(root_fd)
+
+
 def _open_approved_regular(
     project: Path,
     relative: Path,
@@ -571,34 +797,73 @@ def _remove_directory_contents(
             raise ResetError(f"{label}/{name} has an unknown approved binding kind")
 
 
-def _remove_directory(project: Path, relative: Path, expected: _ApprovedBinding) -> None:
-    root_fd, parent_fd, directory_fd = _open_approved_directory(project, relative, expected)
-    try:
-        _remove_directory_contents(directory_fd, expected, f"reset target {relative.as_posix()}")
-        _assert_name_binding(parent_fd, relative.name, expected, f"reset target {relative.as_posix()}")
-        os.rmdir(relative.name, dir_fd=parent_fd)
-    finally:
-        os.close(directory_fd)
-        if parent_fd != root_fd:
-            os.close(parent_fd)
-        os.close(root_fd)
-
-
-def _remove_file(project: Path, relative: Path, expected: _ApprovedBinding) -> None:
-    root_fd, parent_fd, descriptor = _open_approved_regular(
-        project,
-        relative,
-        expected,
-        writable=False,
+def _remove_directory(
+    project: Path,
+    relative: Path,
+    expected: _ApprovedBinding,
+    quarantine: _ResetQuarantine,
+) -> None:
+    tombstone = _quarantine_approved_target(project, relative, expected, quarantine)
+    metadata = os.stat(tombstone, dir_fd=quarantine.directory_fd, follow_symlinks=False)
+    directory_fd = os.open(
+        tombstone,
+        _anchored_directory_flags(),
+        dir_fd=quarantine.directory_fd,
     )
     try:
-        _assert_name_binding(parent_fd, relative.name, expected, f"reset target {relative.as_posix()}")
-        os.unlink(relative.name, dir_fd=parent_fd)
+        actual = _directory_binding_from_descriptor(
+            directory_fd,
+            metadata,
+            f"quarantined reset target {relative.as_posix()}",
+        )
+        if actual != expected:
+            raise ResetError(
+                f"Quarantined reset target changed from its approved binding: {relative.as_posix()}"
+            )
+        _remove_directory_contents(
+            directory_fd,
+            expected,
+            f"quarantined reset target {relative.as_posix()}",
+        )
+        _assert_name_binding(
+            quarantine.directory_fd,
+            tombstone,
+            expected,
+            f"quarantined reset target {relative.as_posix()}",
+        )
+        os.rmdir(tombstone, dir_fd=quarantine.directory_fd)
+    except ResetError:
+        raise
+    except OSError as error:
+        raise ResetError(f"Could not remove approved reset target {relative.as_posix()}: {error}") from error
     finally:
-        os.close(descriptor)
-        if parent_fd != root_fd:
-            os.close(parent_fd)
-        os.close(root_fd)
+        os.close(directory_fd)
+    _assert_logical_target_absent(project, relative)
+
+
+def _remove_file(
+    project: Path,
+    relative: Path,
+    expected: _ApprovedBinding,
+    quarantine: _ResetQuarantine,
+) -> None:
+    tombstone = _quarantine_approved_target(project, relative, expected, quarantine)
+    try:
+        actual = _binding_at(
+            quarantine.directory_fd,
+            tombstone,
+            f"quarantined reset target {relative.as_posix()}",
+        )
+        if actual != expected:
+            raise ResetError(
+                f"Quarantined reset target changed from its approved binding: {relative.as_posix()}"
+            )
+        os.unlink(tombstone, dir_fd=quarantine.directory_fd)
+    except ResetError:
+        raise
+    except OSError as error:
+        raise ResetError(f"Could not remove approved reset target {relative.as_posix()}: {error}") from error
+    _assert_logical_target_absent(project, relative)
 
 
 def _clear_file(project: Path, relative: Path, expected: _ApprovedBinding) -> None:
@@ -629,19 +894,45 @@ def reset_editorial_baseline(root: Path, *, confirmation: str | None = None) -> 
         raise ResetError("Editorial baseline reset confirmation is wrong or stale; run --preview again")
 
     approved = dict(state.bindings)
-    for raw_path in (*state.preview.tracked_paths, *state.preview.ignored_paths):
-        relative = Path(raw_path)
-        expected = approved[raw_path]
-        if (
-            relative == Path("data/series/episode_angles.jsonl")
-            or relative.parent == Path("data/editorial")
-            and relative.suffix == ".jsonl"
-        ):
-            _clear_file(project, relative, expected)
-        elif expected.kind == "directory":
-            _remove_directory(project, relative, expected)
-        else:
-            _remove_file(project, relative, expected)
+    raw_paths = (*state.preview.tracked_paths, *state.preview.ignored_paths)
+    deletion_paths = tuple(
+        raw_path
+        for raw_path in raw_paths
+        if not (
+            Path(raw_path) == Path("data/series/episode_angles.jsonl")
+            or Path(raw_path).parent == Path("data/editorial")
+            and Path(raw_path).suffix == ".jsonl"
+        )
+    )
+    quarantine = _create_reset_quarantine(project) if deletion_paths else None
+    try:
+        for raw_path in raw_paths:
+            relative = Path(raw_path)
+            expected = approved[raw_path]
+            if (
+                relative == Path("data/series/episode_angles.jsonl")
+                or relative.parent == Path("data/editorial")
+                and relative.suffix == ".jsonl"
+            ):
+                _clear_file(project, relative, expected)
+            elif expected.kind == "directory":
+                if quarantine is None:
+                    raise ResetError("Reset quarantine is unavailable for an approved directory")
+                _remove_directory(project, relative, expected, quarantine)
+            else:
+                if quarantine is None:
+                    raise ResetError("Reset quarantine is unavailable for an approved file")
+                _remove_file(project, relative, expected, quarantine)
+    except BaseException as error:
+        if quarantine is not None:
+            try:
+                _finish_reset_quarantine(quarantine)
+            except ResetError as cleanup_error:
+                error.add_note(str(cleanup_error))
+        raise
+    else:
+        if quarantine is not None:
+            _finish_reset_quarantine(quarantine)
 
     return ResetResult(
         deleted=tuple(sorted((*state.preview.tracked_paths, *state.preview.ignored_paths))),
