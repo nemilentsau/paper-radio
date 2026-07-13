@@ -23,7 +23,6 @@ from paper_radio.agents.jobs import (
     source_dossier_job_id,
 )
 from paper_radio.core.identifiers import validate_artifact_paper_id
-from paper_radio.core.io import load_jsonl
 from paper_radio.core.paths import display_path, resolve_project_path
 from paper_radio.discovery.announcement_batches import resolve_announcement_batch
 from paper_radio.records.papers import PaperRecord, paper_json_path
@@ -1009,7 +1008,7 @@ def _receipt_errors(
     jobs = receipt.get("jobs")
     job_ids: set[str] = set()
     receipt_jobs: list[Mapping[str, Any]] = []
-    manifest_cache: dict[Path, list[dict[str, Any]]] = {}
+    manifest_cache: dict[Path, tuple[list[dict[str, Any]], str]] = {}
     required_identities: dict[str, dict[str, object]] = {}
     if manifest is not None:
         try:
@@ -1115,14 +1114,15 @@ def _receipt_errors(
                         f"run receipt jobs[{index}].manifest_path does not match job kind {kind!r}"
                     )
             manifest_digest = job.get("manifest_sha256")
+            manifest_jobs: list[dict[str, Any]] | None = None
             if not _is_sha256(manifest_digest):
                 errors.append(f"run receipt jobs[{index}].manifest_sha256 is malformed")
             elif resolved_manifest is not None and resolved_manifest.exists():
                 try:
-                    actual_manifest_digest = _safe_file_sha256(
+                    manifest_jobs, actual_manifest_digest = _load_validated_job_manifest(
                         project_root,
                         resolved_manifest,
-                        f"run receipt jobs[{index}].manifest_path",
+                        manifest_cache,
                     )
                 except (AuditCapsuleError, OSError) as error:
                     errors.append(str(error))
@@ -1138,9 +1138,8 @@ def _receipt_errors(
                 )
             except AuditCapsuleError as error:
                 errors.append(str(error))
-            if resolved_manifest is not None and resolved_manifest.is_file() and isinstance(job_id, str):
+            if manifest_jobs is not None and resolved_manifest is not None and isinstance(job_id, str):
                 try:
-                    manifest_jobs = _load_validated_job_manifest(resolved_manifest, manifest_cache)
                     manifest_job = _manifest_job_for_id(resolved_manifest, manifest_jobs, job_id)
                     manifest_output = _safe_project_path(
                         project_root,
@@ -1475,7 +1474,11 @@ def validate_audit_capsule(project_root: Path, episode_path: Path) -> list[str]:
     return errors
 
 
-def _load_usage_records(project_root: Path, usage_log_path: Path, agent: str) -> list[dict[str, Any]]:
+def _load_usage_records(
+    project_root: Path,
+    usage_log_path: Path,
+    agent: str,
+) -> tuple[list[dict[str, Any]], str]:
     path = _safe_project_path(project_root, usage_log_path, "usage log path")
     contents = _read_regular_bytes(project_root, path, "usage log")
     records: list[dict[str, Any]] = []
@@ -1519,7 +1522,7 @@ def _load_usage_records(project_root: Path, usage_log_path: Path, agent: str) ->
         records.append(record)
     if not records:
         raise AuditCapsuleError("usage log contains no job records")
-    return records
+    return records, hashlib.sha256(contents).hexdigest()
 
 
 def _usage_totals(records: Sequence[Mapping[str, Any]]) -> tuple[dict[str, int], float, int, int]:
@@ -1735,16 +1738,33 @@ def _is_known_transient_path(value: str) -> bool:
 
 
 def _load_validated_job_manifest(
+    project_root: Path,
     manifest_path: Path,
-    manifest_cache: dict[Path, list[dict[str, Any]]],
-) -> list[dict[str, Any]]:
-    jobs = manifest_cache.get(manifest_path)
-    if jobs is not None:
-        return jobs
+    manifest_cache: dict[Path, tuple[list[dict[str, Any]], str]],
+) -> tuple[list[dict[str, Any]], str]:
+    cached = manifest_cache.get(manifest_path)
+    if cached is not None:
+        return cached
     try:
-        jobs = load_jsonl(manifest_path)
-    except (OSError, ValueError, json.JSONDecodeError) as error:
+        contents = _read_regular_bytes(project_root, manifest_path, "job manifest provenance")
+        text = contents.decode("utf-8")
+    except (AuditCapsuleError, OSError, UnicodeDecodeError) as error:
         raise AuditCapsuleError(f"cannot read job manifest provenance {manifest_path}: {error}") from error
+    jobs: list[dict[str, Any]] = []
+    for line_number, line in enumerate(text.splitlines(), start=1):
+        if not line.strip():
+            continue
+        try:
+            value = json.loads(line)
+        except json.JSONDecodeError as error:
+            raise AuditCapsuleError(
+                f"job manifest provenance {manifest_path} line {line_number} is malformed JSON: {error}"
+            ) from error
+        if not isinstance(value, Mapping):
+            raise AuditCapsuleError(
+                f"job manifest provenance {manifest_path} line {line_number} must be an object"
+            )
+        jobs.append({str(key): item for key, item in value.items()})
     seen_manifest_ids: set[str] = set()
     for index, row in enumerate(jobs):
         manifest_job_id = row.get("job_id")
@@ -1755,8 +1775,9 @@ def _load_validated_job_manifest(
                 f"job manifest provenance {manifest_path} has duplicate job_id {manifest_job_id!r}"
             )
         seen_manifest_ids.add(manifest_job_id)
-    manifest_cache[manifest_path] = jobs
-    return jobs
+    result = (jobs, hashlib.sha256(contents).hexdigest())
+    manifest_cache[manifest_path] = result
+    return result
 
 
 def _manifest_job_for_id(
@@ -1776,13 +1797,13 @@ def _job_io_digests(
     project_root: Path,
     record: Mapping[str, Any],
     durable_artifact_keys: set[str],
-    manifest_cache: dict[Path, list[dict[str, Any]]],
-) -> tuple[Mapping[str, Any], dict[str, str], dict[str, str], list[str], list[str]]:
+    manifest_cache: dict[Path, tuple[list[dict[str, Any]], str]],
+) -> tuple[Mapping[str, Any], str, dict[str, str], dict[str, str], list[str], list[str]]:
     manifest_value = record.get("manifest_path")
     if not isinstance(manifest_value, str) or not manifest_value:
         raise AuditCapsuleError(f"usage job {record.get('job_id')!r} is missing manifest_path")
     manifest_path = _safe_project_path(project_root, manifest_value, "usage job manifest_path")
-    jobs = _load_validated_job_manifest(manifest_path, manifest_cache)
+    jobs, manifest_sha256 = _load_validated_job_manifest(project_root, manifest_path, manifest_cache)
     job_id = str(record["job_id"])
     job = _manifest_job_for_id(manifest_path, jobs, job_id)
     if record.get("kind") != job.get("kind"):
@@ -1819,6 +1840,7 @@ def _job_io_digests(
     output_sha256 = _digest_declared_paths(project_root, output_values, f"job {job_id} output_paths")
     return (
         job,
+        manifest_sha256,
         input_sha256,
         output_sha256,
         sorted(path for path in input_sha256 if path not in durable_artifact_keys and _is_known_transient_path(path)),
@@ -1854,9 +1876,16 @@ def _job_receipts(
     required_jobs = {job_id: str(identity["kind"]) for job_id, identity in required_identities.items()}
     _validate_required_job_records(records, required_jobs)
     receipts: list[dict[str, object]] = []
-    manifest_cache: dict[Path, list[dict[str, Any]]] = {}
+    manifest_cache: dict[Path, tuple[list[dict[str, Any]], str]] = {}
     for record in records:
-        job, input_sha256, output_sha256, non_durable_inputs, non_durable_outputs = _job_io_digests(
+        (
+            job,
+            manifest_sha256,
+            input_sha256,
+            output_sha256,
+            non_durable_inputs,
+            non_durable_outputs,
+        ) = _job_io_digests(
             project_root, record, durable_artifact_keys, manifest_cache
         )
         job_id = str(record["job_id"])
@@ -1896,7 +1925,7 @@ def _job_receipts(
             "prompt_contract": contract.prompt_contract,
             "output_schema_sha256": _canonical_sha256(contract.schema),
             "manifest_path": manifest_path.relative_to(project_root).as_posix(),
-            "manifest_sha256": _file_sha256(manifest_path),
+            "manifest_sha256": manifest_sha256,
             "output_path": _safe_project_path(project_root, str(job["output_path"]), "output_path")
             .relative_to(project_root)
             .as_posix(),
@@ -1974,6 +2003,7 @@ def _build_run_receipt(
     reviewed_ids: list[str],
     usage_summary: Mapping[str, object],
     usage_path: Path,
+    usage_log_sha256: str,
     records: list[dict[str, Any]],
     agent: str,
     completion_profile: str,
@@ -2063,7 +2093,7 @@ def _build_run_receipt(
             "token_usage_totals": totals,
             "elapsed_seconds_total": elapsed,
         },
-        "usage_log_sha256": _file_sha256(usage_path),
+        "usage_log_sha256": usage_log_sha256,
         "usage_log_path": relative_usage_path,
         "usage_log_policy": "transient",
         "artifact_sha256": artifact_sha256,
@@ -2176,7 +2206,11 @@ def finalize_audit_capsule(
     if pre_errors or manifest is None:
         raise AuditCapsuleError("Audit capsule cannot be finalized:\n- " + "\n- ".join(pre_errors))
     usage_path = _safe_project_path(project_root, usage_log_path, "usage log path")
-    records = _load_usage_records(Path(os.path.abspath(project_root)), usage_path, agent)
+    records, usage_log_sha256 = _load_usage_records(
+        Path(os.path.abspath(project_root)),
+        usage_path,
+        agent,
+    )
     _validate_required_job_records(
         records,
         _required_job_kinds(manifest, reviewed_ids, completion_profile),
@@ -2206,6 +2240,7 @@ def finalize_audit_capsule(
         reviewed_ids,
         usage_summary,
         usage_path,
+        usage_log_sha256,
         records,
         agent,
         completion_profile,

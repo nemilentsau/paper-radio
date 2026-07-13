@@ -750,6 +750,72 @@ class AuditCapsuleTest(unittest.TestCase):
             self.assertEqual(receipt["executed_at"], "2026-07-12T22:00:00Z")
             self.assertEqual(receipt["source_git"], {"commit": actual_commit, "dirty": True})
 
+    def test_finalize_binds_usage_and_manifest_digests_to_the_parsed_buffers(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            fixture.stage()
+            fixture.write_downstream()
+            summary, usage_path = fixture.usage()
+            original_load_usage = audit_module._load_usage_records
+
+            def swap_usage_after_parse(root: Path, path: Path, agent: str):
+                result = original_load_usage(root, path, agent)
+                path.write_text('{"malformed":', encoding="utf-8")
+                return result
+
+            with patch.object(
+                audit_module,
+                "_load_usage_records",
+                side_effect=swap_usage_after_parse,
+            ):
+                with self.assertRaisesRegex(AuditCapsuleError, "usage log"):
+                    finalize_audit_capsule(
+                        fixture.root,
+                        fixture.episode.relative_to(fixture.root),
+                        summary,
+                        usage_path,
+                        "codex",
+                    )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            fixture.stage()
+            fixture.write_downstream()
+            summary, usage_path = fixture.usage()
+            usage_rows = [json.loads(line) for line in usage_path.read_text(encoding="utf-8").splitlines()]
+            dossier_usage = next(row for row in usage_rows if row["kind"] == "source_dossier")
+            dossier_manifest = fixture.root / dossier_usage["manifest_path"]
+            original_load_manifest = audit_module._load_validated_job_manifest
+            swapped = False
+
+            def swap_manifest_after_parse(root: Path, path: Path, cache):
+                nonlocal swapped
+                result = original_load_manifest(root, path, cache)
+                if path == dossier_manifest and not swapped:
+                    swapped = True
+                    rows = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+                    dossier_job = next(row for row in rows if row["job_id"] == dossier_usage["job_id"])
+                    dossier_job["input_paths"] = list(reversed(dossier_job["input_paths"]))
+                    path.write_text(
+                        "".join(json.dumps(row, sort_keys=True) + "\n" for row in rows),
+                        encoding="utf-8",
+                    )
+                return result
+
+            with patch.object(
+                audit_module,
+                "_load_validated_job_manifest",
+                side_effect=swap_manifest_after_parse,
+            ):
+                with self.assertRaisesRegex(AuditCapsuleError, "manifest_sha256"):
+                    finalize_audit_capsule(
+                        fixture.root,
+                        fixture.episode.relative_to(fixture.root),
+                        summary,
+                        usage_path,
+                        "codex",
+                    )
+
     def test_historical_validation_rejects_optional_symlinks_without_reading_them(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             fixture = AuditCapsuleFixture(Path(tmp))
