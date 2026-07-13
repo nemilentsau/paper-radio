@@ -1982,7 +1982,47 @@ class AuditCapsuleTest(unittest.TestCase):
                 [],
             )
 
-    def test_historical_validation_returns_usage_log_regular_file_errors(self) -> None:
+    def test_historical_validation_ignores_mutated_transient_runtime_content(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            paths = fixture.stage()
+            fixture.write_downstream()
+            summary, usage_path = fixture.usage()
+            finalize_audit_capsule(
+                fixture.root,
+                fixture.episode.relative_to(fixture.root),
+                summary,
+                usage_path,
+                "codex",
+            )
+            receipt = json.loads(paths.run_receipt.read_text(encoding="utf-8"))
+            dossier_job = next(job for job in receipt["jobs"] if job["kind"] == "source_dossier")
+            manifest_path = fixture.root / dossier_job["manifest_path"]
+            with manifest_path.open("a", encoding="utf-8") as manifest_file:
+                manifest_file.write(
+                    json.dumps(
+                        {
+                            "job_id": "later-unrelated-dossier",
+                            "kind": "source_dossier",
+                            "input_paths": [
+                                fixture.episode.relative_to(fixture.root).joinpath("manifest.json").as_posix()
+                            ],
+                            "output_path": fixture.episode.relative_to(fixture.root).joinpath("script.json").as_posix(),
+                        }
+                    )
+                    + "\n"
+                )
+            usage_path.write_text('{"later":"run"}\n', encoding="utf-8")
+            fixture.selection_path.write_bytes(fixture.selection_path.read_bytes() + b"\n")
+            runtime_review = fixture.root / "data" / "reviews" / f"{fixture.reviewed_ids[0]}.json"
+            runtime_review.write_text('{"later":"review"}\n', encoding="utf-8")
+
+            self.assertEqual(
+                validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root)),
+                [],
+            )
+
+    def test_historical_validation_ignores_transient_usage_log_filesystem_type(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             fixture = AuditCapsuleFixture(Path(tmp))
             fixture.stage()
@@ -1998,15 +2038,9 @@ class AuditCapsuleTest(unittest.TestCase):
             usage_path.unlink()
             usage_path.mkdir()
 
-            errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
-
-            self.assertIsInstance(errors, list)
-            self.assertTrue(
-                any(
-                    usage_path.relative_to(fixture.root).as_posix() in error and "regular file" in error
-                    for error in errors
-                ),
-                errors,
+            self.assertEqual(
+                validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root)),
+                [],
             )
 
     @unittest.skipUnless(hasattr(os, "mkfifo"), "FIFO files are not supported on this platform")
@@ -3073,10 +3107,9 @@ class AuditCapsuleTest(unittest.TestCase):
             runtime_selection_bytes = fixture.selection_path.read_bytes()
             durable_selection_bytes = paths.selection.read_bytes()
             fixture.selection_path.write_bytes(runtime_selection_bytes + b"\n")
-            errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
-            self.assertTrue(
-                any("selection output" in error and "raw digest linkage" in error for error in errors),
-                errors,
+            self.assertEqual(
+                validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root)),
+                [],
             )
             fixture.selection_path.write_bytes(runtime_selection_bytes)
             paths.selection.write_bytes(durable_selection_bytes + b" ")
@@ -3110,25 +3143,6 @@ class AuditCapsuleTest(unittest.TestCase):
                 errors,
             )
 
-            def fail_runtime_selection_read(root: Path, path: Path, label: str) -> bytes:
-                if label.startswith("run receipt selection output"):
-                    raise OSError("probe selection read failure")
-                return original_read(root, path, label)
-
-            with patch.object(
-                audit_module,
-                "_read_regular_bytes",
-                side_effect=fail_runtime_selection_read,
-            ):
-                errors = validate_audit_capsule(
-                    fixture.root,
-                    fixture.episode.relative_to(fixture.root),
-                )
-            self.assertTrue(
-                any("selection output" in error and "probe selection read failure" in error for error in errors),
-                errors,
-            )
-
             fixture.selection_path.unlink()
             self.assertEqual(
                 validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root)),
@@ -3142,7 +3156,7 @@ class AuditCapsuleTest(unittest.TestCase):
             self.assertTrue(any("selection output" in error and "linkage" in error for error in errors), errors)
 
     def test_historical_receipt_usage_aggregates_and_log_digest_are_self_consistent(self) -> None:
-        mutations = ("call_count", "tokens", "elapsed", "log-digest", "duplicate-job")
+        mutations = ("call_count", "tokens", "elapsed", "malformed-log-digest", "duplicate-job")
         for mutation in mutations:
             with self.subTest(mutation=mutation), tempfile.TemporaryDirectory() as tmp:
                 fixture = AuditCapsuleFixture(Path(tmp))
@@ -3163,8 +3177,8 @@ class AuditCapsuleTest(unittest.TestCase):
                     receipt["usage"]["token_usage_totals"]["input_tokens"] += 1
                 elif mutation == "elapsed":
                     receipt["usage"]["elapsed_seconds_total"] += 1.0
-                elif mutation == "log-digest":
-                    receipt["usage_log_sha256"] = "0" * 64
+                elif mutation == "malformed-log-digest":
+                    receipt["usage_log_sha256"] = "not-a-digest"
                 else:
                     receipt["jobs"].append(dict(receipt["jobs"][0]))
                 paths.run_receipt.write_text(json.dumps(receipt), encoding="utf-8")

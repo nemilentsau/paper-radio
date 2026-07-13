@@ -1180,22 +1180,12 @@ def _receipt_errors(
         errors.append("run receipt usage_log_policy must be transient")
     else:
         try:
-            resolved_usage_log = _safe_project_path(episode.parents[2], usage_log_path, "run receipt usage_log_path")
+            _safe_project_path(episode.parents[2], usage_log_path, "run receipt usage_log_path")
         except AuditCapsuleError as error:
             errors.append(str(error))
         else:
             if not _is_known_transient_path(usage_log_path):
                 errors.append("run receipt usage_log_path must identify transient runtime state")
-            if resolved_usage_log.exists():
-                try:
-                    actual_usage_digest = hashlib.sha256(
-                        _read_regular_bytes(episode.parents[2], resolved_usage_log, "run receipt usage log")
-                    ).hexdigest()
-                except (AuditCapsuleError, OSError) as error:
-                    errors.append(f"run receipt usage log {usage_log_path!r} is invalid: {error}")
-                else:
-                    if actual_usage_digest != receipt.get("usage_log_sha256"):
-                        errors.append("run receipt usage log digest mismatch")
     artifact_digests = receipt.get("artifact_sha256")
     try:
         expected_paths = _artifact_paths(paths, episode, str(completion_profile))
@@ -1355,16 +1345,23 @@ def _receipt_errors(
                 errors.append(f"run receipt jobs[{index}].manifest_sha256 is malformed")
             elif resolved_manifest is not None and resolved_manifest.exists():
                 try:
-                    manifest_jobs, actual_manifest_digest = _load_validated_job_manifest(
+                    actual_manifest_digest = _safe_file_sha256(
                         project_root,
                         resolved_manifest,
-                        manifest_cache,
+                        f"run receipt jobs[{index}].manifest_path",
                     )
                 except (AuditCapsuleError, OSError) as error:
                     errors.append(str(error))
                 else:
-                    if actual_manifest_digest != manifest_digest:
-                        errors.append(f"run receipt jobs[{index}].manifest_sha256 digest mismatch")
+                    if actual_manifest_digest == manifest_digest:
+                        try:
+                            manifest_jobs, _ = _load_validated_job_manifest(
+                                project_root,
+                                resolved_manifest,
+                                manifest_cache,
+                            )
+                        except (AuditCapsuleError, OSError) as error:
+                            errors.append(str(error))
             normalized_output: str | None = None
             try:
                 _, normalized_output = _safe_receipt_job_path(
@@ -1575,35 +1572,6 @@ def _receipt_errors(
                         ):
                             errors.append(
                                 f"run receipt selection output {job_id!r} canonical linkage is inconsistent"
-                            )
-                    if isinstance(expected_runtime, str):
-                        try:
-                            runtime_selection_path = _safe_project_path(
-                                episode.parents[2],
-                                expected_runtime,
-                                f"run receipt selection output {job_id!r}",
-                            )
-                            if runtime_selection_path.exists():
-                                runtime_selection_bytes = _read_regular_bytes(
-                                    episode.parents[2],
-                                    runtime_selection_path,
-                                    f"run receipt selection output {job_id!r}",
-                                )
-                                runtime_selection = _parse_json_bytes(
-                                    runtime_selection_bytes,
-                                    f"run receipt selection output {job_id!r}",
-                                )
-                                if linked_raw_digest != hashlib.sha256(runtime_selection_bytes).hexdigest():
-                                    errors.append(
-                                        f"run receipt selection output {job_id!r} raw digest linkage is inconsistent"
-                                    )
-                                if linked_digest != _canonical_sha256(runtime_selection):
-                                    errors.append(
-                                        f"run receipt selection output {job_id!r} canonical linkage is inconsistent"
-                                    )
-                        except (AuditCapsuleError, OSError) as error:
-                            errors.append(
-                                f"run receipt selection output {job_id!r} cannot read runtime selection: {error}"
                             )
     if manifest is not None:
         required_jobs = {
@@ -2580,6 +2548,30 @@ def finalize_audit_capsule(
         completion_profile,
         reviewed_papers_bytes,
     )
+    if _safe_file_sha256(project, usage_path, "usage log path") != usage_log_sha256:
+        raise AuditCapsuleError("usage log digest changed during audit finalization")
+    raw_receipt_jobs = receipt.get("jobs")
+    if not isinstance(raw_receipt_jobs, list):
+        raise AuditCapsuleError("run receipt jobs are unavailable during audit finalization")
+    checked_manifests: dict[Path, str] = {}
+    for index, raw_job in enumerate(raw_receipt_jobs):
+        if not isinstance(raw_job, Mapping):
+            raise AuditCapsuleError(f"run receipt jobs[{index}] is invalid during audit finalization")
+        manifest_path = _safe_project_path(
+            project,
+            str(raw_job.get("manifest_path", "")),
+            f"run receipt jobs[{index}].manifest_path",
+        )
+        manifest_sha256 = str(raw_job.get("manifest_sha256", ""))
+        previous_digest = checked_manifests.get(manifest_path)
+        if previous_digest is not None and previous_digest != manifest_sha256:
+            raise AuditCapsuleError(
+                f"run receipt jobs[{index}].manifest_sha256 conflicts within audit finalization"
+            )
+        checked_manifests[manifest_path] = manifest_sha256
+    for manifest_path, manifest_sha256 in checked_manifests.items():
+        if _safe_file_sha256(project, manifest_path, "job manifest") != manifest_sha256:
+            raise AuditCapsuleError("manifest_sha256 changed during audit finalization")
     _commit_audit_outputs(
         paths,
         reviewed_papers_bytes,
