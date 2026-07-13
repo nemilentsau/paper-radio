@@ -1,5 +1,6 @@
 import hashlib
 import json
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -293,11 +294,24 @@ class AuditCapsuleFixture:
             "failed_call_count": 0,
             "token_usage_totals": totals,
             "elapsed_seconds_total": float(len(job_rows) - 1),
-            "executed_at": "2026-07-12T22:00:00Z",
-            "source_git_commit": "d" * 40,
-            "source_git_dirty": False,
         }
+        self._initialize_git_repository()
         return summary, usage_path
+
+    def _initialize_git_repository(self) -> None:
+        (self.root / ".gitignore").write_text(
+            "episodes/**/audit/reviewed_papers.json\nepisodes/**/audit/run_receipt.json\n",
+            encoding="utf-8",
+        )
+        commands = (
+            ["git", "init"],
+            ["git", "config", "user.email", "audit@example.test"],
+            ["git", "config", "user.name", "Audit Fixture"],
+            ["git", "add", "."],
+            ["git", "commit", "-m", "fixture"],
+        )
+        for command in commands:
+            subprocess.run(command, cwd=self.root, check=True, capture_output=True, text=True)
 
     @staticmethod
     def _usage_row(job_id: str, kind: str, output_path: str, status: str = "executed") -> dict[str, object]:
@@ -581,8 +595,15 @@ class AuditCapsuleTest(unittest.TestCase):
             self.assertEqual(receipt["schema_version"], 1)
             self.assertEqual(receipt["episode_id"], "episode-2026-07-10-01-frontier-ml-roundup")
             self.assertEqual(receipt["listing_date"], "2026-07-10")
+            expected_commit = subprocess.run(
+                ["git", "rev-parse", "HEAD"],
+                cwd=fixture.root,
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
             self.assertEqual(receipt["executed_at"], "2026-07-12T22:00:00Z")
-            self.assertEqual(receipt["source_git"], {"commit": "d" * 40, "dirty": False})
+            self.assertEqual(receipt["source_git"], {"commit": expected_commit, "dirty": False})
             self.assertEqual(receipt["validation_status"], "valid")
             self.assertNotIn("audit/run_receipt.json", receipt["artifact_sha256"])
             self.assertTrue(receipt["artifact_sha256"])
@@ -603,6 +624,156 @@ class AuditCapsuleTest(unittest.TestCase):
                 "codex",
             )
             self.assertEqual(paths.run_receipt.read_bytes(), first_bytes)
+
+    def test_finalize_ignores_caller_git_and_time_fields_and_detects_real_dirty_state(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            fixture.stage()
+            fixture.write_downstream()
+            summary, usage_path = fixture.usage()
+            summary.update(
+                {
+                    "executed_at": "2000-01-01T00:00:00Z",
+                    "source_git_commit": "f" * 40,
+                    "source_git_dirty": False,
+                }
+            )
+            (fixture.episode / "memory_note.md").write_text("# Dirty memory note\n", encoding="utf-8")
+
+            paths = finalize_audit_capsule(
+                fixture.root,
+                fixture.episode.relative_to(fixture.root),
+                summary,
+                usage_path,
+                "codex",
+            )
+
+            receipt = json.loads(paths.run_receipt.read_text(encoding="utf-8"))
+            actual_commit = subprocess.run(
+                ["git", "rev-parse", "HEAD"],
+                cwd=fixture.root,
+                check=True,
+                capture_output=True,
+                text=True,
+            ).stdout.strip()
+            self.assertEqual(receipt["executed_at"], "2026-07-12T22:00:00Z")
+            self.assertEqual(receipt["source_git"], {"commit": actual_commit, "dirty": True})
+
+    def test_historical_validation_rejects_optional_symlinks_without_reading_them(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            paths = fixture.stage()
+            fixture.write_downstream()
+            summary, usage_path = fixture.usage()
+            finalize_audit_capsule(
+                fixture.root,
+                fixture.episode.relative_to(fixture.root),
+                summary,
+                usage_path,
+                "codex",
+            )
+            optional = fixture.episode / "memory_update.json"
+            outside = fixture.root.parent / f"{fixture.root.name}-outside-memory-update.json"
+            outside.write_bytes(optional.read_bytes())
+            optional.unlink()
+            optional.symlink_to(outside)
+
+            errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
+
+            self.assertTrue(any("memory_update.json" in error and "symlink" in error for error in errors))
+
+            reviews = paths.reviews_dir
+            outside_reviews = fixture.root.parent / f"{fixture.root.name}-outside-reviews"
+            reviews.rename(outside_reviews)
+            reviews.symlink_to(outside_reviews, target_is_directory=True)
+            errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
+            self.assertTrue(any("reviews" in error and "symlink" in error for error in errors))
+
+    def test_historical_validation_recomputes_available_job_digests_and_allows_marked_transient_absence(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            paths = fixture.stage()
+            fixture.write_downstream()
+            summary, usage_path = fixture.usage()
+            finalize_audit_capsule(
+                fixture.root,
+                fixture.episode.relative_to(fixture.root),
+                summary,
+                usage_path,
+                "codex",
+            )
+            receipt = json.loads(paths.run_receipt.read_text(encoding="utf-8"))
+            receipt["jobs"][0]["output_sha256"][f"data/reviews/{fixture.reviewed_ids[0]}.json"] = "0" * 64
+            paths.run_receipt.write_text(json.dumps(receipt), encoding="utf-8")
+            errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
+            self.assertTrue(any("digest mismatch" in error for error in errors))
+
+            finalize_audit_capsule(
+                fixture.root,
+                fixture.episode.relative_to(fixture.root),
+                summary,
+                usage_path,
+                "codex",
+            )
+            for path in (
+                fixture.root / "data" / "reviews",
+                fixture.root / "data" / "papers",
+                fixture.root / "agent_jobs" / "manifests",
+                fixture.root / "logs",
+            ):
+                if path.exists():
+                    import shutil
+
+                    shutil.rmtree(path)
+            for relative in ("script.json", "memory_card_selection.json", "memory_update.json"):
+                (fixture.episode / relative).unlink(missing_ok=True)
+            self.assertEqual(
+                validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root)),
+                [],
+            )
+
+    def test_failed_refinalize_preserves_existing_valid_receipt_bytes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            paths = fixture.stage()
+            fixture.write_downstream()
+            summary, usage_path = fixture.usage()
+            finalize_audit_capsule(
+                fixture.root,
+                fixture.episode.relative_to(fixture.root),
+                summary,
+                usage_path,
+                "codex",
+            )
+            previous = paths.run_receipt.read_bytes()
+            valid_usage = usage_path.read_bytes()
+            usage_path.write_text("{malformed\n", encoding="utf-8")
+
+            with self.assertRaisesRegex(AuditCapsuleError, "malformed JSON"):
+                finalize_audit_capsule(
+                    fixture.root,
+                    fixture.episode.relative_to(fixture.root),
+                    summary,
+                    usage_path,
+                    "codex",
+                )
+
+            self.assertEqual(paths.run_receipt.read_bytes(), previous)
+            usage_path.write_bytes(valid_usage)
+            optional = fixture.episode / "memory_update.json"
+            outside = fixture.root.parent / f"{fixture.root.name}-retry-memory-update.json"
+            outside.write_bytes(optional.read_bytes())
+            optional.unlink()
+            optional.symlink_to(outside)
+            with self.assertRaisesRegex(AuditCapsuleError, "symlink"):
+                finalize_audit_capsule(
+                    fixture.root,
+                    fixture.episode.relative_to(fixture.root),
+                    summary,
+                    usage_path,
+                    "codex",
+                )
+            self.assertEqual(paths.run_receipt.read_bytes(), previous)
 
     def test_finalize_requires_manifest_usage_and_all_durable_downstream_outputs(self) -> None:
         cases = ("manifest", "usage", "dossier")

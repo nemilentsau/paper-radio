@@ -712,11 +712,27 @@ def _collect_paper_references(value: object, key: str | None = None) -> set[str]
     return references
 
 
-def _downstream_reference_errors(episode: Path, reviewed_ids: list[str]) -> list[str]:
+def _optional_path_errors(project_root: Path, episode: Path) -> list[str]:
+    errors: list[str] = []
+    for relative in _OPTIONAL_DOWNSTREAM_PATHS:
+        path = episode / relative
+        try:
+            _check_no_symlinks(project_root, path, relative)
+        except AuditCapsuleError as error:
+            errors.append(str(error))
+    return errors
+
+
+def _downstream_reference_errors(project_root: Path, episode: Path, reviewed_ids: list[str]) -> list[str]:
     errors: list[str] = []
     allowed = set(reviewed_ids)
     for relative in _STRUCTURED_REFERENCE_PATHS:
         path = episode / relative
+        try:
+            _check_no_symlinks(project_root, path, relative)
+        except AuditCapsuleError as error:
+            errors.append(str(error))
+            continue
         if not path.exists():
             continue
         try:
@@ -731,21 +747,18 @@ def _downstream_reference_errors(episode: Path, reviewed_ids: list[str]) -> list
 
 
 def _artifact_paths(paths: AuditCapsulePaths, episode: Path) -> dict[str, Path]:
-    artifacts: dict[str, Path] = {
-        path.relative_to(episode).as_posix(): path
-        for path in (
-            paths.candidate_universe,
-            paths.reviewed_papers,
-            paths.selection,
-            *sorted(paths.reviews_dir.glob("*.json")),
-            *(episode / relative for relative in _REQUIRED_DOWNSTREAM_PATHS),
-        )
-        if path.is_file()
-    }
-    for relative in _OPTIONAL_DOWNSTREAM_PATHS:
-        path = episode / relative
+    artifacts: dict[str, Path] = {}
+    for path in (
+        paths.candidate_universe,
+        paths.reviewed_papers,
+        paths.selection,
+        *sorted(paths.reviews_dir.glob("*.json")),
+        *(episode / relative for relative in _REQUIRED_DOWNSTREAM_PATHS),
+    ):
+        label = path.relative_to(episode).as_posix()
+        _check_no_symlinks(episode.parents[2], path, label)
         if path.is_file():
-            artifacts[relative] = path
+            artifacts[label] = path
     return dict(sorted(artifacts.items()))
 
 
@@ -813,7 +826,11 @@ def _receipt_errors(
     if not _is_sha256(receipt.get("usage_log_sha256")):
         errors.append("run receipt usage_log_sha256 is malformed")
     artifact_digests = receipt.get("artifact_sha256")
-    expected_paths = _artifact_paths(paths, episode)
+    try:
+        expected_paths = _artifact_paths(paths, episode)
+    except AuditCapsuleError as error:
+        errors.append(str(error))
+        expected_paths = {}
     if not isinstance(artifact_digests, Mapping):
         errors.append("run receipt artifact_sha256 must be an object")
     else:
@@ -886,12 +903,52 @@ def _receipt_errors(
                 if not isinstance(digest_map, Mapping) or not digest_map:
                     errors.append(f"run receipt jobs[{index}].{digest_field} must be a nonempty object")
                     continue
+                non_durable_field = (
+                    "non_durable_input_paths" if digest_field == "input_sha256" else "non_durable_output_paths"
+                )
+                raw_non_durable = job.get(non_durable_field)
+                if not isinstance(raw_non_durable, list) or any(
+                    not isinstance(value, str) for value in raw_non_durable
+                ):
+                    errors.append(f"run receipt jobs[{index}].{non_durable_field} must be a string list")
+                    non_durable: set[str] = set()
+                else:
+                    non_durable = set(raw_non_durable)
+                    if len(non_durable) != len(raw_non_durable) or not non_durable <= set(digest_map):
+                        errors.append(f"run receipt jobs[{index}].{non_durable_field} is inconsistent")
+                    if any(not _is_known_transient_path(path) for path in non_durable):
+                        errors.append(f"run receipt jobs[{index}].{non_durable_field} contains a durable path")
                 for key, digest in digest_map.items():
                     digest_path = Path(str(key))
                     if digest_path.is_absolute() or _has_parent_reference(digest_path):
                         errors.append(f"run receipt jobs[{index}].{digest_field} has unsafe path {key!r}")
+                        continue
                     if not _is_sha256(digest):
                         errors.append(f"run receipt jobs[{index}].{digest_field} has malformed SHA256 for {key}")
+                        continue
+                    try:
+                        available_path = _safe_project_path(
+                            episode.parents[2],
+                            str(key),
+                            f"run receipt jobs[{index}].{digest_field}[{key}]",
+                        )
+                    except AuditCapsuleError as error:
+                        errors.append(str(error))
+                        continue
+                    if available_path.exists():
+                        if not available_path.is_file():
+                            errors.append(f"run receipt jobs[{index}].{digest_field}[{key}] is not a file")
+                        elif _file_sha256(available_path) != digest:
+                            errors.append(f"run receipt jobs[{index}].{digest_field} digest mismatch for {key}")
+                    elif str(key) not in non_durable:
+                        errors.append(
+                            f"run receipt jobs[{index}].{digest_field} required durable path is missing: {key}"
+                        )
+                    if isinstance(artifact_digests, Mapping) and key in artifact_digests:
+                        if artifact_digests[key] != digest:
+                            errors.append(
+                                f"run receipt jobs[{index}].{digest_field} disagrees with artifact_sha256 for {key}"
+                            )
     if manifest is not None:
         missing_jobs = sorted(_required_job_ids(manifest, reviewed_ids) - job_ids)
         if missing_jobs:
@@ -966,7 +1023,9 @@ def validate_audit_capsule(project_root: Path, episode_path: Path) -> list[str]:
     errors.extend(_selection_errors(Path(os.path.abspath(project_root)), reviewed_ids, selection))
     manifest_errors, manifest = _manifest_errors(episode, selection, reviewed_ids)
     errors.extend(manifest_errors)
-    errors.extend(_downstream_reference_errors(episode, reviewed_ids))
+    project = Path(os.path.abspath(project_root))
+    errors.extend(_optional_path_errors(project, episode))
+    errors.extend(_downstream_reference_errors(project, episode, reviewed_ids))
     if isinstance(receipt, Mapping) and isinstance(receipt.get("jobs"), list) and isinstance(snapshots, list):
         review_status_by_id = {
             str(job.get("job_id", "")).removeprefix("review-"): job.get("status")
@@ -1098,7 +1157,37 @@ def _digest_declared_paths(project_root: Path, values: Sequence[object], label: 
     return dict(sorted(digests.items()))
 
 
-def _job_io_digests(project_root: Path, record: Mapping[str, Any]) -> tuple[dict[str, str], dict[str, str]]:
+def _is_known_transient_path(value: str) -> bool:
+    path = Path(value)
+    parts = path.parts
+    if len(parts) >= 2 and parts[:2] in {
+        ("agent_jobs", "manifests"),
+        ("data", "candidates"),
+        ("data", "papers"),
+        ("data", "reviews"),
+        ("data", "triage"),
+    }:
+        return True
+    if parts and parts[0] == "logs":
+        return True
+    return (
+        len(parts) >= 4
+        and parts[0] == "episodes"
+        and path.name
+        in {
+            "script.json",
+            "episode_selection.json",
+            "memory_card_selection.json",
+            "memory_update.json",
+        }
+    )
+
+
+def _job_io_digests(
+    project_root: Path,
+    record: Mapping[str, Any],
+    durable_artifact_keys: set[str],
+) -> tuple[dict[str, str], dict[str, str], list[str], list[str]]:
     manifest_value = record.get("manifest_path")
     if not isinstance(manifest_value, str) or not manifest_value:
         raise AuditCapsuleError(f"usage job {record.get('job_id')!r} is missing manifest_path")
@@ -1130,9 +1219,13 @@ def _job_io_digests(project_root: Path, record: Mapping[str, Any]) -> tuple[dict
                 ),
             ]
         )
+    input_sha256 = _digest_declared_paths(project_root, raw_inputs, f"job {job_id} input_paths")
+    output_sha256 = _digest_declared_paths(project_root, output_values, f"job {job_id} output_paths")
     return (
-        _digest_declared_paths(project_root, raw_inputs, f"job {job_id} input_paths"),
-        _digest_declared_paths(project_root, output_values, f"job {job_id} output_paths"),
+        input_sha256,
+        output_sha256,
+        sorted(path for path in input_sha256 if path not in durable_artifact_keys and _is_known_transient_path(path)),
+        sorted(path for path in output_sha256 if path not in durable_artifact_keys and _is_known_transient_path(path)),
     )
 
 
@@ -1140,6 +1233,7 @@ def _job_receipts(
     project_root: Path,
     records: list[dict[str, Any]],
     required_ids: set[str],
+    durable_artifact_keys: set[str],
 ) -> list[dict[str, object]]:
     seen = {str(record["job_id"]) for record in records}
     missing = sorted(required_ids - seen)
@@ -1152,7 +1246,11 @@ def _job_receipts(
             contract = job_contract(kind)
         except ValueError:
             continue
-        input_sha256, output_sha256 = _job_io_digests(project_root, record)
+        input_sha256, output_sha256, non_durable_inputs, non_durable_outputs = _job_io_digests(
+            project_root,
+            record,
+            durable_artifact_keys,
+        )
         receipts.append(
             {
                 "job_id": str(record["job_id"]),
@@ -1169,34 +1267,36 @@ def _job_receipts(
                 "usage": dict(record["usage"]),
                 "input_sha256": input_sha256,
                 "output_sha256": output_sha256,
+                "non_durable_input_paths": non_durable_inputs,
+                "non_durable_output_paths": non_durable_outputs,
             }
         )
     return receipts
 
 
-def _receipt_source_git(project_root: Path, summary: Mapping[str, object]) -> dict[str, object]:
-    commit = summary.get("source_git_commit")
-    dirty = summary.get("source_git_dirty")
-    if commit is None and dirty is None:
-        try:
-            commit = subprocess.run(
-                ["git", "rev-parse", "HEAD"],
+def _receipt_source_git(project_root: Path) -> dict[str, object]:
+    git_environment = {**os.environ, "GIT_TERMINAL_PROMPT": "0"}
+    try:
+        commit = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=project_root,
+            check=True,
+            capture_output=True,
+            text=True,
+            env=git_environment,
+        ).stdout.strip()
+        dirty = bool(
+            subprocess.run(
+                ["git", "status", "--porcelain"],
                 cwd=project_root,
                 check=True,
                 capture_output=True,
                 text=True,
+                env=git_environment,
             ).stdout.strip()
-            dirty = bool(
-                subprocess.run(
-                    ["git", "status", "--porcelain"],
-                    cwd=project_root,
-                    check=True,
-                    capture_output=True,
-                    text=True,
-                ).stdout.strip()
-            )
-        except (OSError, subprocess.CalledProcessError) as error:
-            raise AuditCapsuleError("source git provenance is unavailable") from error
+        )
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise AuditCapsuleError("source git provenance is unavailable") from error
     if not isinstance(commit, str) or _GIT_COMMIT_RE.fullmatch(commit) is None:
         raise AuditCapsuleError("source_git_commit provenance is malformed")
     if not isinstance(dirty, bool):
@@ -1204,12 +1304,7 @@ def _receipt_source_git(project_root: Path, summary: Mapping[str, object]) -> di
     return {"commit": commit, "dirty": dirty}
 
 
-def _receipt_executed_at(summary: Mapping[str, object], records: Sequence[Mapping[str, Any]]) -> str:
-    supplied = summary.get("executed_at")
-    if supplied is not None:
-        if not isinstance(supplied, str) or _UTC_TIMESTAMP_RE.fullmatch(supplied) is None:
-            raise AuditCapsuleError("executed_at provenance is not canonical UTC")
-        return supplied
+def _receipt_executed_at(records: Sequence[Mapping[str, Any]]) -> str:
     timestamps: list[datetime] = []
     for index, record in enumerate(records):
         value = record.get("timestamp")
@@ -1237,7 +1332,7 @@ def _build_run_receipt(
     agent: str,
 ) -> dict[str, object]:
     totals, elapsed = _validate_usage_summary(project_root, usage_summary, usage_path, records)
-    executed_at = _receipt_executed_at(usage_summary, records)
+    executed_at = _receipt_executed_at(records)
     artifacts = _artifact_paths(paths, episode)
     return {
         "schema_version": AUDIT_CAPSULE_SCHEMA_VERSION,
@@ -1245,9 +1340,14 @@ def _build_run_receipt(
         "episode_type": str(manifest["episode_type"]),
         "listing_date": episode.parent.name,
         "executed_at": executed_at,
-        "source_git": _receipt_source_git(project_root, usage_summary),
+        "source_git": _receipt_source_git(project_root),
         "agent": agent,
-        "jobs": _job_receipts(project_root, records, _required_job_ids(manifest, reviewed_ids)),
+        "jobs": _job_receipts(
+            project_root,
+            records,
+            _required_job_ids(manifest, reviewed_ids),
+            set(artifacts),
+        ),
         "usage": {
             "run_id": str(usage_summary["run_id"]),
             "call_count": len(records),
@@ -1300,7 +1400,9 @@ def finalize_audit_capsule(
     ]
     manifest_errors, manifest = _manifest_errors(episode, selection, reviewed_ids)
     pre_errors.extend(manifest_errors)
-    pre_errors.extend(_downstream_reference_errors(episode, reviewed_ids))
+    project = Path(os.path.abspath(project_root))
+    pre_errors.extend(_optional_path_errors(project, episode))
+    pre_errors.extend(_downstream_reference_errors(project, episode, reviewed_ids))
     if pre_errors or manifest is None:
         raise AuditCapsuleError("Audit capsule cannot be finalized:\n- " + "\n- ".join(pre_errors))
     usage_path = _safe_project_path(project_root, usage_log_path, "usage log path")
