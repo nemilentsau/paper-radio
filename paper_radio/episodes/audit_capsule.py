@@ -264,6 +264,10 @@ def _read_regular_bytes(project_root: Path, path: Path, label: str) -> bytes:
         os.close(descriptor)
 
 
+def _safe_file_sha256(project_root: Path, path: Path, label: str) -> str:
+    return hashlib.sha256(_read_regular_bytes(project_root, path, label)).hexdigest()
+
+
 def _parse_json_bytes(contents: bytes, label: str) -> object:
     try:
         return json.loads(contents.decode("utf-8"))
@@ -990,8 +994,18 @@ def _receipt_errors(
                 errors.append(f"run receipt artifact {key} has malformed SHA256")
                 continue
             path = expected_paths.get(str(key))
-            if path is not None and _file_sha256(path) != digest:
-                errors.append(f"run receipt artifact digest mismatch for {key}")
+            if path is not None:
+                try:
+                    actual_digest = _safe_file_sha256(
+                        episode.parents[2],
+                        path,
+                        f"run receipt artifact {key}",
+                    )
+                except (AuditCapsuleError, OSError) as error:
+                    errors.append(f"run receipt artifact {key} cannot be read: {error}")
+                else:
+                    if actual_digest != digest:
+                        errors.append(f"run receipt artifact digest mismatch for {key}")
     jobs = receipt.get("jobs")
     job_ids: set[str] = set()
     receipt_jobs: list[Mapping[str, Any]] = []
@@ -1104,10 +1118,17 @@ def _receipt_errors(
             if not _is_sha256(manifest_digest):
                 errors.append(f"run receipt jobs[{index}].manifest_sha256 is malformed")
             elif resolved_manifest is not None and resolved_manifest.exists():
-                if not resolved_manifest.is_file():
-                    errors.append(f"run receipt jobs[{index}].manifest_path is not a file")
-                elif _file_sha256(resolved_manifest) != manifest_digest:
-                    errors.append(f"run receipt jobs[{index}].manifest_sha256 digest mismatch")
+                try:
+                    actual_manifest_digest = _safe_file_sha256(
+                        project_root,
+                        resolved_manifest,
+                        f"run receipt jobs[{index}].manifest_path",
+                    )
+                except (AuditCapsuleError, OSError) as error:
+                    errors.append(str(error))
+                else:
+                    if actual_manifest_digest != manifest_digest:
+                        errors.append(f"run receipt jobs[{index}].manifest_sha256 digest mismatch")
             normalized_output: str | None = None
             try:
                 _, normalized_output = _safe_receipt_job_path(
@@ -1201,15 +1222,22 @@ def _receipt_errors(
                         errors.append(str(error))
                         continue
                     if available_path.exists():
-                        if not available_path.is_file():
-                            errors.append(f"run receipt jobs[{index}].{digest_field}[{key}] is not a file")
-                        elif _file_sha256(available_path) != digest:
-                            prefix = (
-                                "run receipt review output"
-                                if job.get("kind") == "review" and digest_field == "output_sha256"
-                                else f"run receipt jobs[{index}].{digest_field}"
+                        try:
+                            actual_digest = _safe_file_sha256(
+                                episode.parents[2],
+                                available_path,
+                                f"run receipt jobs[{index}].{digest_field}[{key}]",
                             )
-                            errors.append(f"{prefix} digest mismatch for {key}")
+                        except (AuditCapsuleError, OSError) as error:
+                            errors.append(str(error))
+                        else:
+                            if actual_digest != digest:
+                                prefix = (
+                                    "run receipt review output"
+                                    if job.get("kind") == "review" and digest_field == "output_sha256"
+                                    else f"run receipt jobs[{index}].{digest_field}"
+                                )
+                                errors.append(f"{prefix} digest mismatch for {key}")
                     elif str(key) not in non_durable:
                         errors.append(
                             f"run receipt jobs[{index}].{digest_field} required durable path is missing: {key}"

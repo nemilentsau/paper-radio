@@ -1863,6 +1863,27 @@ class AuditCapsuleTest(unittest.TestCase):
 
             original_read = audit_module._read_regular_bytes
 
+            def fail_selection_digest_read(root: Path, path: Path, label: str) -> bytes:
+                if path in {paths.selection, fixture.selection_path} and (
+                    label.startswith("run receipt artifact") or ".output_sha256[" in label
+                ):
+                    raise OSError("probe selection digest failure")
+                return original_read(root, path, label)
+
+            with patch.object(
+                audit_module,
+                "_read_regular_bytes",
+                side_effect=fail_selection_digest_read,
+            ):
+                errors = validate_audit_capsule(
+                    fixture.root,
+                    fixture.episode.relative_to(fixture.root),
+                )
+            self.assertTrue(
+                any("probe selection digest failure" in error for error in errors),
+                errors,
+            )
+
             def fail_runtime_selection_read(root: Path, path: Path, label: str) -> bytes:
                 if label.startswith("run receipt selection output"):
                     raise OSError("probe selection read failure")
