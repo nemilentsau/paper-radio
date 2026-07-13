@@ -252,7 +252,7 @@ def _read_json(path: Path, label: str) -> object:
         raise AuditCapsuleError(f"{label} is missing: {path}")
     try:
         return json.loads(path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError) as error:
         raise AuditCapsuleError(f"{label} is not valid JSON: {error}") from error
 
 
@@ -286,7 +286,8 @@ def _candidate_universe_errors(universe: object, listing_date: str, project_root
     end = universe.get("submitted_at_end")
     if isinstance(start, str) and isinstance(end, str) and start > end:
         errors.append("candidate universe submitted_at_start must not exceed submitted_at_end")
-    if universe.get("schedule_kind") not in {"normal", "deferred"}:
+    schedule_kind = universe.get("schedule_kind")
+    if not isinstance(schedule_kind, str) or schedule_kind not in {"normal", "deferred"}:
         errors.append("candidate universe schedule_kind must be normal or deferred")
     if universe.get("timezone") != "America/New_York":
         errors.append("candidate universe timezone must be America/New_York")
@@ -517,7 +518,7 @@ def _selection_errors(
     }
     try:
         validate_episode_selection_record(job, selection)
-    except OutputValidationError as error:
+    except (KeyError, TypeError, ValueError, OutputValidationError) as error:
         errors.append(str(error))
     return errors
 
@@ -695,8 +696,10 @@ def _review_snapshot_errors(paths: AuditCapsulePaths, snapshots: object) -> tupl
         for field in ("pdf_sha256", "full_text_sha256"):
             if field in snapshot and not _is_sha256(snapshot.get(field)):
                 errors.append(f"{label} {field} is malformed")
-        if "review_status" in snapshot and snapshot.get("review_status") not in {"executed", "reused"}:
-            errors.append(f"{label} review_status must be executed or reused")
+        if "review_status" in snapshot:
+            review_status = snapshot.get("review_status")
+            if not isinstance(review_status, str) or review_status not in {"executed", "reused"}:
+                errors.append(f"{label} review_status must be executed or reused")
         for field in (
             "source",
             "source_id",
@@ -728,9 +731,9 @@ def _review_snapshot_errors(paths: AuditCapsulePaths, snapshots: object) -> tupl
                 errors.append(f"audit review for {paper_id} must be an object")
             else:
                 validate_review_record(review, paper_id, f"audit review for {paper_id}")
-        except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError) as error:
             errors.append(f"audit review for {paper_id} is not valid JSON: {error}")
-        except OutputValidationError as error:
+        except (KeyError, TypeError, ValueError, OutputValidationError) as error:
             errors.append(str(error))
     extra_reviews = sorted(path.name for path in paths.reviews_dir.glob("*.json") if path.stem not in set(reviewed_ids))
     if extra_reviews:
@@ -797,6 +800,9 @@ def _optional_path_errors(project_root: Path, episode: Path) -> list[str]:
             _check_no_symlinks(project_root, path, relative)
         except AuditCapsuleError as error:
             errors.append(str(error))
+            continue
+        if path.exists() and not path.is_file():
+            errors.append(f"{relative} must be a regular file")
     return errors
 
 
@@ -812,9 +818,12 @@ def _downstream_reference_errors(project_root: Path, episode: Path, reviewed_ids
             continue
         if not path.exists():
             continue
+        if not path.is_file():
+            errors.append(f"{relative} must be a regular file")
+            continue
         try:
             value = json.loads(path.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, UnicodeDecodeError) as error:
+        except (OSError, json.JSONDecodeError, UnicodeDecodeError) as error:
             errors.append(f"{relative} is not valid JSON: {error}")
             continue
         unknown = sorted(_collect_paper_references(value) - allowed)
@@ -879,7 +888,7 @@ def _receipt_errors(
     if receipt.get("schema_version") != AUDIT_CAPSULE_SCHEMA_VERSION:
         errors.append("run receipt schema_version must be 1")
     completion_profile = receipt.get("completion_profile")
-    if completion_profile not in {"full", "dossier_only"}:
+    if not isinstance(completion_profile, str) or completion_profile not in {"full", "dossier_only"}:
         errors.append("run receipt completion_profile must be full or dossier_only")
         completion_profile = "full"
     if receipt.get("listing_date") != episode.parent.name:
@@ -959,6 +968,12 @@ def _receipt_errors(
     job_ids: set[str] = set()
     receipt_jobs: list[Mapping[str, Any]] = []
     manifest_cache: dict[Path, list[dict[str, Any]]] = {}
+    required_identities: dict[str, dict[str, object]] = {}
+    if manifest is not None:
+        try:
+            required_identities = _required_job_identities(manifest, reviewed_ids, str(completion_profile))
+        except (AuditCapsuleError, KeyError, TypeError, ValueError) as error:
+            errors.append(f"run receipt job identity contract is invalid: {error}")
     if not isinstance(jobs, list) or not jobs:
         errors.append("run receipt jobs must be a nonempty list")
     else:
@@ -987,12 +1002,17 @@ def _receipt_errors(
                     errors.append(f"run receipt has duplicate job_id {job_id!r}")
                 job_ids.add(job_id)
             receipt_jobs.append(job)
-            if job.get("status") not in {"executed", "reused"}:
+            status = job.get("status")
+            if not isinstance(status, str) or status not in {"executed", "reused"}:
                 errors.append(f"run receipt jobs[{index}].status is invalid")
             if isinstance(receipt_agent, str) and job.get("agent") != receipt_agent:
                 errors.append(f"run receipt jobs[{index}].agent does not match receipt agent")
             kind = job.get("kind")
-            if completion_profile == "dossier_only" and kind in {"research_ideas", "promote_memory"}:
+            if (
+                completion_profile == "dossier_only"
+                and isinstance(kind, str)
+                and kind in {"research_ideas", "promote_memory"}
+            ):
                 errors.append(
                     f"run receipt dossier_only profile forbids post-dossier job kind {kind!r}"
                 )
@@ -1054,13 +1074,23 @@ def _receipt_errors(
                 except AuditCapsuleError as error:
                     errors.append(str(error))
                 else:
+                    expected_identity = required_identities.get(job_id)
+                    if expected_identity is not None:
+                        errors.extend(
+                            f"run receipt jobs[{index}] manifest {error}"
+                            for error in _manifest_job_identity_errors(
+                                manifest_job,
+                                job_id,
+                                expected_identity,
+                            )
+                        )
                     if manifest_job.get("kind") != kind:
                         errors.append(f"run receipt jobs[{index}].kind does not match manifest job")
                     if normalized_output is not None and manifest_output != normalized_output:
                         errors.append(
                             f"run receipt jobs[{index}].output_path does not match manifest primary output_path"
                         )
-                    for field in ("stage", "episode_id", "paper_id"):
+                    for field in ("stage", "episode_id", "paper_id", "paper_ids", "review_paths"):
                         if field in job and field in manifest_job and job[field] != manifest_job[field]:
                             errors.append(f"run receipt jobs[{index}].{field} does not match manifest job")
             elapsed = job.get("elapsed_seconds")
@@ -1161,21 +1191,27 @@ def _receipt_errors(
                     ):
                         errors.append(f"run receipt review output {job_id!r} digest linkage is inconsistent")
     if manifest is not None:
-        try:
-            required_jobs = _required_job_kinds(manifest, reviewed_ids, str(completion_profile))
-        except AuditCapsuleError as error:
-            errors.append(str(error))
-            required_jobs = {}
+        required_jobs = {
+            job_id: str(identity["kind"]) for job_id, identity in required_identities.items()
+        }
         missing_jobs = sorted(set(required_jobs) - job_ids)
         if missing_jobs:
             errors.append(f"run receipt is missing required job provenance: {', '.join(missing_jobs)}")
         for index, job in enumerate(receipt_jobs):
             job_id = job.get("job_id")
-            if isinstance(job_id, str) and job_id in required_jobs and job.get("kind") != required_jobs[job_id]:
-                errors.append(
-                    f"run receipt jobs[{index}] {job_id!r} has kind {job.get('kind')!r}; "
-                    f"expected kind {required_jobs[job_id]!r}"
-                )
+            if isinstance(job_id, str) and job_id in required_identities:
+                expected_identity = required_identities[job_id]
+                for field, value in expected_identity.items():
+                    if job.get(field) != value:
+                        if field == "kind":
+                            errors.append(
+                                f"run receipt jobs[{index}] {job_id!r} has kind {job.get(field)!r}; "
+                                f"expected kind {value!r}"
+                            )
+                        else:
+                            errors.append(
+                                f"run receipt jobs[{index}] identity {field} must be {value!r}"
+                            )
     usage = receipt.get("usage")
     if not isinstance(usage, Mapping):
         errors.append("run receipt usage must be an object")
@@ -1242,9 +1278,10 @@ def validate_audit_capsule(project_root: Path, episode_path: Path) -> list[str]:
             errors.append(str(error))
             values.append(None)
     universe, snapshots, selection, receipt = values
+    raw_completion_profile = receipt.get("completion_profile") if isinstance(receipt, Mapping) else None
     completion_profile = (
-        str(receipt.get("completion_profile"))
-        if isinstance(receipt, Mapping) and receipt.get("completion_profile") in {"full", "dossier_only"}
+        raw_completion_profile
+        if isinstance(raw_completion_profile, str) and raw_completion_profile in {"full", "dossier_only"}
         else "full"
     )
     profile_path_errors = _required_path_errors(paths, episode, completion_profile)
@@ -1420,6 +1457,61 @@ def _required_job_kinds(
     return required
 
 
+def _required_job_identities(
+    manifest: Mapping[str, Any],
+    reviewed_ids: list[str],
+    completion_profile: str,
+) -> dict[str, dict[str, object]]:
+    episode_id = str(manifest["episode_id"])
+    raw_selected_ids = manifest.get("paper_ids")
+    selected_ids = [str(paper_id) for paper_id in raw_selected_ids] if isinstance(raw_selected_ids, list) else []
+    reviewed_paths = [f"data/reviews/{paper_id}.json" for paper_id in reviewed_ids]
+    selected_review_paths = [f"data/reviews/{paper_id}.json" for paper_id in selected_ids]
+    identities: dict[str, dict[str, object]] = {}
+    for job_id, kind in _required_job_kinds(manifest, reviewed_ids, completion_profile).items():
+        if kind == "review":
+            paper_id = job_id.removeprefix("review-")
+            identities[job_id] = {"kind": kind, "paper_id": paper_id}
+        elif kind == "episode_selection":
+            identities[job_id] = {
+                "kind": kind,
+                "episode_id": episode_id,
+                "paper_ids": list(reviewed_ids),
+                "review_paths": reviewed_paths,
+            }
+        else:
+            identity: dict[str, object] = {
+                "kind": kind,
+                "episode_id": episode_id,
+                "paper_ids": selected_ids,
+            }
+            if kind in {"memory_card_selection", "source_dossier", "research_ideas"}:
+                identity["review_paths"] = selected_review_paths
+            identities[job_id] = identity
+    return identities
+
+
+def _manifest_job_identity_errors(
+    job: Mapping[str, Any],
+    job_id: str,
+    expected: Mapping[str, object],
+) -> list[str]:
+    errors: list[str] = []
+    for field, value in expected.items():
+        if job.get(field) != value:
+            errors.append(f"job {job_id!r} identity {field} must be {value!r}")
+    kind = expected.get("kind")
+    if kind == "review":
+        paper_id = str(expected["paper_id"])
+        if job_id != review_job_id(paper_id):
+            errors.append(f"review job {job_id!r} identity does not encode paper_id {paper_id!r}")
+        if job.get("output_path") != f"data/reviews/{paper_id}.json":
+            errors.append(f"review job {job_id!r} identity output must link paper_id {paper_id!r}")
+    elif kind == "episode_selection" and job.get("input_paths") != expected.get("review_paths"):
+        errors.append(f"job {job_id!r} identity input_paths must equal ordered review_paths")
+    return errors
+
+
 def _digest_declared_paths(project_root: Path, values: Sequence[object], label: str) -> dict[str, str]:
     digests: dict[str, str] = {}
     for index, value in enumerate(values):
@@ -1570,9 +1662,10 @@ def _validate_required_job_records(
 def _job_receipts(
     project_root: Path,
     records: list[dict[str, Any]],
-    required_jobs: Mapping[str, str],
+    required_identities: Mapping[str, Mapping[str, object]],
     durable_artifact_keys: set[str],
 ) -> list[dict[str, object]]:
+    required_jobs = {job_id: str(identity["kind"]) for job_id, identity in required_identities.items()}
     _validate_required_job_records(records, required_jobs)
     receipts: list[dict[str, object]] = []
     manifest_cache: dict[Path, list[dict[str, Any]]] = {}
@@ -1580,6 +1673,12 @@ def _job_receipts(
         job, input_sha256, output_sha256, non_durable_inputs, non_durable_outputs = _job_io_digests(
             project_root, record, durable_artifact_keys, manifest_cache
         )
+        job_id = str(record["job_id"])
+        expected_identity = required_identities.get(job_id)
+        if expected_identity is not None:
+            identity_errors = _manifest_job_identity_errors(job, job_id, expected_identity)
+            if identity_errors:
+                raise AuditCapsuleError("invalid audit job identity:\n- " + "\n- ".join(identity_errors))
         manifest_kind = str(job["kind"])
         contract = job_contract(manifest_kind)
         manifest_path = _safe_project_path(project_root, str(record["manifest_path"]), "manifest_path")
@@ -1589,7 +1688,7 @@ def _job_receipts(
                 f"usage job {record['job_id']!r} manifest_path does not match kind {manifest_kind!r} contract"
             )
         receipt_job: dict[str, object] = {
-            "job_id": str(record["job_id"]),
+            "job_id": job_id,
             "kind": manifest_kind,
             "stage": str(record["stage"]),
             "agent": str(record["agent"]),
@@ -1609,9 +1708,10 @@ def _job_receipts(
             "non_durable_input_paths": non_durable_inputs,
             "non_durable_output_paths": non_durable_outputs,
         }
-        for field in ("episode_id", "paper_id"):
-            if field in job:
-                receipt_job[field] = job[field]
+        if expected_identity is not None:
+            for field in ("episode_id", "paper_id", "paper_ids", "review_paths"):
+                if field in expected_identity:
+                    receipt_job[field] = expected_identity[field]
         receipts.append(receipt_job)
     return receipts
 
@@ -1694,7 +1794,7 @@ def _build_run_receipt(
     job_receipts = _job_receipts(
         project_root,
         records,
-        _required_job_kinds(manifest, reviewed_ids, completion_profile),
+        _required_job_identities(manifest, reviewed_ids, completion_profile),
         set(artifacts),
     )
     for job in job_receipts:
