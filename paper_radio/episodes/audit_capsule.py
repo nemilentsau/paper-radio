@@ -139,6 +139,19 @@ def _safe_project_path(project_root: Path, raw_path: Path | str, label: str) -> 
     return lexical
 
 
+def _safe_receipt_job_path(project_root: Path, raw_path: object, label: str) -> tuple[Path, str]:
+    if not isinstance(raw_path, str) or not raw_path.strip():
+        raise AuditCapsuleError(f"{label} must be a nonblank project-relative path")
+    supplied = Path(raw_path)
+    if supplied.is_absolute():
+        raise AuditCapsuleError(f"{label} must be project-relative")
+    resolved = _safe_project_path(project_root, supplied, label)
+    normalized = resolved.relative_to(Path(os.path.abspath(project_root))).as_posix()
+    if raw_path != normalized:
+        raise AuditCapsuleError(f"{label} must use the normalized project-relative path {normalized!r}")
+    return resolved, normalized
+
+
 def _episode_directory(project_root: Path, episode_path: Path) -> Path:
     episode = _safe_project_path(project_root, episode_path, "episode_path")
     relative = episode.relative_to(Path(os.path.abspath(project_root)))
@@ -962,6 +975,7 @@ def _receipt_errors(
                 "prompt_contract",
                 "output_schema_sha256",
                 "manifest_path",
+                "manifest_sha256",
                 "output_path",
             ):
                 if not isinstance(job.get(field), str) or not str(job.get(field)).strip():
@@ -985,6 +999,7 @@ def _receipt_errors(
                 contract = job_contract(kind)
             except ValueError:
                 errors.append(f"run receipt jobs[{index}].kind is unsupported")
+                contract = None
             else:
                 if job.get("prompt_contract") != contract.prompt_contract:
                     errors.append(f"run receipt jobs[{index}].prompt_contract is inconsistent")
@@ -992,6 +1007,40 @@ def _receipt_errors(
                     errors.append(f"run receipt jobs[{index}].output_schema_sha256 is inconsistent")
             if not _is_sha256(job.get("output_schema_sha256")):
                 errors.append(f"run receipt jobs[{index}].output_schema_sha256 is malformed")
+            project_root = episode.parents[2]
+            resolved_manifest: Path | None = None
+            normalized_manifest: str | None = None
+            try:
+                resolved_manifest, normalized_manifest = _safe_receipt_job_path(
+                    project_root,
+                    job.get("manifest_path"),
+                    f"run receipt jobs[{index}].manifest_path",
+                )
+            except AuditCapsuleError as error:
+                errors.append(str(error))
+            if contract is not None and normalized_manifest is not None:
+                expected_manifest = contract.manifest_path(project_root).relative_to(project_root).as_posix()
+                if normalized_manifest != expected_manifest:
+                    errors.append(
+                        f"run receipt jobs[{index}].manifest_path does not match job kind {kind!r}"
+                    )
+            manifest_digest = job.get("manifest_sha256")
+            if not _is_sha256(manifest_digest):
+                errors.append(f"run receipt jobs[{index}].manifest_sha256 is malformed")
+            elif resolved_manifest is not None and resolved_manifest.exists():
+                if not resolved_manifest.is_file():
+                    errors.append(f"run receipt jobs[{index}].manifest_path is not a file")
+                elif _file_sha256(resolved_manifest) != manifest_digest:
+                    errors.append(f"run receipt jobs[{index}].manifest_sha256 digest mismatch")
+            normalized_output: str | None = None
+            try:
+                _, normalized_output = _safe_receipt_job_path(
+                    project_root,
+                    job.get("output_path"),
+                    f"run receipt jobs[{index}].output_path",
+                )
+            except AuditCapsuleError as error:
+                errors.append(str(error))
             elapsed = job.get("elapsed_seconds")
             if isinstance(elapsed, bool) or not isinstance(elapsed, int | float) or elapsed < 0:
                 errors.append(f"run receipt jobs[{index}].elapsed_seconds is invalid")
@@ -1056,6 +1105,14 @@ def _receipt_errors(
                             errors.append(
                                 f"run receipt jobs[{index}].{digest_field} disagrees with artifact_sha256 for {key}"
                             )
+            output_digests = job.get("output_sha256")
+            if normalized_output is not None and (
+                not isinstance(output_digests, Mapping)
+                or not _is_sha256(output_digests.get(normalized_output))
+            ):
+                errors.append(
+                    f"run receipt jobs[{index}].output_path is not bound to its output_sha256 digest"
+                )
             if job.get("kind") == "review" and isinstance(job_id, str):
                 paper_id = job_id.removeprefix("review-")
                 expected_runtime = f"data/reviews/{paper_id}.json"
@@ -1488,6 +1545,12 @@ def _job_receipts(
         )
         manifest_kind = str(job["kind"])
         contract = job_contract(manifest_kind)
+        manifest_path = _safe_project_path(project_root, str(record["manifest_path"]), "manifest_path")
+        expected_manifest_path = contract.manifest_path(project_root)
+        if manifest_path != expected_manifest_path:
+            raise AuditCapsuleError(
+                f"usage job {record['job_id']!r} manifest_path does not match kind {manifest_kind!r} contract"
+            )
         receipts.append(
             {
                 "job_id": str(record["job_id"]),
@@ -1498,9 +1561,8 @@ def _job_receipts(
                 "status": str(record["status"]),
                 "prompt_contract": contract.prompt_contract,
                 "output_schema_sha256": _canonical_sha256(contract.schema),
-                "manifest_path": _safe_project_path(project_root, str(record["manifest_path"]), "manifest_path")
-                .relative_to(project_root)
-                .as_posix(),
+                "manifest_path": manifest_path.relative_to(project_root).as_posix(),
+                "manifest_sha256": _file_sha256(manifest_path),
                 "output_path": _safe_project_path(project_root, str(job["output_path"]), "output_path")
                 .relative_to(project_root)
                 .as_posix(),

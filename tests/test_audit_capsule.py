@@ -9,6 +9,7 @@ from typing import cast
 from unittest.mock import patch
 
 import paper_radio.episodes.audit_capsule as audit_module
+from paper_radio.agents.contracts import job_contract
 from paper_radio.episodes.audit_capsule import (
     AuditCapsuleError,
     audit_capsule_paths,
@@ -340,7 +341,7 @@ class AuditCapsuleFixture:
             "stage": kind,
             "agent": "codex",
             "model": "gpt-5.6-sol",
-            "manifest_path": f"agent_jobs/manifests/{kind}.jsonl",
+            "manifest_path": job_contract(kind).manifest_relpath,
             "output_path": output_path,
             "status": status,
             "elapsed_seconds": 0.0 if status == "reused" else 1.0,
@@ -797,6 +798,69 @@ class AuditCapsuleTest(unittest.TestCase):
                 validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root)),
                 [],
             )
+
+    def test_historical_validation_safe_resolves_and_binds_job_paths(self) -> None:
+        cases = (
+            ("manifest-parent", "manifest_path", "parent", "must not contain '..'"),
+            ("output-parent", "output_path", "parent", "must not contain '..'"),
+            ("manifest-absolute", "manifest_path", "absolute", "project-relative"),
+            ("output-absolute", "output_path", "absolute", "project-relative"),
+            ("manifest-symlink", "manifest_path", "symlink", "symlink"),
+            ("output-symlink", "output_path", "symlink", "symlink"),
+            ("manifest-safe-wrong", "manifest_path", "safe-wrong", "does not match job kind"),
+            ("output-safe-wrong", "output_path", "safe-wrong", "output_sha256"),
+        )
+        for name, field, mutation, message in cases:
+            with self.subTest(case=name), tempfile.TemporaryDirectory() as tmp:
+                fixture = AuditCapsuleFixture(Path(tmp))
+                paths = fixture.stage()
+                fixture.write_downstream()
+                summary, usage_path = fixture.usage()
+                finalize_audit_capsule(
+                    fixture.root,
+                    fixture.episode.relative_to(fixture.root),
+                    summary,
+                    usage_path,
+                    "codex",
+                )
+                receipt = json.loads(paths.run_receipt.read_text(encoding="utf-8"))
+                job = next(item for item in receipt["jobs"] if item["kind"] == "source_dossier")
+                if mutation == "parent":
+                    job[field] = "../../outside.jsonl"
+                elif mutation == "absolute":
+                    job[field] = str(fixture.root / job[field])
+                elif mutation == "symlink":
+                    link = fixture.root / f"linked-{field}"
+                    link.symlink_to(fixture.root / job[field])
+                    job[field] = link.relative_to(fixture.root).as_posix()
+                elif field == "manifest_path":
+                    other = next(item for item in receipt["jobs"] if item["kind"] == "review")
+                    job[field] = other[field]
+                else:
+                    other = next(item for item in receipt["jobs"] if item["kind"] == "research_ideas")
+                    job[field] = other[field]
+                paths.run_receipt.write_text(json.dumps(receipt), encoding="utf-8")
+
+                errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
+                self.assertTrue(any(message in error for error in errors), errors)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            paths = fixture.stage()
+            fixture.write_downstream()
+            summary, usage_path = fixture.usage()
+            finalize_audit_capsule(
+                fixture.root,
+                fixture.episode.relative_to(fixture.root),
+                summary,
+                usage_path,
+                "codex",
+            )
+            receipt = json.loads(paths.run_receipt.read_text(encoding="utf-8"))
+            for job in receipt["jobs"]:
+                manifest_path = fixture.root / job["manifest_path"]
+                self.assertEqual(job["manifest_sha256"], _sha256(manifest_path.read_bytes()))
+            self.assertEqual(validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root)), [])
 
     def test_failed_refinalize_preserves_existing_valid_receipt_bytes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
