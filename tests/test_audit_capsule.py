@@ -820,6 +820,33 @@ class AuditCapsuleTest(unittest.TestCase):
                 [],
             )
 
+    def test_historical_validation_returns_usage_log_regular_file_errors(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            fixture.stage()
+            fixture.write_downstream()
+            summary, usage_path = fixture.usage()
+            finalize_audit_capsule(
+                fixture.root,
+                fixture.episode.relative_to(fixture.root),
+                summary,
+                usage_path,
+                "codex",
+            )
+            usage_path.unlink()
+            usage_path.mkdir()
+
+            errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
+
+            self.assertIsInstance(errors, list)
+            self.assertTrue(
+                any(
+                    usage_path.relative_to(fixture.root).as_posix() in error and "regular file" in error
+                    for error in errors
+                ),
+                errors,
+            )
+
     def test_historical_validation_safe_resolves_and_binds_job_paths(self) -> None:
         cases = (
             ("manifest-parent", "manifest_path", "parent", "must not contain '..'"),

@@ -955,11 +955,15 @@ def _receipt_errors(
             if not _is_known_transient_path(usage_log_path):
                 errors.append("run receipt usage_log_path must identify transient runtime state")
             if resolved_usage_log.exists():
-                actual_usage_digest = hashlib.sha256(
-                    _read_regular_bytes(episode.parents[2], resolved_usage_log, "run receipt usage log")
-                ).hexdigest()
-                if actual_usage_digest != receipt.get("usage_log_sha256"):
-                    errors.append("run receipt usage log digest mismatch")
+                try:
+                    actual_usage_digest = hashlib.sha256(
+                        _read_regular_bytes(episode.parents[2], resolved_usage_log, "run receipt usage log")
+                    ).hexdigest()
+                except (AuditCapsuleError, OSError) as error:
+                    errors.append(f"run receipt usage log {usage_log_path!r} is invalid: {error}")
+                else:
+                    if actual_usage_digest != receipt.get("usage_log_sha256"):
+                        errors.append("run receipt usage log digest mismatch")
     artifact_digests = receipt.get("artifact_sha256")
     try:
         expected_paths = _artifact_paths(paths, episode, str(completion_profile))
