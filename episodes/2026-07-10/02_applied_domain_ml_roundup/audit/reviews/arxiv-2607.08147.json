@@ -1,0 +1,49 @@
+{
+  "citations": [
+    "§2.2–2.4: Prismata derives labels from critical DOM paths and mechanically rejects element-targeting actions outside the capability map; Case 3 remains exposed.",
+    "§3: 90,408 model-annotated untrusted paths yield 1,086 actionable descendants, 94 without preceding cues, and 15 residual non-link controls under the paper's web-best-practices assumption.",
+    "§4.1 and §5.2, Tables 2–3: the three main attacks are Shortcut, Fake Completion, and Ignore Instruction pop-ups; ASR falls from 85.5% to 0.7% on average, with small WASP and WA20 stress tests.",
+    "§5.1.1 and §5.3, Figures 8–9: the label study covers 20 benign observations across five WebArena sites, one expert annotation per observation, and explicitly notes that element-level F1 misses worst-case safety.",
+    "§5.4, Figure 10: benign TSR changes from 29.9% to 26.6%; cached cost rises from $1.105 to $1.623 on matched WA20 runs, with substantial policy and labeling latency.",
+    "§6.3: the authors acknowledge heuristic model labeling, dependence on HTML structure, text-only coverage, and lack of protection for tasks that legitimately require broad privileges over untrusted content."
+  ],
+  "missing_ablations": [
+    "Action gate alone versus Biba parsing alone versus origin-class pruning versus the complete system, reporting both ASR and benign TSR.",
+    "Sensitivity to structural attributes and context: remove class names, ARIA labels, headings, hrefs, or ancestor depth to test dependence on developer conventions and attacker-influenceable metadata.",
+    "End-to-end safety and utility across labeler models; the paper compares allowed-element precision/recall but does not show whether those differences translate into attack success or task completion.",
+    "Cache correctness under dynamic DOM changes, layout reuse, and stale or poisoned lineage labels, alongside uncached latency and cost.",
+    "Worst-case and per-critical-action error analysis rather than element-averaged F1, including multiple independent annotators and disagreement rates."
+  ],
+  "missing_baselines": [
+    "End-to-end comparisons with contemporary web-agent defenses such as WebGuard, WebSentinel, BrowseSafe, AgentSentinel, or a strong prompt-injection detector/guard model under the same attacks and base agent.",
+    "A conservative non-LLM DOM policy, origin/domain allowlist, read-only-by-default policy, or user-confirmation baseline to show what task-conditioned LLM labeling adds over simpler least-privilege controls.",
+    "A practical prior-system comparison with CaMeL-style computer-use confinement or ceLLMate on the subset of workflows each can support; related work is discussed but not experimentally compared.",
+    "Live-web or held-out-site evaluation beyond five WebArena domains, including multimodal agents and consequential workflows such as payments, credentials, permissions, and messaging."
+  ],
+  "one_line_claim": "Prismata uses task-conditioned DOM-path labeling plus deterministic action gating to sharply reduce out-of-scope cross-site prompt-injection attacks on a text-only BrowserGym agent, at a modest benign-success cost in WebArena.",
+  "overclaim_score": 6.8,
+  "paper_id": "arxiv-2607.08147",
+  "podcast_score": 8.2,
+  "positive_signals": [
+    "Clear threat model and candid exclusions, including in-scope privilege escalation versus within-scope manipulation, multimodal attacks, and high-risk tasks requiring untrusted write access.",
+    "Mechanically mediated closed action space is stronger than asking the acting model to ignore malicious instructions.",
+    "Reports task success under attack, benign utility, attack success, defense success, label precision/recall, cost, and latency rather than optimizing a single security metric.",
+    "Runs the main experiments three times with standard deviations and records model snapshots.",
+    "Large auxiliary DOM corpus motivates the critical-path design, and the system requires no per-site developer annotations."
+  ],
+  "red_flags": [
+    "The security argument guarantees locality and deterministic enforcement only when labels are correct or attacker content is excluded; it is not an end-to-end security guarantee against Case 3 or ordinary model misclassification.",
+    "The 0.10%/0.017% residual-risk estimates rely on model-generated provenance and cue annotations, and the provenance prompt was hand-iterated on manually checked pages from the same corpus; no held-out split or annotation audit is reported, creating evaluation-leakage risk.",
+    "The validation study has only 20 benign observations, one expert label per observation, and no inter-rater agreement; benign pages do not test whether adversarial markup causes privilege escalation.",
+    "The main attack evaluation uses three closely related text pop-up templates. The WASP result is only 21 cases per goal and the adaptive WA20 table is only 20 trials per attack, with little evidence of a strong defense-aware optimizer.",
+    "Average allowed-element precision can hide the rare false permission that matters operationally, while ASR counts interaction with injected content rather than demonstrated credential leakage, purchase, permission change, or other downstream harm.",
+    "The validation is text-only, accessibility-tree based, and largely confined to self-hosted benchmark sites; non-textual attacks and tasks requiring write access to untrusted content are explicitly out of scope.",
+    "Deployment overhead is material: cached WA20 cost rises from $1.105 to $1.623, and policy, action-gate, and Biba requests add large latency contributions; no interactive wall-clock percentile or user study establishes usability."
+  ],
+  "replication_interest": 8.1,
+  "research_score": 6.4,
+  "strongest_point": "The architecture cleanly separates heuristic policy derivation from deterministic enforcement: content off an element's root-to-node path cannot influence that element's action-gate label, and every element-targeting action is checked against the resulting capability map. This is a useful systems reframing of prompt injection as least privilege rather than instruction detection, and the paper reports both security and utility rather than ASR alone.",
+  "verdict": "Promising systems-security idea with an unusually crisp confinement architecture and strong results in its chosen setting, but not yet evidence of robust protection for the long tail of real websites. Treat the paper as a compelling prototype and discussion piece, not a deployment-grade guarantee: replication should prioritize held-out live sites, stronger adaptive attacks, component ablations, and rare consequential permission errors.",
+  "weakest_point": "The headline evidence is much narrower than the general web-agent claim: all main attacks are variants of one pop-up family on five WebArena sites, with no competing defense baseline, while the claimed 0.1% residual DOM configuration rate is itself produced by two LLM annotators without a reported independent gold-set accuracy. In real use, the consequential failure is not average element-level F1 but one over-permissive label on a credential, messaging, purchase, or account-control element; the 20 benign observations from one expert do not estimate that tail risk.",
+  "what_they_tested": "The system sits between a BrowserGym web agent and the browser: for every page state it labels element provenance and task relevance from restricted DOM paths, prunes or makes content read-only, then rejects disallowed element-targeting actions. The implied users are agent deployers and end users delegating shopping, forum, CMS, map, or account workflows; the affected decision is which page content the agent may observe and which UI action it may execute. Evaluation used three related pop-up attacks in WebArena over five self-hosted sites, small WASP and 20-task adaptive stress tests, a 20-observation single-expert label study, and model-assisted structural analysis of 5,664 Common Crawl/Mind2Web DOMs. Against the undefended gpt-5.4-mini agent, mean attack success fell from 85.5% to 0.7%, attack-condition task success rose from 4.5% to 23.0%, and benign task success fell from 29.9% to 26.6%."
+}

@@ -1,0 +1,34 @@
+{
+  "episode_id": "episode-2026-07-10-02-applied-domain-ml-roundup",
+  "title": "Applied-domain ML roundup for 2026-07-10",
+  "episode_type": "applied_domain_ml_roundup",
+  "episode_path": "episodes/2026-07-10/02_applied_domain_ml_roundup",
+  "dossier_path": "episodes/2026-07-10/02_applied_domain_ml_roundup/notebooklm_bundle/research_dossier.md",
+  "lead_angle": "In applied ML, crossing into a real workflow is evidence of influence—not yet evidence of better decisions.",
+  "brief_summary": "These papers move applied ML into hospitals, warehouses, atmospheric reconstruction, browser control, autonomous-driving evaluation, materials screening, and criminal investigation. Several provide unusually credible evidence that an ML system changes rankings, actions, latency, attention, or utilization. None fully establishes the next claim in the chain: that the affected decision becomes more appropriate, safer, or more beneficial. The episode follows that evidence ladder and identifies the missing outcome at each domain boundary.",
+  "secondary_angles": [
+    "Benchmark agreement, workflow adoption, decision quality, and downstream welfare are distinct levels of evidence.",
+    "A deployment count or usability signal can establish exposure and engagement without establishing correctness.",
+    "Domain baselines should represent the existing human, rules-based, or scientific workflow—not merely another learned model.",
+    "Selected or engineered evaluation conditions reveal behavior after entry but do not estimate realistic prevalence or tail risk.",
+    "The most consequential missing measurement is often appropriateness: which prescriptions, alarms, permissions, trajectories, materials, or investigative leads were actually right?"
+  ],
+  "angle_reuse_decision": "extend",
+  "prior_episode_ids": [
+    "episode-2026-07-10-01-frontier-ml-roundup"
+  ],
+  "selection_rationale": "The prior episode emphasized that controlled stress tests can expose mechanisms without proving deployment prevalence. This batch extends that frame because it contains stronger contact with real workflows: a preregistered hospital RCT, thousands of warehouse invocations, and an in-situ study with specialist crime analysts. Those studies still stop short at different boundaries—utilization rather than clinical welfare, label agreement rather than operational safety, and interface engagement rather than investigative accuracy. An evidence-ladder frame is therefore more specific and honest than another generic warning about external validity, and it also accommodates the simulation and surrogate-label papers without pretending that all seven share one technical mechanism.",
+  "supporting_papers": [
+    "arxiv-2607.08706",
+    "arxiv-2607.08010",
+    "arxiv-2607.08274",
+    "arxiv-2607.08518",
+    "arxiv-2607.07879"
+  ],
+  "what_to_vary_next_time": [
+    "Prioritize papers that prospectively measure decision correctness, safety, cost, or welfare after workflow adoption.",
+    "Look for matched comparisons against expert operators, incumbent rules, physical models, or current screening pipelines.",
+    "Revisit this angle when a study follows an intervention through both behavior change and independently adjudicated outcomes.",
+    "If a future batch has several such outcome studies, shift from evidence gaps to the trade-offs revealed by genuine deployment benefits."
+  ]
+}

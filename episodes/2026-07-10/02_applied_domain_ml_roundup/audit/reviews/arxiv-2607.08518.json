@@ -1,0 +1,52 @@
+{
+  "citations": [
+    "Abstract and Results, Fig. 2/Table 1: MatterSim-labeled reranking raises mean Top-100 stability from 30.7% to 83.7-83.8%, versus 69.4% for ALIGNN regression.",
+    "Results, Fig. 3: balanced 1,000-structure DFT-PBE test reaches 93% Top-100 stability; hard pools are resampled from this test set.",
+    "Methods, Eqs. 16-17 and Appendix I, Eq. 34: final component scores are z-normalized within each candidate pool.",
+    "Appendix I: a single isolated CIF has no uniquely defined evaluation score because normalization requires a pool.",
+    "Appendix H/Table 4: formula-level exclusion and dataset counts; the text lists 8,000 generated plus 1,000 DFT test structures despite earlier claims of 9,000 generated and 10,000 total.",
+    "Table 2: DiffCSP and InvDesFlow-AL report identical values across all thresholds and methods.",
+    "Discussion: stated limitations include harmonic supervision and sparse coverage of anharmonic, strongly correlated, and strong electron-phonon-coupled systems.",
+    "Methods, DFT calculations: VASP/PBE finite-displacement PHONOPY validation is described, but key numerical setup details are absent."
+  ],
+  "missing_ablations": [
+    "Remove each regression, threshold, geometry, ordinal, and pairwise-ranking component and loss individually; the threshold sweep labeled an ablation does not identify which component causes the gain.",
+    "Separate effects of generated-structure pretraining, Materials Project pretraining, DFT fine-tuning, and training-set scale.",
+    "Leave-one-generator-out training/evaluation and prototype- or structure-level deduplication beyond reduced-formula exclusion.",
+    "Test sensitivity to candidate-pool composition and size: component-wise within-pool z-scoring can change rankings when unrelated candidates are added and cannot define the advertised score for a single CIF.",
+    "Report uncertainty/OOD detection and performance by chemistry, cell size, symmetry, instability type, and distance from the training distribution."
+  ],
+  "missing_baselines": [
+    "Same-backbone binary stability classifier and learning-to-rank model trained on identical data; ALIGNN minimum-frequency regression alone does not isolate the value of the multi-task design.",
+    "Cheap domain baselines used in real screening, such as energy-above-hull/relaxation filters, structural-validity or geometry heuristics, and direct uMLIP stability screening reported on a joint accuracy-cost frontier.",
+    "Alternative crystal encoders or pretrained materials models under matched splits, parameters, training labels, and latency.",
+    "Expert or prior-pipeline comparison on an actual shortlist; no study asks whether PhononScore changes which candidates a materials scientist would advance beyond existing filters."
+  ],
+  "one_line_claim": "PhononScore learns a cheap crystal-structure ranking surrogate that substantially enriches candidates labeled dynamically stable by MatterSim phonons and, after fine-tuning, by held-out DFT-PBE phonons.",
+  "overclaim_score": 7.4,
+  "paper_id": "arxiv-2607.08518",
+  "podcast_score": 7.6,
+  "positive_signals": [
+    "Large multi-fidelity collection of 157,463 structures, with code, models, evaluation scripts, and data claimed publicly available.",
+    "Reduced-formula exclusion is stricter than a random structure split and is explicitly documented.",
+    "Top-K stable rate and enrichment factor align with the downstream compute-allocation decision.",
+    "Evaluation spans multiple generator sources, several stability thresholds, a direct regression baseline, and a separate DFT-PBE label source.",
+    "The authors acknowledge limitations of harmonic labels for anharmonic, correlated, and electron-phonon-coupled materials.",
+    "Reported end-to-end latency of 0.0336 seconds per CIF would be practically meaningful if independently reproduced."
+  ],
+  "red_flags": [
+    "Calling the score calibrated is unsupported: monotonic stable fractions across score quantiles are ranking evidence, not probability calibration; no reliability curve against predicted probabilities, ECE, Brier score, or external calibration set is reported.",
+    "The paper alternates between 9,000 candidates from nine generators and 8,000 from eight, while Appendix H describes a supposedly 10,000-structure benchmark whose listed 8,000 plus 1,000 subsets total 9,000.",
+    "DiffCSP and InvDesFlow-AL have exactly identical pool, ALIGNN, and PhononScore rates at every threshold in Table 2, which needs explanation or raises a duplication/reporting concern.",
+    "Hard-screening results repeatedly resample one balanced 1,000-structure test set, so 1,000 trials are not 1,000 independent validations and do not reproduce a naturally imbalanced generated-candidate distribution.",
+    "Formula exclusion reduces direct compositional leakage, but shared MatterSim supervision, possible generator overlap, structural prototypes, and near-duplicates remain untested leakage or shortcut channels.",
+    "The DFT protocol omits key reproducibility and validity details such as supercell construction, displacement amplitude, k-point and cutoff settings, pseudopotentials, and treatment of polar/non-analytic corrections.",
+    "Claims about reinforcement learning, active learning, and closed-loop inverse design are untested extrapolations; only post-hoc reranking is evaluated."
+  ],
+  "replication_interest": 8.5,
+  "research_score": 6.1,
+  "strongest_point": "The paper evaluates the decision that actually matters for screening, Top-K stable yield, rather than only regression error: average MatterSim-labeled Top-100 yield rises from 30.7% to 83.8%, versus 69.4% for direct ALIGNN frequency regression, and a formula-separated DFT test gives 93% Top-100 yield after DFT fine-tuning. Public code/data and explicit formula exclusion make this unusually replicable.",
+  "verdict": "Promising and highly testable screening work, but not yet a validated discovery tool. The ranking gains over direct regression justify replication; confidence should hinge on a deduplicated leave-one-generator-out benchmark and a prospective DFT study of genuinely new generated pools, with real workflow filters, uncertainty, and true component ablations. Strong Paper Radio material because it cleanly exposes the distinction between surrogate-label enrichment, calibration, and materials-discovery impact.",
+  "weakest_point": "The main benchmark largely distills and re-predicts MatterSim-derived labels, while the higher-fidelity test is a retrospective, balanced Materials Project sample rather than novel generated structures in the claimed deployment workflow. Thus it shows efficient agreement with computational labels, not that reranking improves real materials discovery; harmonic dynamical stability is also only one filter and does not establish thermodynamic stability, finite-temperature stability, or synthesizability.",
+  "what_they_tested": "A periodic atom/line-graph GNN jointly trained for clipped minimum-frequency regression, four threshold classifications, stable-geometry likelihood, and pairwise ranking on 133,389 MatterSim-labeled structures, then fine-tuned on 8,221 DFT-PBE structures. The intended user is a computational materials scientist deciding which generated CIFs receive expensive phonon calculations. Evaluation reranks 1,000-candidate pools from nine generators using MatterSim labels and tests 1,000 formula-held-out Materials Project structures with DFT-PBE labels; an imbalanced scenario is simulated by resampling that same balanced DFT set. The workflow stops at prioritization before MLIP/DFT phonons: there is no prospective generated-candidate DFT campaign, expert-vetted shortlist, synthesis, or experimental phonon validation."
+}

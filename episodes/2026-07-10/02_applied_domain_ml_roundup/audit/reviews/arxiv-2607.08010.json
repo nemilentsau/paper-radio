@@ -1,0 +1,44 @@
+{
+  "citations": [
+    "Sections 2-3: 44-node fulfillment-center SOP, 3-10 evaluated nodes per alarm, tool-making pipeline, fallback, and action consequences.",
+    "Section 4 and Tables 1-2: 8,011/8,022 temporal train/evaluation cases; full pipeline reaches 94.5% pass@1, rising to 99.9% after targeted data and SOP fixes.",
+    "Section 5 and Tables 3-4: 42% production p50 reduction; historical end-to-end accuracy rises from 97.2% to 98.2% on Qwen3 32B and from 98.3% to 99.2% on GLM-4.5-Air.",
+    "Section 6, Limitations, and Appendix A/F: 5,000+ live invocations, three drift incidents, human oversight, undisclosed absolute latency, single application, seeds, confidence intervals, and significance tests."
+  ],
+  "missing_ablations": [
+    "Site-held-out and schema-shift evaluation; the temporal split may share sites, alarm templates, backends, and SME label logic with training.",
+    "End-to-end effects of tool failures, stale tools, no-data outputs, fallback frequency, and incorrect drift alerts under realistic perturbations.",
+    "A clean production direct-call comparison holding both model and serving stack fixed; the reported production row changes Qwen3 32B to GLM-4.5-Air, although an offline latency ablation partially addresses this.",
+    "Tool-maker comparisons against simpler program synthesis or templates at matched token, label, and engineering cost."
+  ],
+  "missing_baselines": [
+    "A hand-written rules engine or manually engineered per-node tool library, which is the natural domain baseline for a stable 44-node SOP.",
+    "Human floor-operator or operations-engineer accuracy, response time, escalation quality, and action cost.",
+    "The prior deployed alarm-triage or monitoring system, including whether tools improve downstream operational outcomes rather than label agreement.",
+    "Comparable SOP-to-tool or workflow-memory methods on the same cases; related work is discussed but not empirically benchmarked."
+  ],
+  "one_line_claim": "Compiling repeated SOP nodes into environment-grounded, tested tools can make a warehouse alarm-triage agent faster and more consistent than regenerating query code for every alarm.",
+  "overclaim_score": 6.4,
+  "paper_id": "arxiv-2607.08010",
+  "podcast_score": 8.3,
+  "positive_signals": [
+    "Strict per-node success requires a generated tool to get every held-out case correct, avoiding an easy average-case metric.",
+    "The central trace and repair claims are ablated across multiple tool-maker models and 30 generation seeds, with confidence intervals and significance tests.",
+    "The end-to-end tool/no-tool comparisons hold the deployed model fixed, use the same 1,500 tasks, and bootstrap at the task rather than task-seed level.",
+    "The authors disclose the single-domain limitation and show that residual failures concentrate in specification and edge-case gaps rather than hiding them.",
+    "Shadow deployment, versioned logging, rollback support, and mixed tool/no-tool fine-tuning reflect the actual safety workflow for operational users."
+  ],
+  "red_flags": [
+    "The “self-evolving” framing is stronger than the system demonstrated: SMEs specify label logic, humans clarify ambiguous SOPs, discrepancies are human-reviewed, and promotion remains supervised.",
+    "Leakage risk is insufficiently characterized: labels come from an SME-verified offline implementation of the same SOP, while split dates, sites, repeated alarm families, fine-tuning/evaluation separation, and access to evaluation-period schemas are not reported.",
+    "The 36-53% error reduction is relative; absolute overall gains are about 1 percentage point on historical labels, with no demonstrated live safety, throughput, labor, or false-action benefit.",
+    "More than 5,000 production invocations establish use, not correctness; the paper reports anecdotes and shadow review but no prospective live accuracy or intervention outcomes.",
+    "Absolute latency and monetary cost are withheld, limiting assessment of practical significance and comparison with conventional automation."
+  ],
+  "replication_interest": 8,
+  "research_score": 7.2,
+  "strongest_point": "The evaluation connects controlled component ablations to a real deployment: trace grounding and test-repair both materially improve strict whole-node pass@1, while same-model tool substitution improves end-to-end accuracy and cuts production p50 latency by 42%. The paper also reports seeds, confidence intervals, task-level bootstrap tests, fallback behavior, and concrete drift incidents.",
+  "verdict": "Solid applied systems evidence for compiling repetitive agent behavior into tested code, with unusually useful ablations and deployment detail. The causal case against inference-time code generation is credible, but the novelty is more disciplined offline program synthesis and validation than autonomous self-evolution. For the domain workflow, the decisive missing evidence is comparison with hand-coded automation and expert operators plus prospective measurement of wrong shutdowns, staffing changes, escalations, latency in seconds, and operational cost. Worth covering for its central tension: once a workflow is stable enough to compile, how much of the remaining value is specifically from an LLM agent?",
+  "weakest_point": "The operational evidence is narrow and mostly surrogate: one proprietary workflow, no absolute latency, no live outcome or cost/safety metric, and no comparison with expert operators, the prior production system, or ordinary hand-written deterministic automation. Thus the paper shows better reproduction of its own SME-coded SOP labels, not that decisions improve in real operations.",
+  "what_they_tested": "In an Amazon fulfillment-center workflow, an agent traverses a 44-decision-node SOP, evaluates 3-10 metric-backed nodes per alarm, identifies root causes, and recommends actions ranging from flow reallocation to staffing changes or equipment shutdown. The implied users are floor operators and operations engineers; the affected decision is how to respond before faults cascade. The authors compare per-node generated tools with an inference-time CodeAct sub-agent, using 8,011 training and 8,022 temporally held-out node cases, 1,500 historical end-to-end alarms, production latency, shadow review, and more than 5,000 live tool invocations."
+}

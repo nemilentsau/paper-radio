@@ -1,0 +1,49 @@
+{
+  "citations": [
+    "§3.1: six participants from SCAS produced 16 sessions; everyone received the three cases in the same order.",
+    "§3.1: each selected series was required to have at least one linked offence within the displayed top 20, although participants and researchers were blinded.",
+    "§3.3: incorrect radar-plot data were discovered during the study and all associated results were discarded.",
+    "§4.1 and Fig. 4: ease-of-use and learning ratings were strongest, while productivity and fluid interaction were mixed; scores increased across sessions.",
+    "§4.2 and Figs. 5-6: gaze concentrated on case ID, geographical proximity, and MO similarity; some probability values lower in the list were not inspected.",
+    "§4.3 and Table 1: the behavioural matrix was opened 279 times, usually for one-case comparisons, with very large participant/session variation.",
+    "§6: the authors acknowledge the single-team setting, fixed order, unequal case complexity, learning bias, and the radar-plot defect."
+  ],
+  "missing_ablations": [
+    "Remove or randomise feature-contribution cells to test whether they improve decisions rather than merely attract gaze.",
+    "Remove the probability rank, behavioural matrix, and external-database access one at a time to identify which component drives performance or trust.",
+    "Counterbalance case order and complexity to separate learning from case effects.",
+    "Vary model errors, including a true link below rank 20 and plausible high-scoring false positives, to test automation bias and recovery."
+  ],
+  "missing_baselines": [
+    "A within-analyst comparison against the current unaided workflow: existing database queries and manually created behavioural matrices.",
+    "A predictions-only interface versus predictions plus feature explanations, needed to isolate the explanations' effect.",
+    "A comparison with expert judgments or the prior operational system on linkage recall/precision, review time, workload, and calibration.",
+    "A realistic deployment baseline in which linked offences are not guaranteed to occur in the displayed top 20."
+  ],
+  "one_line_claim": "Six UK crime-linkage analysts actively used a prototype's ranked predictions, feature displays, and behavioural matrix on real cases, but the study establishes interface engagement rather than better linkage decisions.",
+  "overclaim_score": 7,
+  "paper_id": "arxiv-2607.08274",
+  "podcast_score": 8,
+  "positive_signals": [
+    "Operationally situated evaluation on a secure NCA site with specialist analysts and real crime data.",
+    "Triangulation of observation, gaze, mouse behaviour, surveys, and free-text feedback rather than relying only on self-report.",
+    "Analysts could consult their normal external databases, preserving an important part of the actual workflow.",
+    "The paper is explicit that usefulness ratings were mixed, wider deployment needs iteration, and generalisation beyond one team is limited.",
+    "Final decisions remain with analysts and the interface exposes non-AI behavioural evidence alongside model output."
+  ],
+  "red_flags": [
+    "Only six volunteers from one co-developing unit participated; management also validated the qualitative interpretation, creating strong selection, demand-characteristic, and organisational-dependence risks.",
+    "All participants saw cases in the same order, the first was more complex, and survey scores rose over sessions, so learning and case difficulty are confounded.",
+    "The authors report mostly descriptive aggregation across 16 non-independent sessions and selected subsets of standard questionnaires, with no uncertainty estimates or participant-level analysis.",
+    "Qualitative praise often came from n=1, quotations were withheld, and comments about the algorithm were excluded as out of scope.",
+    "A radar-plot computation bug was discovered by participants; those results were discarded, but the defect raises broader verification concerns for a high-stakes interface.",
+    "Leakage and selection are insufficiently addressed: cases were chosen after ensuring a known link ranked in the top 20, and the paper does not state whether these offences were excluded from model training. This makes the validation setting easier than live search and leaves train-test contamination unresolved.",
+    "The consequential real-use failure is a true linked offence ranked below the visible cutoff or a persuasive false positive anchoring an analyst, which could misdirect investigation or miss a series; neither failure was tested."
+  ],
+  "replication_interest": 7.5,
+  "research_score": 5.5,
+  "strongest_point": "The paper studies a genuinely high-stakes workflow with working domain experts, real sensitive cases, and convergent interaction measures, and it candidly reports the radar-plot data defect and discards those results.",
+  "verdict": "Promising field HCI evidence, weak evidence of decision benefit. Worth covering because it cleanly exposes the gap between 'experts looked at and liked explanations' and 'the system improves a high-stakes workflow'; replication should use a counterbalanced AI-versus-current-practice design with held-out cases, realistic prevalence, accuracy/time endpoints, and error-stress tests before operational claims.",
+  "weakest_point": "It repeatedly turns attention and use into evidence of transparency, informed validation, and operational acceptability without measuring whether AI improves the affected decision: finding the correct linked crimes without harmful false leads or omissions.",
+  "what_they_tested": "In 16 fixed-order sessions, six SCAS analysts (four completed three cases; two completed two) reviewed the top 20 AI-ranked candidates for three real sexual-offence series while researchers collected observation, eye tracking, matrix mouse logs, and shortened USE/UXIV/QUIS surveys. The implied user is a specialist analyst deciding which candidate offences merit deeper comparison; the existing workflow is manual database search plus behavioural matrices. Every task was selected so at least one known linked offence appeared in the top 20, but analysts and facilitators were blinded to that fact. This was an in-situ usability study, not a test of model accuracy, analyst accuracy, time saved, or downstream investigative outcomes."
+}
