@@ -9,6 +9,7 @@ from collections.abc import Callable
 from pathlib import Path
 from unittest.mock import patch
 
+import paper_radio.episodes.daily as daily_module
 from paper_radio.agents.contracts import job_contract, manifest_path_for_kind
 from paper_radio.agents.jobs import find_job
 from paper_radio.agents.usage import AgentUsageRecorder, activate_agent_usage
@@ -33,9 +34,8 @@ from paper_radio.episodes.daily import (
     _ensure_candidate_shortlist,
     _ensure_reviews,
     _remove_applied_triage_artifacts,
-    _remove_candidate_artifacts,
     _remove_candidate_batch,
-    _remove_episode_artifacts,
+    _remove_runtime_candidate_artifacts,
     _stage_shortlisted_candidates_for_review,
     run_daily,
 )
@@ -62,6 +62,14 @@ def make_paper(paper_id: str) -> PaperRecord:
         source_types=("arxiv_recent",),
         status="candidate",
     )
+
+
+def snapshot_tree(root: Path) -> dict[str, bytes]:
+    return {
+        path.relative_to(root).as_posix(): path.read_bytes()
+        for path in sorted(root.rglob("*"))
+        if path.is_file()
+    }
 
 
 class DailyRunTest(unittest.TestCase):
@@ -419,53 +427,6 @@ class DailyRunTest(unittest.TestCase):
                     (f"review-{review_paper_id}", "review", "reused"),
                 ],
             )
-
-    def test_episode_cleanup_rejects_redirected_base_and_date_directories(self):
-        for redirect_level in ("base", "date"):
-            with self.subTest(redirect_level=redirect_level), tempfile.TemporaryDirectory() as tmp:
-                container = Path(tmp)
-                root = container / "project"
-                external = container / "external"
-                root.mkdir()
-                external.mkdir()
-                victim = external / "existing.txt"
-                victim.write_text("must survive", encoding="utf-8")
-                if redirect_level == "base":
-                    (root / "episodes").symlink_to(external, target_is_directory=True)
-                else:
-                    (root / "episodes").mkdir()
-                    (root / "episodes/2026-07-11").symlink_to(
-                        external, target_is_directory=True
-                    )
-
-                with self.assertRaisesRegex(RuntimeError, "episode cleanup"):
-                    _remove_episode_artifacts(
-                        root, "2026-07-11", "02_applied_domain_ml_roundup"
-                    )
-
-                self.assertEqual(victim.read_text(encoding="utf-8"), "must survive")
-
-    def test_episode_cleanup_unlinks_leaf_symlink_and_removes_normal_episode(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            container = Path(tmp)
-            root = container / "project"
-            external = container / "external"
-            external.mkdir()
-            victim = external / "existing.txt"
-            victim.write_text("must survive", encoding="utf-8")
-            leaf = root / "episodes/2026-07-11/02_applied_domain_ml_roundup"
-            leaf.parent.mkdir(parents=True)
-            leaf.symlink_to(external, target_is_directory=True)
-
-            _remove_episode_artifacts(root, "2026-07-11", "02_applied_domain_ml_roundup")
-            self.assertFalse(leaf.is_symlink())
-            self.assertEqual(victim.read_text(encoding="utf-8"), "must survive")
-
-            normal = root / "episodes/2026-07-11/02_applied_domain_ml_roundup/output.json"
-            normal.parent.mkdir(parents=True)
-            normal.write_text("stale", encoding="utf-8")
-            _remove_episode_artifacts(root, "2026-07-11", "02_applied_domain_ml_roundup")
-            self.assertFalse(normal.parent.exists())
 
     def test_candidate_batch_cleanup_rejects_redirected_base_and_date_directories(self):
         for redirect_level in ("base", "date"):
@@ -1270,9 +1231,22 @@ class DailyRunTest(unittest.TestCase):
     def test_run_daily_fresh_refuses_existing_episode_without_deleting_it(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            episode = root / "episodes/2026-07-10/01_frontier_ml_roundup"
-            episode.mkdir(parents=True)
-            (episode / "sentinel").write_bytes(b"durable episode")
+            fixture = AuditCapsuleFixture(root)
+            fixture.stage()
+            fixture.write_downstream()
+            usage_summary, usage_path = fixture.usage()
+            finalize_audit_capsule(
+                root,
+                fixture.episode.relative_to(root),
+                usage_summary,
+                usage_path,
+                "codex",
+            )
+            memory_path = root / "data/memory/curated.md"
+            memory_path.parent.mkdir(parents=True, exist_ok=True)
+            memory_path.write_bytes(b"durable curated memory\n")
+            episode_before = snapshot_tree(fixture.episode)
+            memory_before = memory_path.read_bytes()
 
             with (
                 patch(
@@ -1288,7 +1262,12 @@ class DailyRunTest(unittest.TestCase):
                     fresh=True,
                 )
 
-            self.assertEqual((episode / "sentinel").read_bytes(), b"durable episode")
+            self.assertEqual(snapshot_tree(fixture.episode), episode_before)
+            self.assertEqual(memory_path.read_bytes(), memory_before)
+            self.assertEqual(
+                validate_audit_capsule(root, fixture.episode.relative_to(root)),
+                [],
+            )
 
     def test_run_daily_shortlists_reviews_and_selects_from_full_candidate_pool(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -2159,6 +2138,159 @@ class DailyRunTest(unittest.TestCase):
                 "arxiv-2605.00002",
             )
 
+    def test_runtime_candidate_cleanup_with_missing_caches_is_a_noop(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            _remove_runtime_candidate_artifacts(root, ["arxiv-2607.12345"])
+
+            self.assertEqual(list(root.rglob("*")), [])
+
+    def test_runtime_candidate_cleanup_removes_stale_cache_only(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paper_id = "arxiv-2607.12345"
+            stale_paths = [
+                root / "data/papers" / f"{paper_id}.json",
+                root / "data/papers" / f"{paper_id}.md",
+                root / "data/papers/pdfs" / f"{paper_id}.pdf",
+                root / "data/papers/fulltext" / f"{paper_id}.txt",
+                root / "data/reviews" / f"{paper_id}.json",
+            ]
+            for path in stale_paths:
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(b"stale runtime cache\n")
+            durable_review = (
+                root
+                / "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews"
+                / f"{paper_id}.json"
+            )
+            durable_review.parent.mkdir(parents=True)
+            durable_review.write_bytes(b"durable review\n")
+            curated_memory = root / "data/memory/curated.md"
+            curated_memory.parent.mkdir(parents=True)
+            curated_memory.write_bytes(b"curated memory\n")
+
+            _remove_runtime_candidate_artifacts(root, [paper_id])
+
+            self.assertTrue(all(not path.exists() for path in stale_paths))
+            self.assertEqual(durable_review.read_bytes(), b"durable review\n")
+            self.assertEqual(curated_memory.read_bytes(), b"curated memory\n")
+
+    def test_runtime_candidate_cleanup_second_run_is_a_noop(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paper_id = "arxiv-2607.12345"
+            stale_review = root / "data/reviews" / f"{paper_id}.json"
+            stale_review.parent.mkdir(parents=True)
+            stale_review.write_bytes(b"stale runtime review\n")
+
+            _remove_runtime_candidate_artifacts(root, [paper_id])
+            after_first_cleanup = snapshot_tree(root)
+            _remove_runtime_candidate_artifacts(root, [paper_id])
+
+            self.assertEqual(snapshot_tree(root), after_first_cleanup)
+
+    def test_runtime_candidate_cleanup_is_anchored_to_opened_owned_directories(
+        self,
+    ) -> None:
+        for owned_name in ("papers", "reviews"):
+            with self.subTest(owned_name=owned_name), tempfile.TemporaryDirectory() as tmp:
+                container = Path(tmp)
+                root = container / "project"
+                paper_id = "arxiv-2607.12345"
+                owned_directory = root / "data" / owned_name
+                runtime_file = owned_directory / f"{paper_id}.json"
+                runtime_file.parent.mkdir(parents=True)
+                runtime_file.write_bytes(b"runtime cache\n")
+                displaced_directory = root / "data" / f"{owned_name}-opened"
+                external_directory = container / f"external-{owned_name}"
+                external_file = external_directory / runtime_file.name
+                external_directory.mkdir()
+                external_file.write_bytes(b"external sentinel\n")
+                swapped = False
+                real_open = os.open
+                real_remove_path = daily_module._remove_path
+
+                def swap_owned_directory(
+                    owned: Path = owned_directory,
+                    displaced: Path = displaced_directory,
+                    external: Path = external_directory,
+                ) -> None:
+                    nonlocal swapped
+                    if swapped:
+                        return
+                    owned.rename(displaced)
+                    owned.symlink_to(external, target_is_directory=True)
+                    swapped = True
+
+                def open_and_swap(
+                    path: str | bytes | os.PathLike[str] | os.PathLike[bytes],
+                    flags: int,
+                    mode: int = 0o777,
+                    *,
+                    dir_fd: int | None = None,
+                    expected_name: str = owned_name,
+                    open_function: Callable[..., int] = real_open,
+                ) -> int:
+                    descriptor = open_function(path, flags, mode, dir_fd=dir_fd)
+                    if path == expected_name and dir_fd is not None:
+                        swap_owned_directory()
+                    return descriptor
+
+                def remove_path_after_swap(
+                    path: Path,
+                    expected_path: Path = runtime_file,
+                    remove_function: Callable[[Path], None] = real_remove_path,
+                ) -> None:
+                    if path == expected_path:
+                        swap_owned_directory()
+                    remove_function(path)
+
+                supported_dir_fd = set(os.supports_dir_fd)
+                supported_dir_fd.discard(real_open)
+                supported_dir_fd.add(open_and_swap)
+                with (
+                    patch("os.open", new=open_and_swap),
+                    patch("os.supports_dir_fd", supported_dir_fd),
+                    patch(
+                        "paper_radio.episodes.daily._remove_path",
+                        side_effect=remove_path_after_swap,
+                    ),
+                ):
+                    _remove_runtime_candidate_artifacts(root, [paper_id])
+
+                self.assertTrue(swapped)
+                self.assertEqual(external_file.read_bytes(), b"external sentinel\n")
+                self.assertFalse((displaced_directory / runtime_file.name).exists())
+
+    def test_runtime_candidate_cleanup_fails_closed_without_dirfd_capabilities(
+        self,
+    ) -> None:
+        for unavailable in ("directory flag", "dir_fd functions"):
+            with self.subTest(unavailable=unavailable), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                paper_id = "arxiv-2607.12345"
+                runtime_file = root / "data/reviews" / f"{paper_id}.json"
+                runtime_file.parent.mkdir(parents=True)
+                runtime_file.write_bytes(b"runtime review must survive\n")
+                capability_patch = (
+                    patch.object(daily_module.os, "O_DIRECTORY", None)
+                    if unavailable == "directory flag"
+                    else patch.object(daily_module.os, "supports_dir_fd", set())
+                )
+
+                with (
+                    capability_patch,
+                    self.assertRaisesRegex(RuntimeError, "descriptor-anchored cleanup"),
+                ):
+                    _remove_runtime_candidate_artifacts(root, [paper_id])
+
+                self.assertEqual(
+                    runtime_file.read_bytes(),
+                    b"runtime review must survive\n",
+                )
+
     def test_frontier_run_keeps_enrichment_then_generic_shortlist_order(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -2502,7 +2634,7 @@ class DailyRunTest(unittest.TestCase):
             artifact_path.parent.mkdir(parents=True)
             artifact_path.symlink_to(victim)
 
-            _remove_candidate_artifacts(root, [paper_id])
+            _remove_runtime_candidate_artifacts(root, [paper_id])
 
             self.assertFalse(artifact_path.is_symlink())
             self.assertEqual(victim.read_text(encoding="utf-8"), "must survive")
@@ -2529,7 +2661,7 @@ class DailyRunTest(unittest.TestCase):
             (root / "data/papers").symlink_to(external_papers, target_is_directory=True)
 
             with self.assertRaisesRegex(RuntimeError, "owned artifact directory"):
-                _remove_candidate_artifacts(root, [paper_id])
+                _remove_runtime_candidate_artifacts(root, [paper_id])
 
             self.assertEqual(victim.read_text(encoding="utf-8"), "must survive")
 
@@ -2548,7 +2680,7 @@ class DailyRunTest(unittest.TestCase):
             )
 
             with self.assertRaisesRegex(RuntimeError, "owned artifact directory"):
-                _remove_candidate_artifacts(root, [paper_id])
+                _remove_runtime_candidate_artifacts(root, [paper_id])
 
             self.assertEqual(victim.read_text(encoding="utf-8"), "must survive")
 
@@ -2567,7 +2699,7 @@ class DailyRunTest(unittest.TestCase):
             )
 
             with self.assertRaisesRegex(RuntimeError, "owned artifact directory"):
-                _remove_candidate_artifacts(root, [paper_id])
+                _remove_runtime_candidate_artifacts(root, [paper_id])
 
             self.assertEqual(victim.read_text(encoding="utf-8"), "must survive")
 

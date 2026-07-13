@@ -1,4 +1,6 @@
+import os
 import shutil
+import stat
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -227,17 +229,6 @@ def _remove_candidate_batch(root: Path, path: Path, run_date: str) -> None:
     _remove_owned_leaf(date_directory, Path(candidate_name).with_suffix(".md").name, "candidate cleanup")
 
 
-def _remove_episode_artifacts(root: Path, run_date: str, episode_slug: str) -> None:
-    episode_slug = validate_safe_path_segment(episode_slug, "episode_slug")
-    date_directory = _validated_owned_date_directory(
-        root,
-        ("episodes",),
-        run_date,
-        "episode cleanup",
-    )
-    _remove_owned_leaf(date_directory, episode_slug, "episode cleanup")
-
-
 def _candidate_paper_ids(candidate_path: Path) -> list[str]:
     return [validate_artifact_paper_id(candidate["paper_id"]) for candidate in read_json(candidate_path)]
 
@@ -251,54 +242,117 @@ def _existing_candidate_paper_ids(candidate_path: Path) -> list[str]:
         return []
 
 
-def _remove_candidate_artifacts(root: Path, paper_ids: list[str]) -> None:
-    owned_relative_bases = (
+def _runtime_cleanup_directory_flags() -> int:
+    unsupported_message = (
+        "Runtime candidate descriptor-anchored cleanup is unavailable on this platform; "
+        "O_DIRECTORY, O_NOFOLLOW, and open/unlink dir_fd support are required"
+    )
+    directory_flag = getattr(os, "O_DIRECTORY", None)
+    nofollow_flag = getattr(os, "O_NOFOLLOW", None)
+    open_function = getattr(os, "open", None)
+    unlink_function = getattr(os, "unlink", None)
+    supports_dir_fd = getattr(os, "supports_dir_fd", set())
+    if not isinstance(directory_flag, int) or not isinstance(nofollow_flag, int):
+        raise RuntimeError(unsupported_message)
+    if (
+        not callable(open_function)
+        or not callable(unlink_function)
+        or not isinstance(supports_dir_fd, (set, frozenset))
+        or open_function not in supports_dir_fd
+        or unlink_function not in supports_dir_fd
+    ):
+        raise RuntimeError(unsupported_message)
+    return (
+        os.O_RDONLY
+        | directory_flag
+        | nofollow_flag
+        | getattr(os, "O_CLOEXEC", 0)
+    )
+
+
+def _remove_runtime_candidate_artifacts(root: Path, paper_ids: list[str]) -> None:
+    owned_relative_directories = (
+        Path("data"),
         Path("data/papers"),
         Path("data/papers/pdfs"),
         Path("data/papers/fulltext"),
         Path("data/reviews"),
     )
+    directory_flags = _runtime_cleanup_directory_flags()
+    opened_descriptors: list[int] = []
     try:
-        resolved_root = root.resolve()
-        resolved_bases: dict[Path, Path] = {}
-        for relative_base in owned_relative_bases:
-            owned_base = root / relative_base
-            if (
-                owned_base.is_symlink()
-                or owned_base.exists()
-                and not owned_base.is_dir()
-            ):
-                raise RuntimeError(f"Owned artifact directory is not usable: {owned_base}")
-            resolved_base = owned_base.resolve(strict=False)
-            if resolved_base != resolved_root / relative_base:
-                raise RuntimeError(f"Owned artifact directory is redirected: {owned_base}")
-            resolved_bases[owned_base] = resolved_base
-    except (OSError, RuntimeError, ValueError) as error:
-        raise RuntimeError(
-            "Candidate cleanup owned artifact directory must resolve inside the project root"
-        ) from error
-
-    for paper_id in paper_ids:
-        paper_id = validate_artifact_paper_id(paper_id)
-        for owned_base, filename in (
-            (root / "data" / "papers", f"{paper_id}.json"),
-            (root / "data" / "papers", f"{paper_id}.md"),
-            (root / "data" / "papers" / "pdfs", f"{paper_id}.pdf"),
-            (root / "data" / "papers" / "fulltext", f"{paper_id}.txt"),
-            (root / "data" / "reviews", f"{paper_id}.json"),
-        ):
-            path = owned_base / filename
+        try:
+            root_descriptor = os.open(root, directory_flags)
+        except OSError as error:
+            raise RuntimeError(
+                f"Candidate cleanup project root is not a safe directory: {root}"
+            ) from error
+        opened_descriptors.append(root_descriptor)
+        descriptors: dict[Path, int | None] = {Path(): root_descriptor}
+        for relative_directory in owned_relative_directories:
+            parent_descriptor = descriptors.get(relative_directory.parent)
+            if parent_descriptor is None:
+                descriptors[relative_directory] = None
+                continue
             try:
-                if path.is_symlink():
-                    path.unlink()
-                    continue
-                if path.resolve().parent != resolved_bases[owned_base]:
+                descriptor = os.open(
+                    relative_directory.name,
+                    directory_flags,
+                    dir_fd=parent_descriptor,
+                )
+            except FileNotFoundError:
+                descriptors[relative_directory] = None
+                continue
+            except OSError as error:
+                raise RuntimeError(
+                    "Candidate cleanup owned artifact directory is unsafe: "
+                    f"{relative_directory.as_posix()}"
+                ) from error
+            opened_descriptors.append(descriptor)
+            try:
+                if not stat.S_ISDIR(os.fstat(descriptor).st_mode):
                     raise RuntimeError(
-                        f"Candidate cleanup target escapes owned artifact directory: {path}"
+                        "Candidate cleanup owned artifact directory is not a directory: "
+                        f"{relative_directory.as_posix()}"
                     )
-            except (OSError, RuntimeError) as error:
-                raise RuntimeError(f"Cannot safely clean candidate artifact: {path}") from error
-            _remove_path(path)
+            except OSError as error:
+                raise RuntimeError(
+                    "Candidate cleanup cannot inspect owned artifact directory: "
+                    f"{relative_directory.as_posix()}"
+                ) from error
+            descriptors[relative_directory] = descriptor
+
+        for paper_id in paper_ids:
+            paper_id = validate_artifact_paper_id(paper_id)
+            for owned_directory, filename in (
+                (Path("data/papers"), f"{paper_id}.json"),
+                (Path("data/papers"), f"{paper_id}.md"),
+                (Path("data/papers/pdfs"), f"{paper_id}.pdf"),
+                (Path("data/papers/fulltext"), f"{paper_id}.txt"),
+                (Path("data/reviews"), f"{paper_id}.json"),
+            ):
+                descriptor = descriptors[owned_directory]
+                if descriptor is None:
+                    continue
+                filename = validate_safe_path_segment(
+                    filename,
+                    "runtime candidate artifact filename",
+                )
+                try:
+                    os.unlink(filename, dir_fd=descriptor)
+                except FileNotFoundError:
+                    continue
+                except OSError as error:
+                    raise RuntimeError(
+                        "Cannot safely clean runtime candidate artifact: "
+                        f"{owned_directory.as_posix()}/{filename}"
+                    ) from error
+    finally:
+        for descriptor in reversed(opened_descriptors):
+            try:
+                os.close(descriptor)
+            except OSError:
+                pass
 
 
 def _validate_applied_artifact_namespace(output_name: str) -> str:
@@ -783,7 +837,7 @@ def run_daily(
             if applied_artifact_namespace is None:
                 raise AssertionError("Applied artifact namespace was validated")
             existing_candidate_path = candidate_path_for_preset(root, preset, identity_date)
-            _remove_candidate_artifacts(
+            _remove_runtime_candidate_artifacts(
                 root,
                 _existing_candidate_paper_ids(existing_candidate_path),
             )
@@ -813,7 +867,7 @@ def run_daily(
         )
     candidate_paper_ids = _candidate_paper_ids(resolved_candidate_path)
     if fresh:
-        _remove_candidate_artifacts(root, candidate_paper_ids)
+        _remove_runtime_candidate_artifacts(root, candidate_paper_ids)
         if preset.name == "applied" and candidate_path is not None:
             if applied_artifact_namespace is None:
                 raise AssertionError("Applied artifact namespace was validated")
