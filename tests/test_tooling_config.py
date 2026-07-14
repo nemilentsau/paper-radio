@@ -71,6 +71,9 @@ class ToolingConfigTest(unittest.TestCase):
 
         self.assertTrue(agents.exists())
         self.assertTrue(claude.exists())
+        self.assertTrue(claude.is_symlink())
+        self.assertEqual(os.readlink(claude), "AGENTS.md")
+        self.assertEqual(claude.resolve(), agents.resolve())
         self.assertEqual(claude.read_text(encoding="utf-8"), agents.read_text(encoding="utf-8"))
 
         instructions = agents.read_text(encoding="utf-8")

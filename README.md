@@ -47,35 +47,33 @@ Working today:
 
 Planned next:
 
+- collect the Phase 1 enrichment shadow window and use the retrospective report
+  to design the next review-funnel experiment
 - broader discovery lanes after that: Hugging Face papers, research blogs, and non-arXiv domain indexes
 - richer portfolio selection across source lanes
 - weekly and monthly memory products
 
-See:
+Current sources of truth:
 
 - [Product and architecture note](docs/idea.md)
-- [Implementation plan](docs/implementation-plan.md)
-- [Applied domain LLM plan](docs/applied-domain-plan.md)
-- [Python package refactor plan](docs/refactor-plan.md)
-
-Planning and diagnostic docs:
-
+- [Applied-domain production guide](docs/applied-domain-plan.md)
 - [Paper relevance filtering strategy](docs/paper-relevance-filtering-strategy.md):
-  recommended staged funnel for affiliation enrichment, multi-lane promotion,
-  science checks, and blind rejected-paper audits.
-- [Triage improvement plan](docs/triage-improvement-plan.md): current plan for
-  making shortlist evidence more stable and final selection more reviewable.
+  adopted staged funnel and the gate for future review-funnel changes.
+- [Human-in-the-loop review](docs/human-in-the-loop.md): implemented editorial
+  console, durable decisions, and remaining human-review work.
+- [Cleanup plan](docs/cleanup-plan.md): the one open structural cleanup item,
+  replacing global review-job manifest state.
+
+Durable evidence and design records:
+
 - [Shortlist stability summary](docs/triage-shortlist-stability-compact.md):
   compact readout of the 2026-05-25 shortlist-stability probe.
 - [Shortlist stability full notes](docs/triage-shortlist-stability.md):
   detailed run notes and position-bias analysis from the same probe.
-- [Human-in-the-loop review](docs/human-in-the-loop.md): editorial console and
-  durable human-decision direction.
-- [Cleanup plan](docs/cleanup-plan.md): open cleanup item for global review-job
-  manifest state.
-- [Paper processing improvement plan](paper-processing-improvement-plan.md):
-  implemented historical plan for the date-window candidate-pull and
-  shallow-triage/deep-review split.
+- [Announcement-batch and audit-capsule design](docs/superpowers/specs/2026-07-12-announcement-batches-and-durable-audit-capsules-design.md):
+  implemented production identity and evidence policy.
+- [Frontier order-robustness result](reports/experiments/2026-07-12-frontier-order-robustness-v3/comparison.md):
+  completed comparison, classified `inconclusive`.
 
 ## Setup
 
@@ -196,13 +194,14 @@ shared limits; Paper Radio serializes those requests and spaces them by at least
 three seconds. If a candidate fetch returns HTTP 429 or times out, stop the run
 and retry later or reuse a cached candidate batch.
 
-Discovery presets live in `config/discovery_presets.yaml`. `frontier` and
-`applied` use the same D-1/D-2/D-3 submitted-date policy. The applied preset has
-ten domain-only category queries and does not require an AI/ML arXiv cross-list.
-AI relevance is decided from each paper's complete title and abstract through
-the structured applied assessment, not by a keyword filter or category gate.
-The generic frontier enrichment and shortlist path is unchanged and never
-creates applied assessment or applied-shortlist jobs.
+Discovery presets live in `config/discovery_presets.yaml`. Production
+`frontier` and `applied` discovery both resolve one exact submitted-at interval
+from `--listing-date`; neither falls back to a different announcement batch.
+The applied preset has ten domain-only category queries and does not require an
+AI/ML arXiv cross-list. AI relevance is decided from each paper's complete title
+and abstract through the structured applied assessment, not by a keyword filter
+or category gate. The generic frontier enrichment and shortlist path is
+unchanged and never creates applied assessment or applied-shortlist jobs.
 
 All candidate lanes exclude papers that already appear in prior episode
 manifests before writing `data/candidates/...`. This applies to core CS pulls
@@ -221,10 +220,12 @@ You can also reuse an existing candidate batch:
 
 ```bash
 uv run python -m paper_radio.cli daily-run \
-  --run-date 2026-05-21 \
-  --candidate-path data/candidates/2026-05-21/arxiv_applied_domain.json \
+  --run-date 2026-07-14 \
+  --listing-date 2026-07-10 \
+  --preset applied \
+  --candidate-path data/candidates/2026-07-10/arxiv_applied_domain.json \
   --episode-slug 02_applied_domain_ml_roundup \
-  --title "Applied-domain ML roundup" \
+  --title "Applied-domain ML roundup for 2026-07-10" \
   --episode-type applied_domain_ml_roundup \
   --agent codex
 ```
@@ -234,7 +235,7 @@ uv run python -m paper_radio.cli daily-run \
 For an existing episode directory, use the ordered runner:
 
 ```bash
-scripts/run_episode --episode-path episodes/2026-05-19/01_frontier_ml_roundup --agent codex
+scripts/run_episode --episode-path episodes/2026-07-10/01_frontier_ml_roundup --agent codex
 ```
 
 The runner deliberately executes exactly one episode:
@@ -289,14 +290,17 @@ are local operational artifacts; do not commit them.
 
 ## Frontier Candidate-Order Experiment
 
-The July 9 frontier order-robustness experiment reruns the complete local
-episode pipeline twice against one frozen 201-paper batch: once in source order
-and once with a deterministic shuffle. It compares the resulting shortlists,
-reviews, episode selection, editorial framing, and captured agent usage. See the
-[experiment design](docs/superpowers/specs/2026-07-12-frontier-order-robustness-experiment-design.md)
+The completed July 12 frontier order-robustness experiment reran the complete
+local episode pipeline twice against one frozen 201-paper batch: once in source
+order and once with a deterministic shuffle. The retained comparison is
+[`inconclusive`](reports/experiments/2026-07-12-frontier-order-robustness-v3/comparison.md):
+the same-order control recovered only 7 of 10 historical shortlist papers, so
+the shuffled-arm differences cannot be attributed specifically to candidate
+order. See the [experiment design](docs/superpowers/specs/2026-07-12-frontier-order-robustness-experiment-design.md)
 for the classification thresholds and isolation controls.
 
-Run it from the dedicated experiment branch or worktree:
+To repeat this diagnostic, run it from a dedicated experiment branch or
+worktree:
 
 ```bash
 scripts/run_order_robustness_experiment \
@@ -315,7 +319,7 @@ Audit finished episode artifacts:
 
 ```bash
 uv run python -m paper_radio.cli validate-episode \
-  --episode-path episodes/2026-05-19/01_frontier_ml_roundup
+  --episode-path episodes/2026-07-10/01_frontier_ml_roundup
 
 uv run python -m paper_radio.cli audit-episodes
 ```
@@ -368,7 +372,7 @@ When the NotebookLM audio has been listened to, create a feedback scaffold:
 
 ```bash
 uv run python -m paper_radio.cli init-audio-review \
-  --episode-path episodes/2026-05-19/01_frontier_ml_roundup
+  --episode-path episodes/2026-07-10/01_frontier_ml_roundup
 ```
 
 ## Manual Workflow
@@ -398,7 +402,7 @@ Create a candidate shortlist job:
 
 ```bash
 uv run python -m paper_radio.cli plan-shortlist \
-  --candidate-path data/candidates/2026-05-19/arxiv.json \
+  --candidate-path data/candidates/2026-07-10/arxiv.json \
   --episode-type frontier_ml_roundup
 ```
 
@@ -418,9 +422,9 @@ Create an episode manifest:
 
 ```bash
 uv run python -m paper_radio.cli create-episode \
-  --episode-path episodes/2026-05-19/01_frontier_ml_roundup \
-  --title "Frontier ML roundup" \
-  --episode-type frontier_ml_roundup \
+  --episode-path episodes/2026-07-10/03_manual_comparison \
+  --title "Manual comparison for 2026-07-10" \
+  --episode-type comparison_cluster \
   --paper-id arxiv-2604.01694
 ```
 
@@ -428,7 +432,7 @@ Create or update episode job manifests:
 
 ```bash
 uv run python -m paper_radio.cli plan-episode \
-  --episode-path episodes/2026-05-19/01_frontier_ml_roundup
+  --episode-path episodes/2026-07-10/01_frontier_ml_roundup
 ```
 
 ## NotebookLM Handoff
@@ -478,7 +482,7 @@ agent_jobs/       headless agent contracts and generated output schemas
 config/           source-signal configuration
 data/             local caches plus compact editorial and memory state
 episodes/         published manifests, audit capsules, dossiers, and NotebookLM bundles
-docs/             product notes and implementation planning
+docs/             product direction, strategy, design records, and evidence
 tests/            unit tests
 ```
 
@@ -498,7 +502,7 @@ from `paper_radio.agents.contracts`.
 - Current paper sources and review records remain the evidence; memory is only
   framing guidance.
 
-## Current Refactor Direction
+## Current Code Organization
 
 Before expanding source lanes further, keep the structure pass narrow:
 

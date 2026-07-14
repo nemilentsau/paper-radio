@@ -1,5 +1,8 @@
 # Shared Agent Usage Accounting Design
 
+**Date:** 2026-07-11
+**Status:** Implemented and verified
+
 ## Problem
 
 Paper Radio production jobs currently stream Codex usage to the terminal but do not persist it. The older frontier experiment scripts use `codex exec --json`, save per-call logs, parse `turn.completed.usage`, and aggregate totals. The shared production runner does none of those things, so both frontier and applied production runs lose exact token totals after terminal output disappears. Applied exposed the gap because its assessment stage creates many more Codex calls.

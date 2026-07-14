@@ -139,9 +139,10 @@ of unknown organizations, and creates measurable boundaries between stages.
 
 ### Stage 0: Preserve the Full Candidate Universe
 
-Production discovery must continue to exhaust the full submitted-date window
-before filtering begins. Category and date-window rules define the universe;
-shortlist budgets must not shrink it upstream.
+Production discovery must continue to exhaust the full submitted-at interval
+resolved from the arXiv listing date before filtering begins. Category and
+announcement-batch rules define the universe; shortlist budgets must not shrink
+it upstream.
 
 Deterministic processing at this stage should be limited to:
 
@@ -149,7 +150,7 @@ Deterministic processing at this stage should be limited to:
 - exclusion of papers already used in an episode, subject to the explicit repeat
   policy;
 - validation of required metadata;
-- source-query and candidate-date lineage.
+- source-query and announcement-batch lineage.
 
 Soft quality, popularity, organization, and editorial signals should not delete
 candidates at this boundary.
@@ -344,6 +345,10 @@ Review output should continue to capture:
 
 Only after full reviews should Paper Radio make the final episode-level choice.
 This stage optimizes the portfolio rather than re-ranking isolated papers.
+Evidence aggregation should be reproducible and as stable as practical;
+episode framing and final adjudication remain explicit editorial judgments.
+Do not hide those judgments behind deterministic weights that imply false
+objectivity.
 
 For each selected paper, the adjudication should record:
 
@@ -565,18 +570,15 @@ evidence so future policy changes can be evaluated retrospectively.
 ## Relationship to Existing Project Documents
 
 This strategy is the project-level decision record for how Paper Radio should
-identify papers worth full review. It consolidates and extends the following
-documents without replacing their detailed evidence:
+identify papers worth full review. It incorporates the former triage-improvement
+plan's evidence, framing, and adjudication direction while retaining these
+supporting evidence and design records:
 
 - `docs/triage-shortlist-stability-compact.md` provides the empirical case that
   one shortlist pass is not a stable final selector.
-- `docs/triage-improvement-plan.md` defines the broader evidence, framing, and
-  adjudication direction.
 - `docs/superpowers/specs/2026-07-09-candidate-enrichment-and-triage-measurement-design.md`
   specifies affiliation, venue, Hugging Face, evidence-record, and report
   implementation behavior.
-- `docs/superpowers/plans/2026-07-09-candidate-enrichment-and-triage-measurement.md`
-  contains the detailed implementation sequence for that enrichment design.
 - `scripts/frontier_one_paper_science_check_experiment.py` is the current
   experimental foundation for the proposed intermediate science-check gate.
 
