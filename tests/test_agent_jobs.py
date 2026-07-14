@@ -287,11 +287,11 @@ class AgentJobsTest(unittest.TestCase):
             angle_index_path.write_text(
                 json.dumps(
                     {
-                        "episode_id": "episode-2026-05-10-01",
+                        "episode_id": "episode-live-uncontracted",
                         "episode_type": "comparison",
                         "episode_path": "episodes/2026-05-10/01_prior",
-                        "lead_angle": "Prior interface angle",
-                        "brief_summary": "Prior episode used system interfaces as the lead framing.",
+                        "lead_angle": "Live uncontracted angle",
+                        "brief_summary": "Live uncontracted summary.",
                         "secondary_angles": ["baseline pressure"],
                         "angle_reuse_decision": "rotate",
                         "prior_episode_ids": [],
@@ -310,6 +310,19 @@ class AgentJobsTest(unittest.TestCase):
                 "paper_ids": ["arxiv-2604.01694"],
                 "review_paths": ["data/reviews/arxiv-2604.01694.json"],
                 "bundle_output_path": "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
+                "angle_history": [
+                    {
+                        "episode_id": "episode-2026-05-10-01",
+                        "episode_type": "comparison",
+                        "episode_path": "episodes/2026-05-10/01_prior",
+                        "lead_angle": "Prior interface angle",
+                        "brief_summary": "Prior episode used system interfaces as the lead framing.",
+                        "secondary_angles": ["baseline pressure"],
+                        "angle_reuse_decision": "rotate",
+                        "prior_episode_ids": [],
+                        "what_to_vary_next_time": ["Do not force novelty when continuity is stronger."],
+                    }
+                ],
             }
 
             prompt = build_source_dossier_prompt(job, root=root)
@@ -321,8 +334,78 @@ class AgentJobsTest(unittest.TestCase):
         self.assertIn("episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md", prompt)
         self.assertIn("Series angle history", prompt)
         self.assertIn("Prior interface angle", prompt)
+        self.assertIn("Prior episode used system interfaces as the lead framing.", prompt)
+        self.assertNotIn("Live uncontracted angle", prompt)
+        self.assertNotIn("Live uncontracted summary", prompt)
         self.assertIn("Reusing, extending, rotating, or hybridizing", prompt)
         self.assertIn("No durable memory cards were selected", prompt)
+
+    def test_episode_selection_prompt_uses_current_reviews_without_angle_history(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            review_path = root / "data" / "reviews" / "arxiv-2604.01694.json"
+            review_path.parent.mkdir(parents=True)
+            review_path.write_text(
+                json.dumps(
+                    {
+                        "paper_id": "arxiv-2604.01694",
+                        "one_line_claim": "Current review evidence sentinel.",
+                    }
+                ),
+                encoding="utf-8",
+            )
+            angle_index_path = root / "data" / "series" / "episode_angles.jsonl"
+            angle_index_path.parent.mkdir(parents=True)
+            angle_index_path.write_text(
+                json.dumps(
+                    {
+                        "episode_id": "episode-2026-05-10-01",
+                        "episode_type": "comparison",
+                        "episode_path": "episodes/2026-05-10/01_prior",
+                        "lead_angle": "Prior angle sentinel.",
+                        "brief_summary": "Prior summary sentinel.",
+                        "secondary_angles": ["baseline pressure"],
+                        "angle_reuse_decision": "rotate",
+                        "prior_episode_ids": [],
+                        "what_to_vary_next_time": ["Keep future guidance available to dossier generation."],
+                    }
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            job = {
+                "job_id": "episode-2026-05-12-01-selection",
+                "kind": "episode_selection",
+                "episode_id": "episode-2026-05-12-01",
+                "title": "Current review portfolio",
+                "episode_type": "frontier_ml_roundup",
+                "paper_ids": ["arxiv-2604.01694"],
+                "review_paths": ["data/reviews/arxiv-2604.01694.json"],
+                "output_path": "episodes/2026-05-12/01_current/episode_selection.json",
+                "max_selected": 1,
+            }
+
+            prompt = build_job_prompt(job, root=root)
+
+        self.assertIn("Current review evidence sentinel.", prompt)
+        self.assertNotIn("Prior angle sentinel.", prompt)
+        self.assertNotIn("Prior summary sentinel.", prompt)
+
+    def test_source_dossier_prompt_rejects_malformed_angle_history_snapshot(self):
+        job = {
+            "job_id": "episode-2026-05-12-01-dossier",
+            "kind": "source_dossier",
+            "episode_id": "episode-2026-05-12-01",
+            "title": "Malformed history boundary",
+            "episode_type": "comparison",
+            "paper_ids": [],
+            "review_paths": [],
+            "bundle_output_path": "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
+            "angle_history": "not-a-list",
+        }
+
+        with self.assertRaisesRegex(ValueError, "angle_history must be a list"):
+            build_source_dossier_prompt(job)
 
     def test_candidate_shortlist_prompt_embeds_candidates_and_angle_context_without_blind_reuse(self):
         with tempfile.TemporaryDirectory() as tmp:

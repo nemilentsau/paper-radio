@@ -14,6 +14,7 @@ from paper_radio.agents.jobs import (
 from paper_radio.core.io import read_json, upsert_jsonl_by_key
 from paper_radio.core.paths import project_relative
 from paper_radio.discovery.source_fetch import validate_full_text_source
+from paper_radio.episodes.angles import load_recent_episode_angles
 from paper_radio.memory.cards import ensure_memory_scaffold, memory_cards_dir
 from paper_radio.records.papers import load_paper_record, paper_markdown_relpath
 
@@ -122,6 +123,7 @@ def _memory_card_selection_job(
 
 
 def _source_dossier_job(
+    root: Path,
     manifest: dict[str, Any],
     episode_path: str,
     review_paths: list[str],
@@ -138,11 +140,11 @@ def _source_dossier_job(
         "episode_type": str(manifest["episode_type"]),
         "paper_ids": paper_ids,
         "review_paths": review_paths,
+        "angle_history": load_recent_episode_angles(root, manifest),
         "input_paths": [
             f"{episode_path}/manifest.json",
             *review_paths,
             memory_card_selection_path,
-            "data/series/episode_angles.jsonl",
         ],
         "episode_manifest_path": f"{episode_path}/manifest.json",
         "output_path": f"{episode_path}/script.json",
@@ -230,7 +232,7 @@ def write_episode_job_manifests(
         relative_episode_path,
         review_paths,
     )
-    source_dossier_job = _source_dossier_job(manifest, relative_episode_path, review_paths)
+    source_dossier_job = _source_dossier_job(root, manifest, relative_episode_path, review_paths)
     research_ideas_job = _research_ideas_job(manifest, relative_episode_path, review_paths)
     promote_memory_job = _promote_memory_job(root, manifest, relative_episode_path)
 

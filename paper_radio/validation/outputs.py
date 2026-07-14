@@ -9,6 +9,7 @@ from paper_radio.core.io import read_json
 from paper_radio.core.paths import display_path, resolve_project_path
 from paper_radio.episodes.angles import (
     ANGLE_REUSE_DECISIONS,
+    angle_history_rows,
     build_episode_angle_record,
     episode_angle_path,
 )
@@ -1434,12 +1435,38 @@ def validate_source_dossier_record(
                 if not isinstance(item, str):
                     errors.append(f"source dossier output episode_angle {field} has too-short item")
                     break
+                if field == "prior_episode_ids" and not item.strip():
+                    errors.append("source dossier output episode_angle prior_episode_ids has blank item")
+                    break
                 if field not in {"prior_episode_ids", "supporting_papers"} and len(item.strip()) < 8:
                     errors.append(f"source dossier output episode_angle {field} has too-short item")
                     break
                 if _is_placeholder(item):
                     errors.append(f"source dossier output episode_angle {field} contains placeholder text")
                     break
+        prior_episode_ids = episode_angle.get("prior_episode_ids")
+        if isinstance(prior_episode_ids, list):
+            try:
+                history_rows = angle_history_rows(job)
+            except ValueError as error:
+                errors.append(f"source dossier job {error}")
+                history_rows = []
+            history_ids = {
+                str(row.get("episode_id", "")).strip()
+                for row in history_rows
+                if str(row.get("episode_id", "")).strip()
+            }
+            cited_ids = {str(item).strip() for item in prior_episode_ids if str(item).strip()}
+            if history_ids and not cited_ids:
+                errors.append(
+                    "source dossier output episode_angle prior_episode_ids must reference supplied history"
+                )
+            unknown_ids = sorted(cited_ids - history_ids)
+            if unknown_ids:
+                errors.append(
+                    "source dossier output episode_angle has unknown prior episode_ids: "
+                    + ", ".join(unknown_ids)
+                )
         supporting_papers = episode_angle.get("supporting_papers")
         if isinstance(supporting_papers, list):
             if not supporting_papers:

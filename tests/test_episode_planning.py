@@ -147,10 +147,11 @@ class EpisodePlanningTest(unittest.TestCase):
                 source_jobs[0]["memory_card_selection_path"],
                 "episodes/2026-05-12/01_peft/memory_card_selection.json",
             )
-            self.assertIn(
+            self.assertNotIn(
                 "data/series/episode_angles.jsonl",
                 cast(list[str], source_jobs[0]["input_paths"]),
             )
+            self.assertEqual(source_jobs[0]["angle_history"], [{"episode_id": "prior-episode"}])
             self.assertNotIn("schema_path", source_jobs[0])
 
             self.assertEqual(len(research_jobs), 1)

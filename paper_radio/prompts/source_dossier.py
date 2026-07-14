@@ -2,7 +2,7 @@ from pathlib import Path
 from typing import Any
 
 from paper_radio.agents.contracts import schema_path_for_kind
-from paper_radio.episodes.angles import build_angle_history_context
+from paper_radio.episodes.angles import angle_history_rows, render_angle_history_context
 from paper_radio.memory.context import build_memory_context
 from paper_radio.prompts.common import embedded_review_inputs, prompt_text
 
@@ -11,7 +11,7 @@ def build_source_dossier_prompt(job: dict[str, Any], root: Path | None = None) -
     paper_ids = "\n".join(f"- {prompt_text(paper_id)}" for paper_id in job.get("paper_ids", []))
     review_paths = "\n".join(f"- {prompt_text(path)}" for path in job.get("review_paths", []))
     embedded_reviews = embedded_review_inputs(job, root)
-    angle_history_context = build_angle_history_context(root, job)
+    angle_history_context = render_angle_history_context(angle_history_rows(job))
     memory_context = build_memory_context(root, job)
     return f"""Write one factual NotebookLM source dossier for a Paper Radio episode.
 
@@ -54,7 +54,9 @@ Return an episode_angle object:
 - brief_summary: a short episode-summary paragraph around that angle.
 - secondary_angles: recurring or supporting angles present in this batch.
 - angle_reuse_decision: one of reuse, extend, rotate, or hybrid.
-- prior_episode_ids: prior episodes this angle explicitly reuses, extends, or contrasts with; [] when not relevant.
+- prior_episode_ids: exact IDs from the supplied history that this angle reuses, extends, contrasts with, or
+  intentionally rotates away from. When history exists, return at least one relevant ID. Use [] only when the
+  history section explicitly says that no prior episode angle history exists.
 - selection_rationale: why this lead angle is more honest than the alternatives for this batch.
 - supporting_papers: paper IDs that most strongly support the selected angle.
 - what_to_vary_next_time: compact guidance for future episode planning; this is not a ban on reuse.

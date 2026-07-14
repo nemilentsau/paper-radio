@@ -2,7 +2,6 @@ from pathlib import Path
 from typing import Any
 
 from paper_radio.agents.contracts import schema_path_for_kind
-from paper_radio.episodes.angles import build_angle_history_context
 from paper_radio.prompts.common import embedded_review_inputs, prompt_text
 
 
@@ -10,7 +9,6 @@ def build_episode_selection_prompt(job: dict[str, Any], root: Path | None = None
     paper_ids = "\n".join(f"- {prompt_text(paper_id)}" for paper_id in job.get("paper_ids", []))
     review_paths = "\n".join(f"- {prompt_text(path)}" for path in job.get("review_paths", []))
     embedded_reviews = embedded_review_inputs(job, root)
-    angle_history_context = build_angle_history_context(root, job)
     return f"""Select the final papers for one Paper Radio episode using full review records.
 
 Job ID: {job["job_id"]}
@@ -31,16 +29,15 @@ Embedded review JSON inputs:
 
 {embedded_reviews}
 
-Series angle history:
+Use only the current embedded review records to decide the paper set. Evaluate every reviewed paper before
+deciding how many to select; there is no inherited target episode size. Let the count emerge from the current
+distribution of standalone research, critique, comparison, and listener value.
 
-{angle_history_context}
-
-Use only the embedded review records as evidence about the current papers. Prior episode angles are context for
-editorial variety, not a reason to force reuse or forced novelty.
-
-Select the strongest final episode set from these reviewed papers. You may select fewer than max_selected when
-some reviewed papers are weak, redundant, too narrow, or only useful as background. Do not select a paper merely
-because it survived metadata shortlist. Do not reject a paper merely because it does not match prior themes.
+Select a paper when it has standalone value or adds a distinct mechanism, evidence type, domain, counterexample,
+or useful contrast relative to the other current papers. Select fewer than max_selected only when a paper is
+unusable on its own, redundant with a stronger current paper, or adds more explanatory cost than listener value.
+A weak paper remains eligible when its failure is analytically useful. Do not reject a paper merely to create a
+narrower theme; the source-dossier stage owns the final episode angle.
 
 For each selected paper, set episode_role to:
 - anchor: central to the episode's main claim or listener value.
