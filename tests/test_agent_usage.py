@@ -1,8 +1,10 @@
 import json
+import os
 import re
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from paper_radio.agents.contracts import CODEX_MODEL
 from paper_radio.agents.usage import (
@@ -79,6 +81,150 @@ class ParseCodexUsageTests(unittest.TestCase):
 
 
 class AgentUsageRecorderTests(unittest.TestCase):
+    def test_snapshot_rejects_symlinked_output_components_without_external_writes(self) -> None:
+        cases = ("logs", "agent-runs", "run-id", "usage-target", "summary-target")
+        for case in cases:
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as temporary_directory:
+                container = Path(temporary_directory)
+                root = (container / "project").resolve()
+                root.mkdir()
+                staging_root = root / ".paper-radio" / "staging" / "daily-run"
+                staging_root.mkdir(parents=True)
+                external = container / "external"
+                external.mkdir()
+                recorder = AgentUsageRecorder(root)
+                original_usage = recorder.usage_log_path.read_bytes()
+
+                snapshot_logs = staging_root / "logs"
+                snapshot_agent_runs = snapshot_logs / "agent-runs"
+                snapshot_run_dir = snapshot_agent_runs / recorder.run_id
+                target_name: str | None = None
+                if case == "logs":
+                    snapshot_logs.symlink_to(external, target_is_directory=True)
+                elif case == "agent-runs":
+                    snapshot_logs.mkdir()
+                    snapshot_agent_runs.symlink_to(external, target_is_directory=True)
+                elif case == "run-id":
+                    snapshot_agent_runs.mkdir(parents=True)
+                    snapshot_run_dir.symlink_to(external, target_is_directory=True)
+                else:
+                    snapshot_run_dir.mkdir(parents=True)
+                    target_name = "usage.jsonl" if case == "usage-target" else "summary.json"
+                    external_target = external / target_name
+                    external_target.write_bytes(b"outside sentinel")
+                    (snapshot_run_dir / target_name).symlink_to(external_target)
+
+                with self.assertRaisesRegex(ValueError, "usage snapshot"):
+                    recorder.snapshot_for_project(staging_root)
+
+                self.assertEqual(recorder.usage_log_path.read_bytes(), original_usage)
+                if case.endswith("target"):
+                    assert target_name is not None
+                    self.assertEqual((external / target_name).read_bytes(), b"outside sentinel")
+                    if case == "summary-target":
+                        self.assertFalse((snapshot_run_dir / "usage.jsonl").exists())
+                else:
+                    self.assertEqual(list(external.iterdir()), [])
+
+    def test_snapshot_atomic_failure_preserves_existing_files_and_cleans_temporaries(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            root = Path(temporary_directory).resolve()
+            staging_root = root / ".paper-radio" / "staging" / "daily-run"
+            staging_root.mkdir(parents=True)
+            manifest_path = root / "agent_jobs" / "manifests" / "reviews.jsonl"
+            recorder = AgentUsageRecorder(root)
+            job = {
+                "job_id": "review-arxiv-1234.5678",
+                "kind": "review",
+                "output_path": "data/reviews/arxiv-1234.5678.json",
+            }
+            recorder.record_reused_job(job=job, manifest_path=manifest_path, agent="codex")
+            _, usage_path = recorder.snapshot_for_project(staging_root)
+            summary_path = usage_path.with_name("summary.json")
+            original_usage = usage_path.read_bytes()
+            original_summary = summary_path.read_bytes()
+
+            _, repeated_usage_path = recorder.snapshot_for_project(staging_root)
+            self.assertEqual(repeated_usage_path, usage_path)
+            self.assertEqual(usage_path.read_bytes(), original_usage)
+            self.assertEqual(summary_path.read_bytes(), original_summary)
+
+            recorder.record_executed_job(
+                job=job,
+                manifest_path=manifest_path,
+                agent="codex",
+                model=CODEX_MODEL,
+                stdout="",
+                stderr="",
+                returncode=0,
+                elapsed_seconds=1.0,
+            )
+            with (
+                patch.object(os, "replace", side_effect=OSError("injected atomic replace failure")),
+                self.assertRaisesRegex(OSError, "injected atomic replace failure"),
+            ):
+                recorder.snapshot_for_project(staging_root)
+
+            self.assertEqual(usage_path.read_bytes(), original_usage)
+            self.assertEqual(summary_path.read_bytes(), original_summary)
+            self.assertEqual(list(usage_path.parent.glob(".*.tmp")), [])
+
+    def test_absolute_contract_manifest_is_not_suffix_normalized_and_snapshot_rejects_it(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            container = Path(temporary_directory)
+            root = (container / "project").resolve()
+            external = (container / "external").resolve()
+            root.mkdir()
+            external_manifest = external / "agent_jobs" / "manifests" / "reviews.jsonl"
+            external_manifest.parent.mkdir(parents=True)
+            job = {
+                "job_id": "review-arxiv-1234.5678",
+                "kind": "review",
+                "output_path": "data/reviews/arxiv-1234.5678.json",
+            }
+            external_manifest.write_text(json.dumps(job) + "\n", encoding="utf-8")
+            recorder = AgentUsageRecorder(root)
+
+            record = recorder.record_executed_job(
+                job=job,
+                manifest_path=external_manifest,
+                agent="codex",
+                model=CODEX_MODEL,
+                stdout="",
+                stderr="",
+                returncode=0,
+                elapsed_seconds=1.0,
+            )
+
+            self.assertEqual(record["manifest_path"], external_manifest.as_posix())
+            staging_root = root / ".paper-radio" / "staging" / "daily-run"
+            staging_root.mkdir(parents=True)
+            with self.assertRaisesRegex(ValueError, "escapes recorder and staged projects"):
+                recorder.snapshot_for_project(staging_root)
+
+    def test_contract_manifest_suffix_lookalikes_keep_their_actual_internal_paths(self) -> None:
+        lookalikes = (
+            Path("unrelated/agent_jobs/manifests/reviews.jsonl"),
+            Path(".paper-radio/staging/bad run/agent_jobs/manifests/reviews.jsonl"),
+            Path(".paper-radio/staging/daily-run/nested/agent_jobs/manifests/reviews.jsonl"),
+        )
+        for relative_manifest in lookalikes:
+            with self.subTest(path=relative_manifest), tempfile.TemporaryDirectory() as temporary_directory:
+                root = Path(temporary_directory).resolve()
+                recorder = AgentUsageRecorder(root)
+                record = recorder.record_reused_job(
+                    job={
+                        "job_id": "review-arxiv-1234.5678",
+                        "kind": "review",
+                        "output_path": "data/reviews/arxiv-1234.5678.json",
+                    },
+                    manifest_path=root / relative_manifest,
+                    agent="codex",
+                )
+
+                assert record is not None
+                self.assertEqual(record["manifest_path"], relative_manifest.as_posix())
+
     def test_records_durable_statuses_logs_and_summary_aggregates(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             root = Path(temporary_directory).resolve()

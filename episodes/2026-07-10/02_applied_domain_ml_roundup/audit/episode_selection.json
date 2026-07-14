@@ -1,0 +1,97 @@
+{
+  "citations": [
+    "data/reviews/arxiv-2607.08706.json",
+    "data/reviews/arxiv-2607.08003.json",
+    "data/reviews/arxiv-2607.08010.json",
+    "data/reviews/arxiv-2607.07879.json",
+    "data/reviews/arxiv-2607.08274.json",
+    "data/reviews/arxiv-2607.08147.json",
+    "data/reviews/arxiv-2607.07844.json",
+    "data/reviews/arxiv-2607.08346.json",
+    "data/reviews/arxiv-2607.08518.json",
+    "data/reviews/arxiv-2607.08084.json"
+  ],
+  "episode_id": "episode-2026-07-10-02-applied-domain-ml-roundup",
+  "episode_type": "applied_domain_ml_roundup",
+  "max_selected": 10,
+  "missing_inputs": [],
+  "rejected_papers": [
+    {
+      "paper_id": "arxiv-2607.08003",
+      "rejection_rationale": "The prospective catalyst experiments are narratively strong but scientifically too underidentified for the final set. One model, one expert-built network, one chemistry, no expert-only or unconstrained-LLM control, incomplete reproducibility, and no direct measurement of the proposed coupling/ketene mechanism mean the experiments associate suggested levers with outcomes without isolating either the ML contribution or the mechanism. That lesson is covered more cleanly by the selected papers with stronger controlled evidence."
+    },
+    {
+      "paper_id": "arxiv-2607.08346",
+      "rejection_rationale": "The released 8-K corpus and dedicated re-grading pass are useful, but the central reliability evidence lacks human ground truth, complete-filing recall, expert adjudication, and disclosed model versions or prompts. A same-family score is judged by another LLM on emitted tags only, the aggregate precision may be misweighted, and market-reaction separation is construct validation rather than extraction accuracy. It would add another proxy-validation case without exceeding the evidentiary or editorial value of the selected contrast."
+    },
+    {
+      "paper_id": "arxiv-2607.08084",
+      "rejection_rationale": "The conformal-radiomics study is a promising pilot, but its mostly modest interval-width gains are too narrow for this final dossier given missing provenance for the segmentation masks and probability maps, possible dataset-wide target-filter leakage, test-set baseline selection, and no external site/scanner shift or downstream clinical decision evaluation. Marginal per-target coverage across reused random splits does not resolve the consequential failure mode of a narrow interval on a badly segmented shifted case."
+    }
+  ],
+  "review_paths": [
+    "data/reviews/arxiv-2607.08706.json",
+    "data/reviews/arxiv-2607.08003.json",
+    "data/reviews/arxiv-2607.08010.json",
+    "data/reviews/arxiv-2607.07879.json",
+    "data/reviews/arxiv-2607.08274.json",
+    "data/reviews/arxiv-2607.08147.json",
+    "data/reviews/arxiv-2607.07844.json",
+    "data/reviews/arxiv-2607.08346.json",
+    "data/reviews/arxiv-2607.08518.json",
+    "data/reviews/arxiv-2607.08084.json"
+  ],
+  "selected_papers": [
+    {
+      "episode_role": "anchor",
+      "paper_id": "arxiv-2607.08706",
+      "podcast_score": 8.8,
+      "research_score": 7.4,
+      "selection_rationale": "The strongest real-world causal anchor: a preregistered appointment-level field RCT with administrative outcomes, balanced attendance, first-visit robustness, clustered-SE checks, and a separate spillover arm. It gives the episode a concrete result—offered chatbot access reduced prescribing and increased testing—while sharply illustrating why utilization shifts are not welfare evidence and why a bundled chatbot intervention cannot identify directional guardrails as the mechanism without a neutral preparation or chatbot control and clinician adjudication of appropriateness."
+    },
+    {
+      "episode_role": "anchor",
+      "paper_id": "arxiv-2607.08010",
+      "podcast_score": 8.3,
+      "research_score": 7.2,
+      "selection_rationale": "The best production-systems evidence in the batch: strict whole-node success criteria, multi-model and 30-seed ablations, same-model end-to-end tool substitution, task-level bootstrap tests, shadow deployment, rollback, and more than 5,000 live invocations. Its central tension is ideal for the episode: once a 44-node SOP is stable enough to compile, the missing comparison with hand-written rules, the prior system, and human operators determines whether the LLM is adding value rather than reproducing SME-coded labels more efficiently."
+    },
+    {
+      "episode_role": "anchor",
+      "paper_id": "arxiv-2607.07879",
+      "podcast_score": 9.0,
+      "research_score": 7.2,
+      "selection_rationale": "A provocative scientific-workflow anchor with broad evaluation and genuinely withheld observation sources, including MISR and partially independent land observations, plus candid exposure of smoothing and multivariate-state failures. It expands the episode beyond conventional deployments while preserving the core editorial question: matching reanalyses inside the training era is not yet a climate-grade temporal validation, especially without a simple observation-only baseline, quantified post-2020 holdout, uncertainty ensemble, or bias-stress test for changing instruments."
+    },
+    {
+      "episode_role": "supporting",
+      "paper_id": "arxiv-2607.08147",
+      "podcast_score": 8.2,
+      "research_score": 6.4,
+      "selection_rationale": "A useful systems-security case because it converts prompt-injection defense into deterministic least-privilege enforcement and reports both attack reduction and benign-task cost. It supports the episode's emphasis on decision boundaries—every element-targeting action is gated—while keeping the boundary honest: the main evidence covers narrow pop-up attacks on five benchmark sites, with no matched competing defense or simple conservative DOM-policy baseline and too little evidence about rare, consequential false permissions."
+    },
+    {
+      "episode_role": "supporting",
+      "paper_id": "arxiv-2607.07844",
+      "podcast_score": 8.1,
+      "research_score": 6.2,
+      "selection_rationale": "This paper contributes an executable semantic-shift and control-drift stress test across five planners, with transparent benchmark construction, multiple paradigms, reactive and non-reactive modes, and metrics that separate collisions from conservative loss of progress. It is selected as a diagnostic counterpoint, not as proof that RL is inherently robust: the one RL planner is reward-aligned and closed-loop trained, the scenarios are overlapping and filtered, thresholds were tuned on the evaluation collection, and no matched retraining or measured vehicle-noise baseline identifies the claimed paradigm effect."
+    },
+    {
+      "episode_role": "supporting",
+      "paper_id": "arxiv-2607.08518",
+      "podcast_score": 7.6,
+      "research_score": 6.1,
+      "selection_rationale": "The materials paper earns a place by evaluating the downstream allocation decision directly—Top-K stable yield—and reporting large enrichment over direct frequency regression, a formula-separated DFT test, public artifacts, and practical inference latency. It also supplies a clean warning about surrogate success: most evidence re-predicts MatterSim labels, the DFT set is retrospective and balanced rather than a novel generated pool, and no prospective DFT campaign, workflow filter, uncertainty estimate, or synthesis result establishes discovery impact."
+    },
+    {
+      "episode_role": "contrast",
+      "paper_id": "arxiv-2607.08274",
+      "podcast_score": 8.0,
+      "research_score": 5.5,
+      "selection_rationale": "Selected as the episode's clearest contrast between situated use and validated benefit. Six specialist analysts used the system on real sensitive cases with gaze, mouse, survey, and observational evidence, but the fixed-order, top-20-selected design measures engagement rather than linkage accuracy, time, false leads, omissions, or downstream outcomes. The absence of a within-analyst current-workflow or predictions-only baseline makes this a concise high-stakes example of why expert attention cannot substitute for a decision comparison."
+    }
+  ],
+  "selection_rationale": "This episode is organized around a sharper applied-ML question than whether a system touched real data or real users: did the evaluation identify what the ML changed at the decision boundary, relative to the alternative a domain practitioner would actually use? The anchors supply the batch's strongest evidence ladder—a hospital field RCT, a shadowed production workflow with controlled component ablations, and a broad observation-native atmospheric reconstruction—while retaining decisive uncertainty about clinical appropriateness, ordinary deterministic automation, and future climate-grade validity. Supporting papers extend the question to mechanically enforced web-agent permissions, cross-domain autonomy stress tests, and compute-allocation for materials screening. The crime-linkage study is retained as a contrast because its real experts and real cases make the missing decision-benefit comparison unusually vivid. Three papers are excluded despite useful narratives because their central evidence is weaker or redundant: the catalyst study does not isolate AI or mechanism, the 8-K pipeline has no human ground truth or recall evaluation, and the radiomics method lacks a reproducible segmentation provenance and clinically relevant shift test.",
+  "title": "Applied-domain ML roundup for 2026-07-10"
+}

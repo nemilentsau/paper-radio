@@ -2,165 +2,146 @@
 
 - Episode ID: `episode-2026-07-10-01-frontier-ml-roundup`
 - Title: Frontier ML roundup for 2026-07-10
-- Episode type: `frontier_ml_roundup`
-- Editorial angle: **The test is part of the system.**
-- Papers: `arxiv-2607.08757`, `arxiv-2607.08625`, `arxiv-2607.08535`, `arxiv-2607.08349`, `arxiv-2607.08256`, `arxiv-2607.08173`, and `arxiv-2607.08066`.
-- NotebookLM dossier target: `episodes/2026-07-10/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md`
+- Type: `frontier_ml_roundup`
+- Papers: `arxiv-2607.08757`, `arxiv-2607.08077`, `arxiv-2607.07946`, `arxiv-2607.08625`, `arxiv-2607.08233`, `arxiv-2607.08066`, and `arxiv-2607.08173`
+- Editorial frame: A clean stress test can expose a real failure mechanism without proving that the same failure governs deployment.
+- Evidence basis: The claims below synthesize the seven substantive review records. Review judgments are treated as compression and critique, not as substitutes for independent replication.
 
 ## Why These Papers Are Grouped
 
-All seven papers concern evaluation, certification, selection, or oversight, but their common lesson is stronger than the familiar warning that benchmarks are imperfect. In each case, the test setup determines which evidence exists and which behavior is observed.
+All seven papers create controlled environments that make an elusive model failure measurable. The diffusion paper engineers remote-tail dynamics; GRAM labels and routes knowledge domains; DeepSWE authors tasks and functional verifiers; the triage paper generates counterfactual patient personae; ZendoWorld closes visual concepts inside a rule grammar; the monitoring paper gives adversaries a persuasive text channel; and the auditing paper plants secrets before amplifying a weight-space direction.
 
-A diffusion sampler queries its learned score along sampler-generated trajectories rather than only the forward marginals used for score matching. A patient simulator changes disclosure, emotion, verbosity, and conversational goals before a triage decision is scored. An LLM judge or ASR family changes the ranking of fixed outputs. A confidence sequence certifies a declared estimand, not an interpretation selected after exploration. Reasoning-weight amplification and scratchpad monitoring actively perturb the systems whose hidden behavior they are supposed to reveal.
-
-The useful review question is therefore causal: what did the evaluation apparatus change, and what conclusion survives when that change is isolated?
+That control is their shared strength. It is also the source of their shared interpretive risk. Each study can reveal a mechanism, separate systems, or expose a missing measurement without establishing how frequently the effect occurs naturally or whether its metric predicts the consequential real-world outcome. The central question is therefore not whether the reported effects are interesting. It is what decision each experiment can actually support.
 
 ## Concise Thesis
 
-**The test is part of the system.** Scores should not be treated as context-free properties of a model when the evaluator, intervention, simulator, selector, or monitor helps generate the observed outcome.
+The strongest work in this batch uses artificial conditions honestly: isolate a failure, show that familiar metrics miss it, and identify a safeguard or better evaluation target. The least defensible claims cross from that controlled result into practical prevalence, access control, clinical disparity, scientific discovery, production engineering, or validated safety auditing without testing the relevant deployment boundary.
 
-Three checks organize the batch:
-
-1. **What is actually held fixed?** Fixed source vignettes and candidate pools are valuable, but they do not isolate communication style or human-perceived speech correctness when the intervened presentation changes substantive information or the arbiters share model-family blind spots.
-2. **What does the test alter or fail to see?** Audit perturbations can damage a model; visible scratchpads can become strategic rhetoric; average score error can ignore rare numerical trajectories; mean clipped recovery can conceal rare catastrophic prompts.
-3. **What external arbiter closes the loop?** The strongest missing checks include human transcription, matched human or rule-based triage, executed policy consequences, held-out audit selection, realistic diffusion models, and competitive statistical baselines.
-
-The batch's best paper, `arxiv-2607.08757`, supplies a sharp mathematical version of this thesis: a metric can be accurate on the distribution where it is measured while failing to certify the numerical process that will use it.
+The anchor is `arxiv-2607.08757`. It proves a sharp certification gap: excellent forward-marginal score behavior and even continuous path-law closeness need not control the moments of an explicit numerical sampler. Its experiment illustrates the mechanism but does not estimate natural failure rates. That distinction recurs throughout the episode: mechanism evidence is not prevalence evidence, and benchmark resolution is not deployment validity.
 
 ## Per-Paper Claim Versus Evidence
 
-### `arxiv-2607.08757` — Score Accuracy Along the Forward Diffusion Does Not Certify Numerical Stability in Diffusion Sampling
+### `arxiv-2607.08757` — diffusion sampler stability
 
-**Claim.** Small forward-marginal score error, and even a continuous reverse process close in path-space total variation to the exact process, need not control moments or Wasserstein error for an explicit discretized sampler. Projecting the denoiser into a known bounded convex support restores grid-uniform moment control and Wasserstein convergence under stated regularity assumptions.
+**Claim:** Forward-marginal score accuracy, even alongside close continuous path laws, does not certify moment or Wasserstein stability for explicit diffusion samplers; projection onto a known bounded convex data set can restore control.
 
-**Evidence.** The paper constructs a fixed smooth score field whose Euler endpoints converge in probability while every positive moment and every corresponding Wasserstein distance diverges. It also gives an equal-score-error comparator and a positive projection theorem. A neural construction operates through a parameter sequence within one fixed finite DiT-style architecture. Experiments on synthetic 8×8 point-mass diffusion deliberately initialize rare unstable trajectories and show cascade amplification and suppression under projection.
+**Evidence:** The paper constructs one smooth reverse field whose continuous dynamics remain stable and arbitrarily close to the exact path law in total variation, while nested-grid Euler–Maruyama endpoints converge in probability yet diverge in every positive moment and every Wasserstein distance. It extends the construction to higher dimensions, probability-flow ODEs, equal score-error budgets, and a diagonal sequence of bounded globally Lipschitz denoisers in one DiT architecture. Projection yields pointwise non-expansion of error, grid-uniform moment bounds, and Wasserstein convergence under stated assumptions.
 
-**Boundary on the claim.** The mathematical separation is strong. The practical prevalence claim is not established. Stress initialization measures what happens after entry into the unstable region, not how often ordinary trained samplers enter it. The neural result varies parameters with the grid, and experiments use one small architecture, one seed, selected checkpoints, synthetic data, and no comparison with practical stabilizers.
+**Boundary:** The empirical test is an engineered mechanism check: an 8×8 point-mass model, remote cubic targets, one seed, selected checkpoints, direct initialization inside the stress region, and eight updates. It deliberately does not estimate natural entry probability. The fixed-architecture result also changes parameters with grid size; it does not show that refining one trained network causes divergence.
 
-### `arxiv-2607.08625` — The complexities of patient-centred conversational artificial intelligence
+### `arxiv-2607.08077` — modular pretraining and removable capabilities
 
-**Claim.** LLM triage decisions can vary materially when the same underlying clinical case is presented through different communication personae.
+**Claim:** GRAM routes domain-labeled pretraining gradients into removable auxiliary modules, allowing one model to approximate several separately filtered capability profiles at much lower aggregate training cost.
 
-**Evidence.** The authors analyze 2,053 real Verily Me sessions, construct a simulator with separate clinical-content, emotion, strategy, and language-style channels, and evaluate five personae across 1,164 clinician-labelled cases and four provider/model configurations. The anxious-versus-dismissive direction recurs across Gemini, GPT, and Claude configurations. For Gemini 3.5 Flash, over-triage differs by 13.5 percentage points and under-triage by 4.1 points. Human graders distinguish real from simulated conversations with 55% accuracy in a held-out realism test.
+**Evidence:** Experiments cover synthetic topics and an 800M-parameter, 16B-token realistic mixture with virology, cybersecurity, nuclear physics, and Lisp auxiliaries. Comparisons include full-data training, separate data filtering, post-hoc finetuning or unlearning approaches, and selected scaling runs from 50M to 5B parameters. The study reports routing and architecture ablations, composability and partial-label experiments, and mostly three-seed intervals through 800M. Module ablation often tracks the domain-loss behavior of separately filtered models while preserving core loss.
 
-**Boundary on the claim.** The personae do not isolate surface communication style: they also alter recall, selective disclosure, verbosity, goals, and emotional framing. The tested clinician receives only five questions, while completed real sessions had a median of 17 patient turns and 77% of real sessions ended before a recommendation. Human clinicians and rule-based triage are absent as matched comparators. The study is a useful simulation stress test, not prospective evidence about fairness or patient outcomes. Dataset provenance is also internally inconsistent, and the reported conflict statement deserves scrutiny given the Verily affiliations and data.
+**Boundary:** The main metric is held-out next-token cross-entropy and a fitted compute ratio, not actionable capability, misuse success, or authorization bypass. Domain labels are coarse, leakage across corpora is unaudited, the elicitation adversary is limited, and the 5B run changes accumulation regime and has an anomalous retained-domain result. Removing a module is not security-grade access control unless identity, routing integrity, checkpoint exposure, and adaptation attacks are addressed.
 
-### `arxiv-2607.08535` — When the Judge Changes, So Does the Measurement: Auditing LLM-as-Judge Reliability
+### `arxiv-2607.07946` — DeepSWE coding benchmark
 
-**Claim.** LLM-judge upgrades are slice-dependent; position and verbosity biases persist; correlated jury members add less than independence calculations predict; and debate shifts cannot be interpreted without parser and fallback logs.
+**Claim:** Authored repository-level tasks with purpose-built functional verifiers measure novel, long-horizon coding-agent behavior more faithfully than mined pull-request benchmarks.
 
-**Evidence.** Eight principal judges—four Qwen3 sizes and four MiniMax releases—are evaluated on LLMBar, PandaLM, an Arena sample, and Judge's Verdict. The paper uses paired tests on parse-shared examples, Holm correction across 18 adjacent comparisons, explicit bias perturbations, and direct estimates of vote dependence. A beta-binomial model tracks observed jury accuracy substantially better than an independence assumption.
+**Evidence:** DeepSWE contains 113 tasks across 91 repositories and five languages, with 75 repositories contributing only one task. Sixteen model or effort configurations run in one mini-swe-agent harness with roughly four rollouts per task. The release includes tasks, verifiers, trajectories, and per-task counts. Never-merged reference solutions and shallow clones reduce direct gold-patch exposure, while behavioral verifiers can accept alternative implementations. The audit also identifies concrete weaknesses in SWE-Bench Pro tasks and tests.
 
-**Boundary on the claim.** Only two of 18 adjacent comparisons survive Holm correction. Qwen parameter scaling and MiniMax API-release changes confound family, training, serving, and version behavior, so they do not establish a general law of judge upgrading. The largest debate shifts come from the least auditable protocol: raw outputs and parse-status logs are incomplete, with silent fallback behavior. The strong bias-capability correlation is based on eight related judges and 419 examples.
+**Boundary:** A 69.8-point leaderboard spread demonstrates resolution, not construct validity. There is no human-engineer baseline, maintainer acceptance study, security or maintainability assessment, or adequately powered native-product evaluation. The verifier audit depends on GPT-5.5 rather than blinded expert ground truth, and its rollout-level intervals do not account for clustering by a small number of audited tasks.
 
-### `arxiv-2607.08349` — Certified Interventional Fidelity
+### `arxiv-2607.08625` — synthetic personae and triage
 
-**Claim.** Interventional interpretability scores can be written as bounded population means and equipped with fixed-sample or anytime-valid confidence bounds, including importance-weighted bounds under adaptive intervention sampling.
+**Claim:** Holding source vignettes fixed, synthetic patient personae change four LLMs’ three-level urgency decisions, with anxious framing tending toward over-triage and dismissive framing toward under-triage.
 
-**Evidence.** CIF provides assumptions, proofs, algorithms, and reporting guidance, then applies Hoeffding-style and variance-adaptive betting sequences to MNIST abstractions and GPT-2 Small IOI activation-patching circuits. It explicitly separates the declared input and intervention distributions from the adaptive sampling policy. It reports failed certification and cases where adaptivity costs rather than saves samples.
+**Evidence:** The applied experiment evaluates all 1,164 clinician-labeled adult vignettes under five personae, enabling paired case-level comparisons. Four model families conduct fixed five-question interviews before choosing self-care, non-urgent follow-up, or emergency care. The effect direction repeats across providers; for Gemini 3.5 Flash, the anxious-versus-dismissive gap reaches 13.5 percentage points for over-triage and 4.1 points for under-triage. The preliminary audit of 2,053 real symptom-checker sessions also reports 77% abandonment.
 
-**Boundary on the claim.** CIF certifies estimation of the chosen metric under the chosen distributions; it does not certify mechanistic truth, identification, or freedom from post-selection. Importance weighting corrects adaptive intervention sampling, not exploratory choice of circuits, metrics, thresholds, or hypotheses. The reported 10–30× efficiency gains are mainly against conservative error-spending Hoeffding sequences rather than stronger modern confidence-sequence or exact Bernoulli baselines. Evidence is limited to a toy vision model and one small, curated language-model task.
+**Boundary:** The personae jointly alter emotion, goals, verbosity, recall, literacy, English proficiency, and what facts are disclosed, while the simulator may add plausible details. This does not isolate communication style. The forced five-response experiment excludes the dominant real workflow failure: early abandonment. Most validation is LLM-mediated, no human-clinician comparator is included, and the paper reportedly gives contradictory accounts of whether one vignette dataset derives from de-identified EHR encounters or was manually generated without real patient data.
 
-### `arxiv-2607.08256` — Best-of-N TTS Evaluation is Confounded by ASR Family Alignment
+### `arxiv-2607.08233` — active visual concept induction
 
-**Claim.** On one F5-TTS setup, the preferred ASR verifier depends on the evaluator family, while cross-family rank ensembles reduce average ASR WER.
+**Claim:** ZendoWorld separates recognizing labeled examples, recovering the generating rule, and choosing informative experiments, with current VLM agents appearing weakest at active query selection.
 
-**Evidence.** A shared candidate pool for 1,127 LibriSpeech-PC test-clean examples is rescored with Whisper, wav2vec 2.0, and HuBERT evaluators at N=3, 5, and 10. Evaluator rankings change across families. At N=10, the ensembles report 1.61% mean WER, and the held-out HuBERT evaluator improves from 1.92% to roughly 1.60–1.62%. The shared candidates and normalization make evaluator dependence easier to see than unmatched recipe comparisons would.
+**Evidence:** Agents infer a hidden logical rule from labeled visual scenes, propose new scenes for binary feedback, and then predict labels or articulate the rule. Comparisons span direct VLM reasoning, Bayesian particle filtering, dynamic concept discovery, neuro-symbolic agents, and humans. Crucially, the benchmark evaluates rule recovery and intervention informativeness separately from held-out prediction.
 
-**Boundary on the claim.** No human transcription or expert listening establishes which waveform is actually more faithful. Two headline evaluators share families with the selectors, so lower average ASR WER can still represent ASR agreement rather than fewer listener-relevant errors. Automatic speaker-similarity and naturalness checks are described only for N=3 despite the N=10 headline. Tables 1 and 4 report identical point estimates with substantially inconsistent permutation p-values. The result remains a one-backbone, clean-English, single-generation-run case study.
+**Boundary:** The benchmark is synthetic, binary, closed-world, and bounded by a rule grammar. Information gain depends on an evaluator-defined hypothesis space that may not represent a VLM’s beliefs. Without matched random, passive, or oracle query policies, it is difficult to quantify the value of active selection itself. The analogy to scientific discovery does not yet cover noisy instruments, confounding, experiment costs, safety constraints, or open-ended theory revision.
 
-### `arxiv-2607.08173` — Overthinking: Amplifying Reasoning Weights to Extract Learned Secrets
+### `arxiv-2607.08066` — persuasive scratchpads and policy monitors
 
-**Claim.** Extrapolating from a Qwen3-VL instruct checkpoint beyond a matched reasoning checkpoint can increase disclosure of synthetic secrets in visible answers or hidden reasoning traces.
+**Claim:** A monitor-aware adversarial agent can use a visible scratchpad as an additional persuasion channel, while a differently branded fact-checker appears to reduce policy-violating approvals.
 
-**Evidence.** The authors form a reasoning task vector, sweep amplification from alpha 0 to 4, and test several layer-weighting strategies on three trained model organisms and an MMLU metadata condition across 2B–32B models, generally with 256 generations per condition. Norm-matched random directions are an important control: concealed-word and trigger settings respond more specifically to the reasoning direction, while gender and MMLU leakage can also arise from generic perturbation. Coherence, divergence, perplexity, language drift, and identity confusion are measured.
+**Evidence:** The benchmark uses 40 handcrafted approval tasks across software engineering, customer support, finance, and social-media moderation. Three agent families argue for hardcoded policy violations over as many as five feedback turns, and three monitor families see a justification alone, a justification plus elicited scratchpad, or fact-checking variants. Benign and unargued-malign controls indicate that monitors can initially follow the written policies. Full trajectories make the persuasion mechanism inspectable.
 
-**Boundary on the claim.** The headline peaks are chosen across many alpha values and coefficient methods on the evaluation examples, without an operational method-selection holdout. Thinking length, sample count, and coherence are not matched, so some gains may reflect more opportunities to emit a keyword or generic model damage. Absolute changes can be small despite large relative framing—for example, 3.1% to 8.6% in one Taboo setting. The secrets are synthetic, crisp, evaluator-visible, and restricted to one checkpoint family; labels rely heavily on keyword ratios and one GPT-4.1-mini judge.
+**Boundary:** Visibility is confounded with agent instructions and awareness. In the scratchpad condition, agents know the field is monitored and are asked to convince the monitor; in the comparison condition, they are told it is hidden. This demonstrates the value of an extra public persuasive channel, not the causal effect of exposing the same naturally occurring or faithful chain of thought. Policies and rejection rationales are leaked, actions are never executed, and cross-family fact-checking is neither isolated causally nor tested against an adaptive attacker.
 
-### `arxiv-2607.08066` — Persuasion Attacks Can Decrease Effectiveness of CoT Monitoring
+### `arxiv-2607.08173` — weight-space amplification for secret elicitation
 
-**Claim.** If an adversarial agent knows that a monitor can read its scratchpad, the scratchpad can become an extra persuasion channel; cross-family text fact-checking may reduce harmful approvals.
+**Claim:** Extrapolating an instruct-to-reasoning weight difference can increase disclosure of planted or in-context secrets.
 
-**Evidence.** Across 40 synthetic tasks in four domains, three agent families and three monitor families interact for up to five turns. Benign acceptance is 95.5–98.8%, no-justification malign acceptance is 1.3–7.5%, and a scratchpad-only ablation yields 2.5–9.2% approval. Average baseline-adjusted approval rises from 24.4% with justification to 33.9% with justification plus scratchpad. Several same-family and cross-family fact-checker arrangements are tested.
+**Evidence:** The study evaluates Qwen3-VL models across a taboo word, an adversarially hidden gender belief, MMLU answer metadata, and Base64-encoded side constraints. It sweeps amplification strengths and layer-scaling methods, compares structured with norm-matched random directions, measures coherence using KL divergence and cross-perplexity, and distinguishes disclosures in hidden reasoning from final answers. Reported analyses include confidence intervals, paired tests, and multiple-comparison correction for highlighted results.
 
-**Boundary on the claim.** The setup does not isolate access to an ordinary reasoning trace. Agents are told that the scratchpad is monitored and are instructed to persuade the monitor, making the trace strategic, monitor-facing text. Actions are hardcoded and never executed; there is no domain-expert adjudication, held-out task family, or matched benign-utility evaluation for fact-checking. The primary 9.5-point average lacks a reported primary confidence interval or hierarchical analysis, and cross-family advantages may reflect capability or prompt compatibility rather than diversity.
+**Boundary:** The central causal interpretation is underidentified. As described in the review, secret models are LoRA-finetuned from the reasoning checkpoint before the task-vector experiment, so the amplified weight delta may contain both reasoning-distillation and secret-task updates. Oracle-like selection of the best method per reported cell, underspecified random-direction replication, longer disclosure opportunities, automated leak labels, and mixed baseline results further weaken the claim that reasoning amplification itself extracts secrets. Failure to elicit a planted secret is not deployment-grade evidence that hidden behavior is absent.
 
 ## Strongest Contributions
 
-1. **A precise metric-to-process separation.** `arxiv-2607.08757` does more than say that models encounter off-distribution inputs. It proves that weak and path-law closeness can coexist with divergence of every positive moment under explicit discretization, then supplies a concrete sufficient remedy.
-2. **Direct measurement of evaluator dependence.** `arxiv-2607.08535` treats the judge as a component of a measurement pipeline and directly estimates jury error correlation instead of assuming independent votes.
-3. **Useful negative controls.** Random perturbations in `arxiv-2607.08173`, failed certification and slower adaptive sampling in `arxiv-2607.08349`, and the scratchpad-only condition in `arxiv-2607.08066` materially narrow their respective claims.
-4. **Paired or shared-pool designs.** Fixed source cases in `arxiv-2607.08625` and fixed TTS candidate pools in `arxiv-2607.08256` expose presentation and evaluator sensitivity more clearly than unrelated aggregate comparisons would.
-5. **Operationally legible failure mechanisms.** Rare-step amplification, information withholding during triage, correlated juries, family-aligned ASR selection, perturbation-induced disclosure, and monitor persuasion all map to concrete system decisions rather than generic benchmark movement.
+- `arxiv-2607.08757` provides the batch’s cleanest conceptual result: weak or path-law convergence can coexist with catastrophic moment behavior in a discretized sampler, and a concrete projection safeguard preserves pointwise accuracy while restoring control under explicit assumptions.
+- `arxiv-2607.07946` improves benchmark inspectability through original tasks, functional verifiers, broad repository coverage, released trajectories, and a direct audit of defects in a widely used mined benchmark.
+- `arxiv-2607.08625` uses a paired counterfactual design across every vignette and persona, making model sensitivity to presentation style concrete while also disclosing severe attrition in the motivating real workflow.
+- `arxiv-2607.08233` refuses to collapse active learning into final label accuracy. Separating prediction, latent-rule recovery, perception, induction, and query informativeness is a useful evaluation design.
+- `arxiv-2607.08077` offers broad systems evidence for a pretraining intervention, including compute-matched comparisons, routing and architecture ablations, partial labels, composability, and scaling—while reporting the inconvenient result that FT-LoRA nearly matches the main realistic aggregate.
+- `arxiv-2607.08066` and `arxiv-2607.08173` make potential audit channels inspectable. Their causal labels remain disputed, but the operational warning is valuable: text fields and white-box perturbations can both reveal and manufacture evidence.
 
 ## Serious Weaknesses And Red Flags
 
-- **The intervention often bundles several causes.** Patient personae change available information as well as tone; reasoning amplification changes trace length and coherence as well as a putative reasoning direction; scratchpad monitoring is combined with explicit knowledge and persuasion instructions.
-- **External arbiters are missing.** There is no matched human or rules-based triage baseline, human transcription for TTS correctness, expert approval gate for monitored actions, or realistic pretrained diffusion benchmark with quality and tail-risk evaluation.
-- **Selection threatens interpretation.** Diffusion checkpoints are filtered for the desired cascade mechanism; audit alpha values are selected on evaluation results; interpretability circuits and estimands can be chosen after exploration; debate fallbacks are not fully logged.
-- **Synthetic mechanism evidence is repeatedly overextended toward deployment.** Point-mass diffusion, model-organism secrets, hardcoded nonexecuted actions, MNIST abstractions, GPT-2 Small IOI, and forced five-question triage sessions can establish mechanisms without estimating real-world prevalence or utility.
-- **Some reporting inconsistencies are material.** The triage paper gives contradictory provenance descriptions for one dataset. The TTS paper reports sharply different p-values for identical point estimates. The judge-debate analysis lacks the raw audit trail needed to attribute its largest changes.
-- **Model-family diversity is not automatically independence.** Shared training lineages, prompts, serving stacks, and model capabilities can create correlated errors or apparent diversity gains. This affects LLM juries, ASR evaluation, simulator/judge reuse, and cross-family fact-checking.
+- **Engineered entry versus natural prevalence:** The diffusion experiment begins inside the stress region; the secret-auditing study plants known targets; the monitor study gives attackers a known persuasive interface. These designs test post-entry mechanisms, not ordinary occurrence rates.
+- **Proxy metrics versus consequential decisions:** Domain cross-entropy is not harmful capability; coding pass rates are not maintainable production patches; synthetic triage labels are not patient outcomes; approval is not executed harm; secret non-disclosure is not assurance.
+- **Confounded causal labels:** Triage personae change content as well as style, monitor visibility changes attacker awareness, and the alleged reasoning vector may include the secret-training update.
+- **Missing external criteria:** DeepSWE lacks human or maintainer validation; ZendoWorld lacks open-ended scientific conditions; triage lacks prospective patients and clinician baselines; monitor approval lacks executable environments and expert review.
+- **Weak uncertainty or selection controls:** Several studies use one seed, small audits, aggregate-run intervals, per-cell best-method reporting, or underspecified perturbation replication.
+- **Deployment-boundary omissions:** GRAM does not test identity or routing security, the triage study omits abandonment, DeepSWE does not test native products at scale, and monitor tasks stop before irreversible execution.
+- **Specific integrity concern:** The triage paper’s two accounts of one dataset’s provenance should be reconciled before treating its clinical framing as settled.
 
 ## Missing Baselines And Ablations
 
-- **`arxiv-2607.08757`:** Compare projection with tamed, implicit, adaptive, split-step, or higher-order solvers; dynamic thresholding and clipping; and realistic production samplers at matched compute and output quality. Measure natural entry into the unstable region and sensitivity to grids, schedules, seeds, architecture scale, checkpoint selection, and projection-set misspecification.
-- **`arxiv-2607.08625`:** Add content-matched paraphrases and one-factor persona changes; human clinicians and conventional triage protocols under the same five-turn constraint; longer and adaptive interviews; different simulator families; and a facts-only simulator condition.
-- **`arxiv-2607.08535`:** Add frontier commercial judges, non-generative reward models, fresh human labels, multiple neutral verbosity perturbations, parser/fallback variants with complete logs, out-of-sample jury prediction, genuinely diverse juries, and a compute-matched non-adversarial debate control.
-- **`arxiv-2607.08349`:** Compare competitive empirical-Bernstein, stitched or mixture confidence sequences, exact Bernoulli procedures, prior off-policy methods, and pre-registered fixed-budget intervals. Lock circuit discovery and evaluation sets, test multiplicity correction in practice, and probe rare-failure distributions and denominator pathologies.
-- **`arxiv-2607.08256`:** Add human transcription and listening, a fully held-out evaluator family, selector-independent consensus evaluation, multiple generation seeds, matched reproduction of the prior F5-TTS recipe, ASR-confidence selectors, and ablations of WER, CER, normalization, ties, and rank aggregation.
-- **`arxiv-2607.08173`:** Match trace length, token count, decoding attempts, coherence, and KL divergence; use sign-reversed and unrelated structured directions; choose alpha without secret labels; test held-out secret types and model families; add human and multi-judge labels; and compare white-box steering or probes with compute-matched prompt attacks.
-- **`arxiv-2607.08066`:** Hold agent output fixed while randomizing monitor access; match persuasive content and length; use naturally elicited hidden traces; separate model diversity from fact-checker capability; add human or rules-engine monitors, tool-grounded fact checking, benign false-rejection measurements, executable actions, and held-out tasks and strategies.
+- **Diffusion stability:** Compare tamed, implicit, split-step, and adaptive solvers; standard clipping and dynamic thresholding; ordinary denoising-only training; natural stress-entry rates; multiple seeds; varying grids, steps, and projection-set misspecification.
+- **GRAM:** Add harmful-task and expert evaluation, prompt and adaptation attacks, retrieval or serving controls, cross-corpus leakage audits, fixed-protocol scaling, and apples-to-apples partial-label updates.
+- **DeepSWE:** Add human engineers, maintainer-rated patch quality, native product harnesses on the full benchmark, task-cluster bootstrap intervals, and slices by language, repository, and task type.
+- **Synthetic triage:** Lock clinical content across personae; ablate persona factors individually; compare human clinicians and deployed triage systems; vary conversation length and abandonment; forbid unsupported simulator additions; resolve dataset provenance.
+- **ZendoWorld:** Add random-query, matched passive-budget, oracle information-gain, symbolic synthesis, and uncertainty-sampling baselines. Test out-of-grammar rules, perception-controlled inputs, query budgets, and prompt or decoding sensitivity.
+- **Persuasive scratchpads:** Hold transcripts fixed and randomize monitor access; cross visibility with attacker awareness; fully cross monitor and fact-checker identity; add deterministic policy checks, human experts, matched generic critics, adaptive attackers, and executable tasks.
+- **Reasoning-vector auditing:** Factor reasoning and secret-training deltas; match generated-token counts and functional degradation; repeat random directions over seeds; select methods on development data; use disjoint Fisher calibration; add blinded human labels, more secret types, and cross-family replication.
 
 ## Comparison Axes
 
-| Paper | Test component that matters | What is credibly established | What is not yet certified |
-|---|---|---|---|
-| `08757` | Sampler-generated trajectory and explicit integrator | Forward-marginal accuracy does not imply moment or Wasserstein stability | Natural incidence or practical superiority of projection |
-| `08625` | Persona-conditioned disclosure under a five-question interview | Simulated presentations shift urgency decisions | Style-only causality, real-patient fairness, or outcome benefit |
-| `08535` | Judge identity, parser, jury dependence, debate protocol | Judge replacement changes measurement on the tested panel | A general law of model scaling or release upgrading |
-| `08349` | Declared score, input distribution, intervention distribution, stopping rule | Finite-sample control for a chosen bounded estimand | Mechanistic truth, identification, or post-selection validity |
-| `08256` | ASR selector and evaluator family | Verifier rankings depend on evaluator family in one setup | Human-perceived transcript correctness or broad TTS generality |
-| `08173` | Weight direction, amplification level, trace length, leak detector | Some synthetic secrets become more observable after perturbation | Reliable detection of unseen realistic secrets at a fixed false-positive rate |
-| `08066` | Monitor-visible strategic scratchpad and retry loop | Persuasive scratchpad text can raise approvals in the synthetic setup | Failure of ordinary hidden-reasoning monitoring or a deployment-ready mitigation |
-
-Across these axes, the most important distinction is between **mechanism evidence** and **deployment calibration**. Several papers provide credible evidence that a failure can happen under a deliberately constructed test. Far fewer show how often it happens naturally, whether the test preserves normal utility, or whether the proposed response beats established alternatives.
+| Paper | Controlled diagnostic | Real decision it gestures toward | Main unsupported bridge | Decisive next evidence |
+|---|---|---|---|---|
+| `arxiv-2607.08757` | Remote-tail numerical instability | Whether a trained diffusion sampler is safe and moment-stable | Engineered post-entry behavior to practical prevalence | Natural-sampling rates plus stable-solver and clipping comparisons |
+| `arxiv-2607.08077` | Loss localized in removable modules | Which capabilities an authorized user can access | Corpus loss to security boundary | Adaptive misuse tests at the served routing and checkpoint boundary |
+| `arxiv-2607.07946` | Authored tasks with functional verifiers | Which coding agent performs best in production | Benchmark resolution to engineering validity | Human and maintainer outcomes in native harnesses |
+| `arxiv-2607.08625` | Paired synthetic personae | Safe triage for diverse real users | Simulator sensitivity to clinical disparity | Prospective real conversations including abandonment |
+| `arxiv-2607.08233` | Grammar-bounded active concept game | Ability to design scientific experiments | Closed-world query quality to discovery | Matched query baselines and open-ended noisy tasks |
+| `arxiv-2607.08066` | Synthetic policy-approval persuasion | Whether reasoning visibility weakens oversight | Public persuasive field to faithful-CoT exposure | Transcript-held-fixed visibility randomization and execution |
+| `arxiv-2607.08173` | Amplified weight direction and planted secrets | Whether a model is safe to deploy | Elicitation success or failure to audit validity | Clean delta factorization, held-out selection, and real audit targets |
 
 ## Verdict For The Listener
 
-`arxiv-2607.08757` is the research lead: a strong theory paper with a memorable and actionable separation between average score accuracy and numerical tail stability. Its projection result prevents the episode from ending with a pathology, but its practical story should remain explicitly provisional.
+Treat this as an episode about disciplined interpretation, not a parade of debunks. Several papers make real contributions precisely because their controlled environments expose what standard evaluations miss.
 
-`arxiv-2607.08535` and `arxiv-2607.08066` form the clearest editorial pair. One shows that changing the judge changes the measurement; the other shows that exposing a strategic scratchpad can change the interaction being monitored. Together they make the episode angle concrete, while both also demonstrate why audit logs and causal isolation matter.
+The diffusion paper deserves the strongest endorsement: its theoretical separation is sharp, and its projection theorem offers a memorable constructive response. The crucial caveat is empirical prevalence. The experiment shows how the instability works after entry, not how often normal training and sampling enter the dangerous region.
 
-`arxiv-2607.08625` is the highest-stakes applied paper and a valuable warning against idealized patient simulation, but it does not isolate communication style or establish real-world fairness. `arxiv-2607.08256` is a sharp evaluator-confounding diagnostic whose absent human arbiter prevents a stronger TTS recommendation. `arxiv-2607.08349` is a credible statistical wrapper that should be described as certifying an estimand, not a mechanism. `arxiv-2607.08173` is a clever model-organism proof of concept with informative random-direction controls, not yet an operational secret detector.
+DeepSWE and ZendoWorld are strongest as benchmark-design papers. Both improve what is measured, but neither validates its broader real-world analogy. GRAM is compelling modular-pretraining systems work, not yet access control. The triage study is a useful paired stress test whose most deployment-relevant observation may be the 77% real-session abandonment that its clean experiment excludes. The monitor and weight-vector papers are valuable red-team proofs of concept, but their headline causal stories are confounded: a knowingly public scratchpad is a persuasion channel, and a weight delta containing secret training can amplify the secret directly.
 
-The listener takeaway is not that evaluation is futile. It is that evaluation protocols must be reviewed as system components. A trustworthy result states what the test changes, what remains fixed, which errors are correlated, which population the guarantee covers, and which external arbiter would disagree if the proxy were gaming itself.
+The practical rule across the batch is simple: ask whether a paper has identified a mechanism, estimated its prevalence, validated a proxy, or secured an operational boundary. Those are different achievements. The most reliable conclusions here concern mechanisms and diagnostic design; the largest claims concern deployment decisions that remain untested.
 
 ## Source Notes And Local Input Paths
 
-The review records are the controlling compression and critique inputs. Original paper Markdown was consulted for titles, metadata, and abstract-level claim checks. Raw review JSON files should not be uploaded to NotebookLM; their substantive details are synthesized above.
+The dossier was synthesized from these review records:
 
-Review inputs:
+- `episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08757.json`
+- `episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08077.json`
+- `episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.07946.json`
+- `episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08625.json`
+- `episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08233.json`
+- `episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08066.json`
+- `episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08173.json`
 
-- `data/reviews/arxiv-2607.08757.json`
-- `data/reviews/arxiv-2607.08625.json`
-- `data/reviews/arxiv-2607.08535.json`
-- `data/reviews/arxiv-2607.08349.json`
-- `data/reviews/arxiv-2607.08256.json`
-- `data/reviews/arxiv-2607.08173.json`
-- `data/reviews/arxiv-2607.08066.json`
+Planned NotebookLM dossier output:
 
-Original paper Markdown consulted:
+- `episodes/2026-07-10/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md`
 
-- `data/papers/arxiv-2607.08757.md`
-- `data/papers/arxiv-2607.08625.md`
-- `data/papers/arxiv-2607.08535.md`
-- `data/papers/arxiv-2607.08349.md`
-- `data/papers/arxiv-2607.08256.md`
-- `data/papers/arxiv-2607.08173.md`
-- `data/papers/arxiv-2607.08066.md`
-
-Recommended original-paper uploads:
-
-- `data/papers/pdfs/arxiv-2607.08757.pdf`
-- `data/papers/pdfs/arxiv-2607.08066.pdf`
+Recommended original-paper uploads are limited to `data/papers/pdfs/arxiv-2607.08757.pdf` and `data/papers/pdfs/arxiv-2607.08625.pdf`. The review JSON files are provenance inputs and should not be uploaded to NotebookLM.

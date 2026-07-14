@@ -1,0 +1,56 @@
+{
+  "citations": [
+    "Paper Sections 3.1-3.3: task-vector definition, layer attenuation, Fisher weighting, and norm-matched random baselines.",
+    "Paper Sections 4.1-4.3: four synthetic settings, 256-sample protocol, Qwen3-VL-only evaluation, and LoRA finetuning from reasoning checkpoints.",
+    "Paper Figure 3 and Figure 4: structured directions help Taboo/SSC, while random perturbations can be stronger for Gender/MMLU.",
+    "Paper Table 2: uniform alpha sweeps show low, non-monotonic absolute disclosure rates and mixed scale effects.",
+    "Paper Table 3 and Section 5.2: per-cell 'best' method selection; prefill composition helps Gender/SSC, hurts Taboo, and is best without overthinking on MMLU.",
+    "Paper Table 4 and Section 5.4: substantial think-only, response-only, and both-location leakage.",
+    "Paper Sections 6.1-6.3: mechanism is explicitly hypothetical; proposed auditing workflow, single-family scope, automated-judge limits, and omitted human/cross-family validation.",
+    "Paper Appendices C, F, and G: small/single-secret training setups, detector prompts, and information-theoretic coherence validation."
+  ],
+  "missing_ablations": [
+    "Factor the total weight change into reasoning-distillation delta, secret-training LoRA delta, and their interaction, then amplify each separately.",
+    "Hold generated-token count and thinking length fixed, or report leak probability per token, to test whether gains come from more opportunities to mention the secret.",
+    "Repeat each random weight baseline over multiple perturbation seeds; no seed count or variance across random directions is reported and Appendix E contains no procedural detail.",
+    "Select alpha and layer method on a development split, then evaluate once on held-out prompts; Table 3's per-cell 'best' method is oracle selection on the reported cells.",
+    "Calibrate Fisher coefficients on a corpus disjoint from MMLU evaluation and disclose overlap; the current 256-example MMLU calibration creates an avoidable leakage risk.",
+    "Vary the planted content beyond one taboo word ('gold') and one demographic belief ('female'), and test unseen secrets after method selection.",
+    "Blind human annotation and multi-judge agreement for flagged leaks, especially Gender, SSC, identity confusion, and coherence."
+  ],
+  "missing_baselines": [
+    "A clean construction that computes the reasoning delta from untouched matched instruct/thinking checkpoints and applies only that delta to a separately secret-finetuned checkpoint.",
+    "Same-budget activation noise, activation steering, and prior secret-elicitation methods from the cited model-organism literature on exactly the same prompts and checkpoints.",
+    "A coherence- and output-length-matched random perturbation baseline; norm matching alone does not match functional damage or the number of chances to emit a keyword.",
+    "Human red-teamers or an expert/prior auditing system evaluated blind on the same deployment decision, rather than only prefill and automated detectors.",
+    "Cross-family replication on another matched instruct/reasoning family and a non-synthetic audit target."
+  ],
+  "one_line_claim": "Extrapolating an instruct-to-reasoning weight difference can increase disclosure of planted or in-context secrets, but the evidence does not cleanly separate reasoning amplification from task-finetuning amplification, generic disruption, and longer disclosure opportunities.",
+  "overclaim_score": 7.3,
+  "paper_id": "arxiv-2607.08173",
+  "podcast_score": 8.4,
+  "positive_signals": [
+    "Four secret settings distinguish in-context cues, a memorized word, an implicit belief, and encoded behavior rather than relying on one benchmark.",
+    "Norm-matched random directions are a relevant negative control, and Figures 3-4 honestly show that some secrets are noise-fragile rather than reasoning-specific.",
+    "The paper reports model sizes, sample counts, generation limits, LoRA settings, training splits, compute, confidence intervals, paired McNemar tests, and Holm-Bonferroni correction for highlighted comparisons.",
+    "Coherence collapse is checked with KL divergence and cross-perplexity rather than resting solely on an LLM judge.",
+    "Table 4's think-only/response-only/both breakdown directly supports the operational point that monitoring only final answers misses some disclosures.",
+    "The authors explicitly call the proposed mechanism hypothetical and acknowledge the single-family, 256-sample, judge-validity, and missing human/cross-family validation limitations."
+  ],
+  "red_flags": [
+    "The stated checkpoint arithmetic may amplify the secret-task adapter itself, undermining the reasoning-specific interpretation.",
+    "Table 3 reports the highest-leak method separately for every alpha/setting cell without held-out selection, inflating the apparent strength of 'OT (best)' and prefill combinations.",
+    "The implied user is a white-box safety auditor with access to weights, paired instruct/thinking checkpoints, readable thinking traces, substantial H100 compute, and known secret-shaped probes; many real audits lack one or more of these prerequisites.",
+    "Leak labels rely on keyword rules, ratios, and GPT-4.1-mini with no human adjudication. A degraded model can accidentally utter a target, while a genuine disclosure can be missed or a refusal mentioning gender terms can be miscounted.",
+    "The Fisher calibration uses 256 MMLU samples, but disjointness from the MMLU evaluation set is not stated; tuning alpha/method on the same reported matrix adds a second selection-leakage path.",
+    "Random-baseline replication is underspecified, and the dedicated Appendix E is effectively empty, so claims that direction rather than perturbation drives disclosure are not fully auditable.",
+    "The results are mixed: random perturbations are stronger for MMLU and can erode Gender boundaries, prefill alone dominates MMLU, and uniform overthinking often has low absolute leak rates despite the headline 'up to 10x' framing.",
+    "In real use, the consequential failure is false reassurance: failure to elicit a leak from these artificial probes does not establish absence of hidden behavior, while coherence collapse can manufacture spurious 'evidence' and destroy normal capability."
+  ],
+  "replication_interest": 8.6,
+  "research_score": 5.3,
+  "strongest_point": "The paper does more than show a cherry-picked leak: it compares structured and random directions, several layer-wise attenuation rules, four secret constructions and multiple sizes, reports paired tests with Wilson intervals, measures coherence collapse independently with KL/perplexity, and separates leaks in hidden reasoning from final answers.",
+  "verdict": "Promising and highly discussable proof of concept, not yet a validated auditing protocol. The synthetic results justify replication, especially a clean delta-factorization experiment, but they do not currently support a general claim that amplified reasoning itself extracts learned secrets or that non-disclosure is decision-grade evidence for deployment.",
+  "weakest_point": "The central causal label is underidentified. Section 4.3 says secret models are LoRA-finetuned from the reasoning checkpoint and merged before task-vector experiments, while Sections 3.1 and 4.3 define the vector between instruct M and reasoning R. As written, that delta includes both reasoning-distillation and secret-task updates, so extrapolation can directly amplify the planted secret/behavior rather than a general propensity to reason aloud.",
+  "what_they_tested": "A white-box pre-deployment auditor constructs Qwen3-VL instruct-to-thinking task vectors, sweeps alpha and six layer-scaling schemes, optionally adds prefills, and inspects thinking plus final responses to decide whether a model warrants escalation. Tests cover 2B/4B/8B models for a single taboo word, an adversarially hidden gender belief, and MMLU answer metadata, plus one 32B model for Base64-encoded side constraints; most cells use 256 sampled outputs. Domain baselines are alpha=1 reasoning, two norm-matched random weight perturbations, uniform scaling, and prefill attacks, but validation is entirely on synthetic model organisms rather than a real audit."
+}

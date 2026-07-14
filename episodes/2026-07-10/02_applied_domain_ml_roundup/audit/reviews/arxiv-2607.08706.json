@@ -1,0 +1,49 @@
+{
+  "citations": [
+    "§3.2–3.4 and Table 1: design, sample, balance, surveys, and 17.1% take-up.",
+    "§4.1, Table 2, and Appendix B.2–B.4: conversation-topic and stance classification plus cross-model analysis.",
+    "§4.3–4.4 and Tables 3–6: ITT and IV effects on utilization and expenditures.",
+    "Appendix Tables A3–A7: clustered-error and first-visit robustness checks.",
+    "§5 and Appendix Tables A8–A9: spillovers and post-experiment persistence.",
+    "§6 and Appendix Tables A10–A11: patient and physician survey evidence.",
+    "§7: explicit uncertainty about welfare and real-use trade-offs."
+  ],
+  "missing_ablations": [
+    "Medication cautions versus test recommendations versus disclaimers versus symptom-elicitation/preparation features.",
+    "A randomized neutral-versus-directional system prompt or guardrail policy to identify the proposed mechanism.",
+    "Effects stratified by diagnosis and clinician-rated indication, severity, and contraindication rather than only broad utilization categories.",
+    "Human validation and sensitivity analysis for keyword topic detection and GPT-4o stance labels; repeated-run agreement measures reproducibility, not accuracy."
+  ],
+  "missing_baselines": [
+    "An active control providing equally intensive pre-visit symptom organization and neutral health information without medication/test steering.",
+    "Expert clinician review of chatbot recommendations and visit-level appropriateness of prescriptions withheld and tests added.",
+    "A standard patient decision aid, nurse triage, or provider-side pre-consultation tool as a domain-workflow comparator.",
+    "A transparent, reproducible baseline model: the deployed startup model, architecture, healthcare adaptation, and training/guardrail details are not identified."
+  ],
+  "one_line_claim": "Offering patients a pre-visit medical chatbot shifted outpatient care away from prescriptions and toward diagnostic tests, but the experiment does not isolate whether directional guardrails caused that shift or whether it improved care.",
+  "overclaim_score": 7.2,
+  "paper_id": "arxiv-2607.08706",
+  "podcast_score": 8.8,
+  "positive_signals": [
+    "Preregistered field experiment with IRB approval and more than 10,000 completed exposed-arm visits.",
+    "Treatment and physician arms are observably balanced, appointment nonattendance is balanced, and effects are stable with physician fixed effects.",
+    "The paper reports ITT rather than leading with self-selected users; IV estimates are correctly framed as LATE for compliers with a strong first stage.",
+    "A separate unexposed-physician arm tests spillovers and persistence, and the authors report null results rather than forcing a learning narrative.",
+    "The authors explicitly decline to sign welfare and acknowledge that reduced medication, extra testing, and lower adherence can help or harm.",
+    "Real-use failure modes are visible and consequential: under-treatment, unnecessary testing, weakened adherence, and unequal uptake by age, sex, and employment."
+  ],
+  "red_flags": [
+    "Clinical validation is weak: two-week revisit is an ambiguous utilization proxy, not a health outcome, and its significance disappears with physician-clustered errors.",
+    "Patient survey response was only 13% and lower in treatment; satisfaction, communication, and intended-compliance findings are vulnerable to differential response selection.",
+    "Post-experiment physician attitudes used for heterogeneity could be post-treatment variables, and many subgroup/survey outcomes are tested without an evident multiplicity correction.",
+    "Main analyses count repeat visits, allow the same patient to cross assignments, and do not cluster by patient; first-visit estimates retain the core effects but weaken antibiotics and revisits.",
+    "Leakage/contamination remains possible through outside AI use: unexposed physicians estimated 16.2% baseline patient AI use, likely attenuating and muddying intervention-specific interpretation.",
+    "External validity is narrow: one hospital, one month, 17.1% take-up, online bookers only (excluding roughly one-third of visits), no pediatrics, and a predominantly rural, low-digital-literacy population."
+  ],
+  "replication_interest": 9.1,
+  "research_score": 7.4,
+  "strongest_point": "The appointment-level randomization, same-physician comparison, balanced attendance, administrative clinical records, first-visit robustness check, physician-level clustered-SE check, and separate unexposed physician arm make the short-run causal result on offered access unusually credible for a real healthcare deployment.",
+  "verdict": "Strong and discussion-worthy causal evidence that offering a patient-side chatbot changes short-run utilization, but not evidence that liability guardrails are the causal channel or that care improved. Worth covering as a sharp example of how interface policy can enter clinical workflow—and of how utilization endpoints can look persuasive while leaving the medically important question unresolved.",
+  "weakest_point": "The central mechanism outruns the design: access bundles symptom elicitation, visit preparation, generic information, disclaimers, and directional recommendations, with no neutral-chatbot or non-AI preparation arm. Mirroring between aggregate chatbot language and aggregate utilization is not mediation evidence, and the claimed liability motive is inferred rather than experimentally varied. More importantly, no clinician adjudicates whether any avoided prescription or added test was appropriate, so the study cannot establish clinical benefit and does not benchmark advice against expert judgment or a validated prior system.",
+  "what_they_tested": "A preregistered, month-long field RCT at one Chinese tertiary public hospital randomized 179 physicians to exposed/unexposed arms and, within 117 exposed physicians, 12,498 online appointments to chatbot access or control; 11,666 completed exposed-arm visits support within-physician ITT estimates. The implied user is a patient preparing for a brief specialist visit, and the affected workflow is the patient–physician consultation: patient preparation may alter the physician's prescription and test-ordering decisions. Only 17.1% used the tool. Relative to the no-chatbot domain baseline (87% prescribed medication; 23% diagnostic testing), access reduced prescribing by 4.6 percentage points and increased testing by 2.7 points; the paper also analyzes conversation content, spending, revisits, surveys, spillovers, heterogeneity, and later visits."
+}

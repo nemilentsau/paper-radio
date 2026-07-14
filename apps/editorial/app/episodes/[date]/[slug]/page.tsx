@@ -8,8 +8,9 @@ import remarkGfm from "remark-gfm";
 import { EpisodeReviewForm } from "@/components/EpisodeReviewForm";
 import { EpisodePapersWorkspace } from "@/components/EpisodePapersWorkspace";
 import { UnderlineTabs } from "@/components/UnderlineTabs";
+import { resolveEpisodePapers } from "@/lib/episode-papers";
 import { getEditorialIndex, repoRoot } from "@/lib/python";
-import type { EpisodeRow, PaperRow } from "@/lib/types";
+import type { EpisodeRow } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -34,14 +35,20 @@ export default async function EpisodeDetailPage({
   );
   const researchIdeas = await readTextIfExists(path.join(repoRoot, episode.episode_path, "research_ideas.md"));
   const handoff = await readTextIfExists(path.join(repoRoot, episode.episode_path, "notebooklm_bundle", "HANDOFF.md"));
-  const papers = episode.paper_ids
-    .map((paperId) => index.papers.find((paper) => paper.paper_id === paperId))
-    .filter(isPaper);
+  const { papers, missingPaperIds } = resolveEpisodePapers(episode, index.papers);
   const selectedPaper = papers.find((paper) => paper.paper_id === requestedPaperId) ?? papers[0] ?? null;
   const selectedReview = selectedPaper
-    ? await readJsonIfExists(path.join(repoRoot, "data", "reviews", `${selectedPaper.paper_id}.json`))
+    ? await readJsonIfExists(
+        path.join(repoRoot, episode.episode_path, "audit", "reviews", `${selectedPaper.paper_id}.json`),
+      )
     : null;
-  const errors = episode.audit.errors ?? [];
+  const errors = [
+    ...(episode.audit.errors ?? []),
+    ...missingPaperIds.map(
+      (paperId) =>
+        `${episode.episode_path}/audit/reviewed_papers.json is missing selected paper ${paperId}`,
+    ),
+  ];
   const warnings = episode.audit.warnings ?? [];
 
   return (
@@ -68,7 +75,7 @@ export default async function EpisodeDetailPage({
         </div>
       </section>
 
-      <EpisodeTabs date={date} slug={slug} activeTab={activeTab} paperCount={papers.length} />
+      <EpisodeTabs date={date} slug={slug} activeTab={activeTab} paperCount={episode.paper_count} />
 
       {activeTab === "dossier" ? <DossierTab text={dossier} episode={episode} /> : null}
       {activeTab === "papers" ? (
@@ -102,10 +109,6 @@ async function readJsonIfExists(filePath: string) {
   } catch {
     return null;
   }
-}
-
-function isPaper(value: PaperRow | undefined): value is PaperRow {
-  return Boolean(value);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

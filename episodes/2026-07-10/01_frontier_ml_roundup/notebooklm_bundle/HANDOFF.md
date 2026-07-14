@@ -14,20 +14,20 @@
 
 ## Episode Angle
 
-- Lead angle: The test is part of the system
-- Reuse decision: extend
-- Brief summary: These papers show that an evaluation protocol is not a neutral window onto a model. A sampler follows trajectories its training metric barely weights; patient personae alter what evidence reaches a triage model; judges and ASR families change rankings; audit perturbations and visible scratchpads change the behavior they are intended to reveal. The episode asks what each test elicits, suppresses, or selects before treating its score as a stable property of the underlying system.
-- Selection rationale: Proxy-to-workflow validation remains relevant, but it is too general to capture what is distinctive here. Across this batch, the measurement apparatus often participates causally: it changes a trajectory, disclosure process, selection, reasoning trace, or persuasive interaction. This frame extends the prior trusted-boundary and workflow-as-proof angles while making the sharper current-batch question explicit: does the test merely observe the system, or does it partly create the result?
+- Lead angle: A clean stress test can expose a real failure mechanism without proving that the same failure governs deployment.
+- Reuse decision: rotate
+- Brief summary: These seven papers build unusually revealing stress tests: unstable diffusion tails, removable knowledge modules, authored coding tasks, synthetic patient personae, active visual experiments, persuasive scratchpads, and amplified reasoning vectors. Their strongest results identify mechanisms or measurement gaps under controlled conditions. Their weakest moments come when those diagnostics are promoted into claims about ordinary model prevalence, security boundaries, clinical fairness, scientific discovery, production engineering, or reliable auditing.
+- Selection rationale: No compact prior angle history or recent dossier context is available, so this is a fresh framing rather than forced continuity. The batch is too heterogeneous for a narrow topical theme such as benchmarks, agents, or access control. What genuinely connects it is the boundary between a controlled diagnostic and the real workflow it is used to represent. This angle preserves the sharp theoretical contribution of arxiv-2607.08757 while preventing engineered diffusion stress, domain loss, benchmark spread, synthetic triage shifts, grammar-bounded induction, prompted persuasion, and planted-secret disclosure from being mistaken for deployment prevalence or validity.
 
 ## Papers
 
 - `arxiv-2607.08757`
+- `arxiv-2607.08077`
+- `arxiv-2607.07946`
 - `arxiv-2607.08625`
-- `arxiv-2607.08535`
-- `arxiv-2607.08349`
-- `arxiv-2607.08256`
-- `arxiv-2607.08173`
+- `arxiv-2607.08233`
 - `arxiv-2607.08066`
+- `arxiv-2607.08173`
 
 ## Recommended NotebookLM Upload Set
 
@@ -35,7 +35,7 @@ Upload exactly these files for the normal production run:
 
 - `episodes/2026-07-10/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md`
 - `data/papers/pdfs/arxiv-2607.08757.pdf`
-- `data/papers/pdfs/arxiv-2607.08066.pdf`
+- `data/papers/pdfs/arxiv-2607.08625.pdf`
 
 Keep `research_dossier.md` as the controlling source even when anchor papers are added.
 
@@ -43,8 +43,8 @@ Keep `research_dossier.md` as the controlling source even when anchor papers are
 
 The source-dossier job chose these original paper sources:
 
-- `data/papers/pdfs/arxiv-2607.08757.pdf` (arxiv-2607.08757, paper_pdf): This is the strongest technical anchor. The original paper gives NotebookLM access to the exact separation among forward-marginal score error, path-space total variation, weak convergence, moments, and Wasserstein convergence, plus the assumptions behind denoiser projection. Those details matter for explaining why a familiar accuracy metric fails as a sampler certificate without reducing the result to a generic off-distribution warning.
-- `data/papers/pdfs/arxiv-2607.08066.pdf` (arxiv-2607.08066, paper_pdf): This is the clearest operational example of evaluation becoming intervention: telling an adversarial agent that its scratchpad is visible creates another persuasion channel. The paper deserves direct scrutiny because its vivid headline, multi-turn protocol, fact-checking variants, and model-family comparisons are central to both the episode mechanism and the critique of causal and deployment claims.
+- `data/papers/pdfs/arxiv-2607.08757.pdf` (arxiv-2607.08757, paper_pdf): This is the batch’s clearest mechanism paper. Direct access would help NotebookLM preserve the distinctions among continuous path-law closeness, explicit-grid moment failure, the fixed-field and fixed-architecture constructions, and the assumptions behind convex projection rather than flattening them into a generic claim that diffusion models explode.
+- `data/papers/pdfs/arxiv-2607.08625.pdf` (arxiv-2607.08625, paper_pdf): The paper directly anchors the episode’s benchmark-to-deployment critique: a paired persona experiment sits beside 77% real-session abandonment, bundled persona changes, simulator-mediated evidence, and an apparent provenance inconsistency. The original text is valuable for keeping the protocol, estimates, limitations, and provenance language precise.
 
 ## Optional Focus Papers
 
@@ -55,12 +55,12 @@ The source-dossier job chose these original paper sources:
 Candidate original paper sources:
 
 - `arxiv-2607.08757`: `data/papers/pdfs/arxiv-2607.08757.pdf` or `data/papers/arxiv-2607.08757.md`
+- `arxiv-2607.08077`: `data/papers/pdfs/arxiv-2607.08077.pdf` or `data/papers/arxiv-2607.08077.md`
+- `arxiv-2607.07946`: `data/papers/pdfs/arxiv-2607.07946.pdf` or `data/papers/arxiv-2607.07946.md`
 - `arxiv-2607.08625`: `data/papers/pdfs/arxiv-2607.08625.pdf` or `data/papers/arxiv-2607.08625.md`
-- `arxiv-2607.08535`: `data/papers/pdfs/arxiv-2607.08535.pdf` or `data/papers/arxiv-2607.08535.md`
-- `arxiv-2607.08349`: `data/papers/pdfs/arxiv-2607.08349.pdf` or `data/papers/arxiv-2607.08349.md`
-- `arxiv-2607.08256`: `data/papers/pdfs/arxiv-2607.08256.pdf` or `data/papers/arxiv-2607.08256.md`
-- `arxiv-2607.08173`: `data/papers/pdfs/arxiv-2607.08173.pdf` or `data/papers/arxiv-2607.08173.md`
+- `arxiv-2607.08233`: `data/papers/pdfs/arxiv-2607.08233.pdf` or `data/papers/arxiv-2607.08233.md`
 - `arxiv-2607.08066`: `data/papers/pdfs/arxiv-2607.08066.pdf` or `data/papers/arxiv-2607.08066.md`
+- `arxiv-2607.08173`: `data/papers/pdfs/arxiv-2607.08173.pdf` or `data/papers/arxiv-2607.08173.md`
 
 ## Local Provenance
 
@@ -69,28 +69,21 @@ Raw review JSONs contain detailed critique fields and citation pointers, but the
 provenance. Important review details should be synthesized into `research_dossier.md`, not uploaded as raw JSON.
 
 - `episodes/2026-07-10/01_frontier_ml_roundup/script.json`
-- `data/reviews/arxiv-2607.08757.json`
-- `data/reviews/arxiv-2607.08625.json`
-- `data/reviews/arxiv-2607.08535.json`
-- `data/reviews/arxiv-2607.08349.json`
-- `data/reviews/arxiv-2607.08256.json`
-- `data/reviews/arxiv-2607.08173.json`
-- `data/reviews/arxiv-2607.08066.json`
-- `data/papers/arxiv-2607.08757.md`
-- `data/papers/arxiv-2607.08625.md`
-- `data/papers/arxiv-2607.08535.md`
-- `data/papers/arxiv-2607.08349.md`
-- `data/papers/arxiv-2607.08256.md`
-- `data/papers/arxiv-2607.08173.md`
-- `data/papers/arxiv-2607.08066.md`
+- `episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08757.json`
+- `episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08077.json`
+- `episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.07946.json`
+- `episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08625.json`
+- `episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08233.json`
+- `episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08066.json`
+- `episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08173.json`
 
 ## Custom Prompt
 
 ```text
 Use the uploaded research dossier as the controlling factual source material for a NotebookLM Deep Dive.
 Keep the tone analytical and concrete.
-Use this lead angle as the organizing frame: The test is part of the system
-Respect this editorial continuity decision: extend
+Use this lead angle as the organizing frame: A clean stress test can expose a real failure mechanism without proving that the same failure governs deployment.
+Respect this editorial continuity decision: rotate
 Preserve critique, uncertainty, and paper-to-paper comparisons.
 Discuss both research quality and podcast value.
 If one or two original paper sources are also uploaded, use them only to sharpen details about those anchor papers.

@@ -1,11 +1,56 @@
 import os
+import subprocess
+import tempfile
 import tomllib
 import unittest
+from pathlib import Path
 
 from paper_radio.core.config import PROJECT_ROOT
 
 
 class ToolingConfigTest(unittest.TestCase):
+    def test_gitignore_keeps_episode_capsules_trackable_and_runtime_reviews_local(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            repository = Path(tmp)
+            (repository / ".gitignore").write_bytes(
+                (PROJECT_ROOT / ".gitignore").read_bytes()
+            )
+            subprocess.run(
+                ["git", "init", "--quiet"],
+                cwd=repository,
+                check=True,
+            )
+
+            def is_ignored(path: str) -> bool:
+                result = subprocess.run(
+                    ["git", "check-ignore", "--quiet", "--", path],
+                    cwd=repository,
+                    check=False,
+                )
+                self.assertIn(result.returncode, (0, 1))
+                return result.returncode == 0
+
+            self.assertTrue(
+                is_ignored(".paper-radio/staging/run/data/reviews/paper-a.json")
+            )
+            self.assertTrue(is_ignored("data/reviews/paper-a.json"))
+            self.assertFalse(
+                is_ignored(
+                    "episodes/2026-07-10/01_frontier_ml_roundup/"
+                    "audit/reviews/paper-a.json"
+                )
+            )
+            self.assertTrue(
+                is_ignored(
+                    "episodes/2026-07-10/01_frontier_ml_roundup/episode_selection.json"
+                )
+            )
+            self.assertFalse(
+                is_ignored(
+                    "episodes/2026-07-10/01_frontier_ml_roundup/audit/episode_selection.json"
+                )
+            )
+
     def test_project_uses_uv_with_repo_venv_and_quality_tools(self):
         pyproject = tomllib.loads((PROJECT_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
         dev_dependencies = set(pyproject["project"]["optional-dependencies"]["dev"])

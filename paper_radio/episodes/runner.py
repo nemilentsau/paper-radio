@@ -303,6 +303,7 @@ def run_episode(
     root: Path = PROJECT_ROOT,
     dry_run: bool = False,
     dossier_only: bool = False,
+    reviews_already_recorded: bool = False,
 ) -> list[list[str]]:
     manifest = read_json(_manifest_path(root, episode_path))
     if not isinstance(manifest, dict):
@@ -317,15 +318,16 @@ def run_episode(
     commands: list[list[str]] = []
     review_manifest = _review_manifest_path(root)
     review_outputs_changed = False
-    for paper_id in paper_ids:
-        try:
-            validate_review_file(root, paper_id)
-            record_reused_job(root, review_manifest, review_job_id(paper_id), agent)
-            continue
-        except OutputValidationError:
-            pass
-        commands.append(run_job(review_manifest, review_job_id(paper_id), agent, root=root))
-        review_outputs_changed = True
+    if not reviews_already_recorded:
+        for paper_id in paper_ids:
+            try:
+                validate_review_file(root, paper_id)
+                record_reused_job(root, review_manifest, review_job_id(paper_id), agent)
+                continue
+            except OutputValidationError:
+                pass
+            commands.append(run_job(review_manifest, review_job_id(paper_id), agent, root=root))
+            review_outputs_changed = True
 
     validate_reviews_ready(root, paper_ids)
     episode_id = str(manifest["episode_id"])

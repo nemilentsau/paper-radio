@@ -13,6 +13,7 @@ node_modules/
 data/raw/pdfs/
 
 # Generated Paper Radio caches and raw provenance.
+.paper-radio/
 agent_jobs/manifests/
 data/candidates/
 data/papers/
@@ -21,6 +22,7 @@ data/triage/
 logs/
 episodes/**/script.json
 episodes/**/episode_selection.json
+!episodes/**/audit/episode_selection.json
 episodes/**/memory_update.json
 episodes/**/notebooklm_audio/
 episodes/**/notebooklm_audio.m4a

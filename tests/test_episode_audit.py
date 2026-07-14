@@ -1,278 +1,419 @@
 import json
+import os
+import shutil
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
-from typing import Any
 
-from paper_radio.episodes.angles import build_episode_angle_record
 from paper_radio.episodes.audio_review import write_audio_review_template
-from paper_radio.episodes.audit import validate_episode_artifacts
-from paper_radio.episodes.notebooklm_handoff import render_notebooklm_handoff
-from paper_radio.episodes.research_ideas import render_research_ideas_markdown
+from paper_radio.episodes.audit import audit_episodes, validate_episode_artifacts
+from paper_radio.episodes.audit_capsule import finalize_audit_capsule, validate_audit_capsule
+from tests.test_audit_capsule import AuditCapsuleFixture
 
-DOSSIER = """## Episode Metadata
-
-- Episode ID: episode-2026-05-12-01
-- Papers: arxiv-2604.01694
-
-## Why These Papers Are Grouped
-
-The episode groups papers that expose a concrete comparison axis for Paper Radio.
-
-## Concise Thesis
-
-The source dossier gives NotebookLM factual material, not a performed script.
-
-## Per-Paper Claim Versus Evidence
-
-- arxiv-2604.01694: The review distinguishes a claim from its evidence.
-
-## Strongest Contributions
-
-- The dossier preserves specific critique notes from the review record.
-
-## Serious Weaknesses And Red Flags
-
-- The paper still needs stronger baselines before listeners should trust broad claims.
-
-## Missing Baselines And Ablations
-
-- The review names missing baselines and ablations.
-
-## Comparison Axes
-
-- Research quality.
-- Podcast value.
-
-## Verdict For The Listener
-
-NotebookLM should generate a concrete Deep Dive from these facts.
-
-## Source Notes And Local Input Paths
-
-- data/reviews/arxiv-2604.01694.json
-""" + ("Additional factual dossier sentence. " * 40)
-
-ANGLE = {
-    "lead_angle": "Baseline freshness for PEFT claims",
-    "brief_summary": (
-        "This episode frames the roundup around whether adaptation papers earn their claims through fresh, "
-        "budget-matched baselines rather than broad language about compact updates."
-    ),
-    "secondary_angles": ["claim versus evidence"],
-    "angle_reuse_decision": "rotate",
-    "prior_episode_ids": [],
-    "selection_rationale": (
-        "The current batch is best organized around baseline freshness because the reviews focus on comparison "
-        "quality and ablations rather than a repeated generic workflow-proxy frame."
-    ),
-    "supporting_papers": ["arxiv-2604.01694"],
-    "what_to_vary_next_time": ["Revisit this angle only when the candidate set is comparison-heavy."],
-}
+REVIEWED_PAPER_IDS = [
+    "arxiv-2607.00001",
+    "arxiv-2607.00002",
+    "arxiv-2607.00003",
+]
 
 
-def write_json(path: Path, data: object) -> None:
+def write_json(path: Path, value: object) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+    path.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
 
 
-def write_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("\n".join(json.dumps(row) for row in rows) + "\n", encoding="utf-8")
-
-
-def write_valid_episode(root: Path) -> Path:
-    episode_path = root / "episodes" / "2026-05-12" / "01_peft"
-    manifest = {
-        "episode_id": "episode-2026-05-12-01-peft",
-        "title": "PEFT papers with stale baselines",
-        "episode_type": "comparison",
-        "paper_ids": ["arxiv-2604.01694"],
-        "script_job_id": "episode-2026-05-12-01-peft-dossier",
-    }
-    write_json(episode_path / "manifest.json", manifest)
-    write_json(
-        root / "data" / "reviews" / "arxiv-2604.01694.json",
-        {
-            "paper_id": "arxiv-2604.01694",
-            "one_line_claim": "The paper claims a compact adaptation method improves knowledge updates.",
-            "what_they_tested": "It compares the method against fine-tuning baselines on knowledge tasks.",
-            "strongest_point": "The strongest point is a direct comparison against common adapters.",
-            "weakest_point": "The weakest point is limited evidence for broad deployment claims.",
-            "missing_baselines": ["A matched full fine-tuning baseline under the same compute budget."],
-            "missing_ablations": ["Seed variance and sensitivity across the full benchmark suite."],
-            "red_flags": ["The evidence may be too narrow for the headline generalization."],
-            "positive_signals": ["The main experiment is clearly tied to the stated mechanism."],
-            "research_score": 6.0,
-            "podcast_score": 7.0,
-            "overclaim_score": 5.0,
-            "replication_interest": 7.0,
-            "verdict": "Worth covering if the episode keeps the baseline limits visible.",
-            "citations": ["The main table compares adaptation methods on knowledge tasks."],
-        },
+def write_valid_committed_episode(
+    root: Path,
+    *,
+    selection_rationale: str | None = None,
+    slug: str = "01_frontier_ml_roundup",
+) -> tuple[Path, AuditCapsuleFixture]:
+    fixture = AuditCapsuleFixture(root, REVIEWED_PAPER_IDS, selected_count=2)
+    episode_path = root / "episodes" / "2026-07-10" / slug
+    if episode_path != fixture.episode:
+        episode_path.mkdir(parents=True, exist_ok=True)
+        fixture.selection_path.replace(episode_path / "episode_selection.json")
+        fixture.episode.rmdir()
+        fixture.episode = episode_path
+        fixture.selection_path = episode_path / "episode_selection.json"
+    if selection_rationale is not None:
+        selection = fixture.selection()
+        selection["selection_rationale"] = selection_rationale
+        fixture.write_selection(selection)
+    fixture.stage()
+    fixture.write_downstream()
+    usage_summary, usage_path = fixture.usage()
+    finalize_audit_capsule(
+        fixture.root,
+        fixture.episode.relative_to(fixture.root),
+        usage_summary,
+        usage_path,
+        "codex",
     )
-    source_job = {
-        "job_id": "episode-2026-05-12-01-peft-dossier",
-        "kind": "source_dossier",
-        "episode_id": "episode-2026-05-12-01-peft",
-        "title": "PEFT papers with stale baselines",
-        "episode_type": "comparison",
-        "paper_ids": ["arxiv-2604.01694"],
-        "review_paths": ["data/reviews/arxiv-2604.01694.json"],
-        "memory_card_selection_path": "episodes/2026-05-12/01_peft/memory_card_selection.json",
-        "output_path": "episodes/2026-05-12/01_peft/script.json",
-        "bundle_output_path": "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
-    }
-    memory_selection_job = {
-        "job_id": "episode-2026-05-12-01-peft-memory-card-selection",
-        "kind": "memory_card_selection",
-        "episode_id": "episode-2026-05-12-01-peft",
-        "title": "PEFT papers with stale baselines",
-        "episode_type": "comparison",
-        "paper_ids": ["arxiv-2604.01694"],
-        "review_paths": ["data/reviews/arxiv-2604.01694.json"],
-        "candidate_card_paths": [],
-        "input_paths": [
-            "episodes/2026-05-12/01_peft/manifest.json",
-            "data/reviews/arxiv-2604.01694.json",
-        ],
-        "episode_manifest_path": "episodes/2026-05-12/01_peft/manifest.json",
-        "output_path": "episodes/2026-05-12/01_peft/memory_card_selection.json",
-    }
-    write_json(
-        episode_path / "memory_card_selection.json",
-        {
-            "episode_id": "episode-2026-05-12-01-peft",
-            "title": "PEFT papers with stale baselines",
-            "episode_type": "comparison",
-            "selected_cards": [],
-            "rejected_cards": [],
-            "missing_lens_candidates": [],
-            "citations": ["data/reviews/arxiv-2604.01694.json"],
-            "missing_inputs": [],
-        },
-    )
-    write_jsonl(root / "agent_jobs" / "manifests" / "memory-card-selections.jsonl", [memory_selection_job])
-    source_output = {
-        "episode_id": "episode-2026-05-12-01-peft",
-        "title": "PEFT papers with stale baselines",
-        "episode_type": "comparison",
-        "episode_angle": ANGLE,
-        "research_dossier_markdown": DOSSIER,
-        "recommended_upload_sources": [],
-        "citations": ["data/reviews/arxiv-2604.01694.json"],
-        "missing_inputs": [],
-    }
-    write_json(episode_path / "script.json", source_output)
-    bundle_path = episode_path / "notebooklm_bundle" / "research_dossier.md"
-    bundle_path.parent.mkdir(parents=True)
-    bundle_path.write_text(DOSSIER, encoding="utf-8")
-    handoff = render_notebooklm_handoff(source_job, source_output)
-    (bundle_path.parent / "HANDOFF.md").write_text(handoff, encoding="utf-8")
-    write_json(episode_path / "episode_angle.json", build_episode_angle_record(root, source_job, source_output))
-    write_jsonl(root / "agent_jobs" / "manifests" / "source-dossiers.jsonl", [source_job])
 
-    research_job = {
-        "job_id": "episode-2026-05-12-01-peft-research-ideas",
-        "kind": "research_ideas",
-        "episode_id": "episode-2026-05-12-01-peft",
-        "title": "PEFT papers with stale baselines",
-        "episode_type": "comparison",
-        "paper_ids": ["arxiv-2604.01694"],
-        "review_paths": ["data/reviews/arxiv-2604.01694.json"],
-        "episode_manifest_path": "episodes/2026-05-12/01_peft/manifest.json",
-        "source_output_path": "episodes/2026-05-12/01_peft/script.json",
-        "bundle_output_path": "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
-        "output_path": "episodes/2026-05-12/01_peft/research_ideas.json",
-        "research_ideas_markdown_path": "episodes/2026-05-12/01_peft/research_ideas.md",
-    }
-    research_output = {
-        "episode_id": "episode-2026-05-12-01-peft",
-        "title": "PEFT papers with stale baselines",
-        "episode_type": "comparison",
-        "ideas": [
-            {
-                "title": "Budget language as a claim diagnostic",
-                "seed_papers": ["arxiv-2604.01694"],
-                "research_question": (
-                    "When does comparison budget language carry an adaptation paper's claim?"
-                ),
-                "scenario": "A review table that compares adaptation claims across several papers.",
-                "why_it_is_interesting": (
-                    "It turns the review critique into a compact diagnostic for comparing adaptation claims."
-                ),
-                "serious_version": "Build a reusable claim-framing rubric across adaptation papers.",
-                "tractable_first_step": (
-                    "Tag five prior adaptation claims by whether budget language carries the argument."
-                ),
-                "project_shape": "quick_probe",
-                "estimated_effort": "tiny",
-                "priority": "primary",
-                "citations": [
-                    "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
-                    "data/reviews/arxiv-2604.01694.json",
-                ],
-            }
-        ],
-        "citations": [
-            "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
-            "data/reviews/arxiv-2604.01694.json",
-        ],
-        "missing_inputs": [],
-    }
-    write_json(episode_path / "research_ideas.json", research_output)
-    (episode_path / "research_ideas.md").write_text(
-        render_research_ideas_markdown(research_job, research_output),
-        encoding="utf-8",
-    )
-    write_jsonl(root / "agent_jobs" / "manifests" / "research-ideas.jsonl", [research_job])
+    for runtime_path in (
+        root / "agent_jobs" / "manifests",
+        root / "data" / "papers",
+        root / "data" / "reviews",
+        root / "logs",
+    ):
+        shutil.rmtree(runtime_path, ignore_errors=True)
+    for relative_path in (
+        "episode_selection.json",
+        "script.json",
+        "memory_card_selection.json",
+        "memory_update.json",
+    ):
+        (fixture.episode / relative_path).unlink(missing_ok=True)
 
-    memory_job = {
-        "job_id": "episode-2026-05-12-01-peft-promote-memory",
-        "kind": "promote_memory",
-        "episode_id": "episode-2026-05-12-01-peft",
-        "memory_note_path": "episodes/2026-05-12/01_peft/memory_note.md",
-        "bundle_output_path": "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
-        "output_path": "episodes/2026-05-12/01_peft/memory_update.json",
-    }
-    write_json(
-        episode_path / "memory_update.json",
-        {
-            "episode_id": "episode-2026-05-12-01-peft",
-            "updates": [],
-            "proposed_new_tags": [],
-            "no_update_reason": "The episode does not promote a reusable durable memory card yet.",
-            "citations": [
-                "episodes/2026-05-12/01_peft/memory_note.md",
-                "episodes/2026-05-12/01_peft/notebooklm_bundle/research_dossier.md",
-            ],
-        },
-    )
-    write_jsonl(root / "agent_jobs" / "manifests" / "memory-updates.jsonl", [memory_job])
-    return episode_path
+    if (root / "agent_jobs").exists() and not any((root / "agent_jobs").iterdir()):
+        (root / "agent_jobs").rmdir()
+    return fixture.episode, fixture
 
 
 class EpisodeAuditTest(unittest.TestCase):
-    def test_validate_episode_artifacts_warns_about_missing_audio_review(self):
+    def test_committed_capsule_validates_without_runtime_job_state(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            episode_path = write_valid_episode(root)
+            episode_path, _ = write_valid_committed_episode(root)
+
+            self.assertFalse((root / "agent_jobs" / "manifests").exists())
+            self.assertFalse((root / "data" / "papers").exists())
+            self.assertFalse((root / "data" / "reviews").exists())
+
+            report = validate_episode_artifacts(root, episode_path.relative_to(root))
+
+            self.assertEqual(report.status, "ok")
+            self.assertEqual(report.errors, [])
+            self.assertEqual(report.paper_count, 2)
+            self.assertEqual(len(report.warnings), 1)
+            self.assertIn("audio_review.json is missing", report.warnings[0])
+            self.assertNotIn("job", report.warnings[0])
+
+    def test_audit_episodes_validates_committed_capsule_without_runtime_job_state(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_valid_committed_episode(root)
+
+            reports = audit_episodes(root)
+
+            self.assertEqual(len(reports), 1)
+            self.assertEqual(reports[0].status, "ok")
+            self.assertEqual(reports[0].errors, [])
+            self.assertEqual(reports[0].paper_count, 2)
+
+    def test_audit_episodes_invalid_prior_manifest_does_not_contaminate_valid_repeat_history(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            valid_episode, _ = write_valid_committed_episode(root)
+            invalid_episode = root / "episodes" / "2026-07-09" / "01_incomplete"
+            write_json(
+                invalid_episode / "manifest.json",
+                {
+                    "episode_id": "episode-2026-07-09-01-incomplete",
+                    "title": "Incomplete episode",
+                    "episode_type": "frontier_ml_roundup",
+                    "paper_ids": [REVIEWED_PAPER_IDS[0]],
+                },
+            )
+
+            reports = audit_episodes(root)
+            direct_report = validate_episode_artifacts(root, valid_episode)
+
+            report_by_path = {report.episode_path: report for report in reports}
+            valid_report = report_by_path[valid_episode.relative_to(root).as_posix()]
+            invalid_report = report_by_path[invalid_episode.relative_to(root).as_posix()]
+            self.assertEqual(valid_report.status, "ok")
+            self.assertEqual(valid_report.errors, [])
+            self.assertEqual(valid_report.paper_count, 2)
+            self.assertEqual(len(valid_report.warnings), 1)
+            self.assertEqual(direct_report.status, "ok")
+            self.assertEqual(direct_report.errors, [])
+            self.assertEqual(invalid_report.status, "error")
+            self.assertTrue(any("audit/candidate_universe.json is missing" in error for error in invalid_report.errors))
+
+    def test_audit_episodes_non_object_manifest_is_isolated_to_its_report(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            valid_episode, _ = write_valid_committed_episode(root)
+            malformed_episode = root / "episodes" / "2026-07-09" / "01_malformed"
+            write_json(malformed_episode / "manifest.json", ["not", "an", "object"])
+
+            reports = audit_episodes(root)
+            direct_report = validate_episode_artifacts(root, valid_episode)
+
+            report_by_path = {report.episode_path: report for report in reports}
+            valid_report = report_by_path[valid_episode.relative_to(root).as_posix()]
+            malformed_report = report_by_path[malformed_episode.relative_to(root).as_posix()]
+            self.assertEqual(valid_report.status, "ok")
+            self.assertEqual(valid_report.errors, [])
+            self.assertEqual(direct_report.status, "ok")
+            self.assertEqual(direct_report.errors, [])
+            self.assertEqual(malformed_report.status, "error")
+            self.assertEqual(malformed_report.paper_count, 0)
+            self.assertTrue(any("manifest.json must contain an object" in error for error in malformed_report.errors))
+
+    def test_malformed_json_manifest_is_isolated_for_batch_and_direct_audit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            malformed_episode = root / "episodes" / "2026-07-09" / "01_malformed"
+            manifest_path = malformed_episode / "manifest.json"
+            manifest_path.parent.mkdir(parents=True, exist_ok=True)
+            manifest_path.write_text("{not-json", encoding="utf-8")
+
+            reports = audit_episodes(root)
+            direct_report = validate_episode_artifacts(root, malformed_episode)
+
+            self.assertEqual(len(reports), 1)
+            for report in (reports[0], direct_report):
+                self.assertEqual(report.status, "error")
+                self.assertEqual(report.paper_count, 0)
+                self.assertTrue(
+                    any(
+                        manifest_path.relative_to(root).as_posix() in error
+                        and "valid JSON" in error
+                        for error in report.errors
+                    ),
+                    report.errors,
+                )
+
+    def test_each_required_capsule_file_is_reported_when_missing(self) -> None:
+        missing_cases = (
+            ("candidate-universe", "audit/candidate_universe.json", "audit/candidate_universe.json"),
+            ("reviewed-papers", "audit/reviewed_papers.json", "audit/reviewed_papers.json"),
+            ("selection", "audit/episode_selection.json", "audit/episode_selection.json"),
+            ("receipt", "audit/run_receipt.json", "audit/run_receipt.json"),
+            *(
+                (
+                    f"review-{paper_id}",
+                    f"audit/reviews/{paper_id}.json",
+                    f"audit review for {paper_id}",
+                )
+                for paper_id in REVIEWED_PAPER_IDS
+            ),
+        )
+        for name, relative_path, expected_evidence in missing_cases:
+            with self.subTest(case=name), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                episode_path, _ = write_valid_committed_episode(root)
+                (episode_path / relative_path).unlink()
+
+                report = validate_episode_artifacts(root, episode_path)
+
+                self.assertEqual(report.status, "error")
+                self.assertTrue(
+                    any(expected_evidence in error for error in report.errors),
+                    report.errors,
+                )
+
+    def test_corrupt_committed_review_names_the_durable_evidence(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            episode_path, _ = write_valid_committed_episode(root)
+            paper_id = REVIEWED_PAPER_IDS[0]
+            review_path = episode_path / "audit" / "reviews" / f"{paper_id}.json"
+            review_path.write_text("{not-json", encoding="utf-8")
+
+            report = validate_episode_artifacts(root, episode_path)
+
+            self.assertEqual(report.status, "error")
+            self.assertTrue(
+                any(f"audit review for {paper_id}" in error and "valid JSON" in error for error in report.errors),
+                report.errors,
+            )
+
+    def test_manifest_selection_order_mismatch_fails_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            episode_path, _ = write_valid_committed_episode(root)
+            manifest_path = episode_path / "manifest.json"
+            manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+            manifest["paper_ids"] = list(reversed(manifest["paper_ids"]))
+            write_json(manifest_path, manifest)
+
+            report = validate_episode_artifacts(root, episode_path)
+
+            self.assertEqual(report.status, "error")
+            self.assertEqual(report.paper_count, 0)
+            self.assertTrue(
+                any(
+                    "manifest paper_ids must exactly equal selection selected IDs in order" in error
+                    for error in report.errors
+                ),
+                report.errors,
+            )
+
+    def test_fifo_durable_selection_returns_non_regular_error_without_blocking(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            episode_path, _ = write_valid_committed_episode(root)
+            selection_path = episode_path / "audit" / "episode_selection.json"
+            selection_path.unlink()
+            os.mkfifo(selection_path)
+
+            command = [
+                sys.executable,
+                "-c",
+                (
+                    "import json, sys; "
+                    "from pathlib import Path; "
+                    "from paper_radio.episodes.audit import validate_episode_artifacts; "
+                    "report = validate_episode_artifacts(Path(sys.argv[1]), sys.argv[2]); "
+                    "print(json.dumps(report.to_dict()))"
+                ),
+                str(root),
+                episode_path.relative_to(root).as_posix(),
+            ]
+            try:
+                completed = subprocess.run(
+                    command,
+                    check=True,
+                    capture_output=True,
+                    text=True,
+                    timeout=2,
+                )
+            except subprocess.TimeoutExpired:
+                self.fail("validate_episode_artifacts blocked while reading a FIFO selection")
+
+            report = json.loads(completed.stdout)
+            self.assertEqual(report["status"], "error")
+            self.assertEqual(report["paper_count"], 0)
+            self.assertTrue(
+                any(
+                    "audit/episode_selection.json must be a regular file" in error
+                    for error in report["errors"]
+                ),
+                report["errors"],
+            )
+
+    def test_large_valid_durable_selection_preserves_selected_paper_count(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            episode_path, _ = write_valid_committed_episode(
+                root,
+                selection_rationale=(
+                    "This evidence-backed comparison remains concrete and editorially useful. "
+                    * 20_000
+                ),
+            )
+
+            self.assertGreater(
+                (episode_path / "audit" / "episode_selection.json").stat().st_size,
+                1024 * 1024,
+            )
+            self.assertEqual(
+                validate_audit_capsule(root, episode_path.relative_to(root)),
+                [],
+            )
 
             report = validate_episode_artifacts(root, episode_path)
 
             self.assertEqual(report.status, "ok")
             self.assertEqual(report.errors, [])
-            self.assertIn("audio_review.json is missing", report.warnings[0])
+            self.assertEqual(report.paper_count, 2)
 
-    def test_validate_episode_artifacts_accepts_audio_review_template(self):
+    def test_malformed_manifest_paper_ids_fail_closed(self) -> None:
+        for malformed in (
+            None,
+            "arxiv-2607.00001",
+            {"paper": "arxiv-2607.00001"},
+            [True],
+            ["arxiv-2607.00001", "arxiv-2607.00001"],
+        ):
+            with self.subTest(value=malformed), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                episode_path, _ = write_valid_committed_episode(root)
+                manifest_path = episode_path / "manifest.json"
+                manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+                manifest["paper_ids"] = malformed
+                write_json(manifest_path, manifest)
+
+                report = validate_episode_artifacts(root, episode_path)
+
+                self.assertEqual(report.status, "error")
+                self.assertEqual(report.paper_count, 0)
+                self.assertTrue(any("manifest" in error and "paper_ids" in error for error in report.errors))
+
+    def test_missing_downstream_committed_artifact_remains_an_error(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            episode_path = write_valid_episode(root)
+            episode_path, _ = write_valid_committed_episode(root)
+            (episode_path / "episode_angle.json").unlink()
+
+            report = validate_episode_artifacts(root, episode_path)
+
+            self.assertEqual(report.status, "error")
+            self.assertEqual(report.paper_count, 2)
+            self.assertTrue(any("episode_angle.json is missing" in error for error in report.errors), report.errors)
+
+    def test_repeat_policy_validation_is_preserved(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            prior_episode, _ = write_valid_committed_episode(root, slug="00_prior_frontier_ml_roundup")
+            episode_path, _ = write_valid_committed_episode(root)
+            (prior_episode / "episode_angle.json").unlink()
+
+            prior_report = validate_episode_artifacts(root, prior_episode)
+            report = validate_episode_artifacts(root, episode_path)
+
+            self.assertEqual(prior_report.paper_count, 2)
+            self.assertTrue(any("episode_angle.json is missing" in error for error in prior_report.errors))
+            self.assertEqual(report.status, "error")
+            self.assertTrue(
+                any("repeated papers without repeat_paper_policy" in error for error in report.errors),
+                report.errors,
+            )
+
+    def test_zero_count_prior_episode_identity_does_not_contaminate_repeat_history(self) -> None:
+        for episode_id in (None, "   "):
+            with self.subTest(episode_id=episode_id), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                prior_episode, _ = write_valid_committed_episode(
+                    root,
+                    slug="00_prior_frontier_ml_roundup",
+                )
+                episode_path, _ = write_valid_committed_episode(root)
+                prior_manifest_path = prior_episode / "manifest.json"
+                prior_manifest = json.loads(prior_manifest_path.read_text(encoding="utf-8"))
+                if episode_id is None:
+                    prior_manifest.pop("episode_id")
+                else:
+                    prior_manifest["episode_id"] = episode_id
+                write_json(prior_manifest_path, prior_manifest)
+
+                prior_report = validate_episode_artifacts(root, prior_episode)
+                report = validate_episode_artifacts(root, episode_path)
+
+                self.assertEqual(prior_report.paper_count, 0)
+                self.assertTrue(any("manifest is missing episode_id" in error for error in prior_report.errors))
+                self.assertFalse(
+                    any("repeated papers without repeat_paper_policy" in error for error in report.errors),
+                    report.errors,
+                )
+
+    def test_validate_episode_artifacts_requires_audio_review_when_requested(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            episode_path, _ = write_valid_committed_episode(root)
+
+            report = validate_episode_artifacts(root, episode_path, require_audio_review=True)
+
+            self.assertEqual(report.status, "error")
+            self.assertTrue(any("audio_review.json is missing" in error for error in report.errors))
+            self.assertEqual(report.warnings, [])
+
+    def test_validate_episode_artifacts_accepts_audio_review_template(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            episode_path, _ = write_valid_committed_episode(root)
             write_audio_review_template(root, episode_path)
 
             report = validate_episode_artifacts(root, episode_path)
 
             self.assertEqual(report.status, "ok")
+            self.assertEqual(report.paper_count, 2)
             self.assertEqual(report.warnings, [])
 
 

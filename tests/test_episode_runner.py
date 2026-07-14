@@ -718,6 +718,42 @@ These papers are useful but incomplete. The listener should ask which comparison
                 ],
             )
 
+    def test_daily_episode_run_does_not_record_selected_reviews_twice(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            paper_ids = ["arxiv-2604.01694"]
+            self._write_episode_manifest(root, paper_ids)
+            self._write_substantive_review(root, paper_ids[0])
+            self._write_review_manifest(root, paper_ids)
+            self._write_valid_episode_outputs(root, paper_ids)
+
+            recorder = AgentUsageRecorder(root)
+            with (
+                activate_agent_usage(recorder),
+                patch(
+                    "paper_radio.episodes.runner.run_job",
+                    side_effect=AssertionError("fully resumed episode should not execute jobs"),
+                ),
+            ):
+                commands = run_episode(
+                    "episodes/2026-05-12/01_peft",
+                    "codex",
+                    root=root,
+                    reviews_already_recorded=True,
+                )
+
+            records = load_jsonl(recorder.usage_log_path)
+            self.assertEqual(commands, [])
+            self.assertEqual(
+                [record["kind"] for record in records],
+                [
+                    "memory_card_selection",
+                    "source_dossier",
+                    "research_ideas",
+                    "promote_memory",
+                ],
+            )
+
     def test_nested_episode_validation_does_not_reclassify_executed_review_as_reused(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

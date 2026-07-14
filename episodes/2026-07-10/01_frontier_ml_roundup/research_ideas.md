@@ -8,91 +8,89 @@
 
 ## Ideas
 
-### 1. Selective Tail Control for Diffusion Samplers
+### 1. Tail-Risk Contracts for Learned Dynamics
 
 - Seed papers: `arxiv-2607.08757`
 - Priority: primary
 - Project shape: ambitious_direction
 - Estimated effort: large
-- Research question: Can a diffusion sampler use an online trajectory-risk certificate to trigger projection, drift taming, or step-size reduction only near unstable regions, while guaranteeing bounded tail moments and preserving nominal sample quality?
-- Scenario: A production image or video diffusion service uses an explicit reverse-time sampler. Most trajectories remain ordinary, but rare score errors can create explosive steps; always-on clipping is safe but may distort difficult, high-detail samples.
-- Why it is interesting: Average score accuracy and ordinary sample quality can coexist with rare numerical catastrophes, while blunt stabilization can erase useful variation. A selective controller would connect numerical analysis, learned uncertainty, and production sampling in a way that treats tail safety as an operational objective rather than a post hoc metric.
-- Serious version: Design a sampler-controller architecture that jointly learns a score model and a trajectory-risk certificate, then selects among ordinary stepping, adaptive step reduction, drift taming, and projection at runtime. The theoretical target is a grid-uniform moment or Wasserstein guarantee under an approximate rather than perfectly known safe set, together with bounds on the bias introduced by selective intervention. The systems target is to show that the controller reduces extreme numerical failures in realistic pixel- and latent-space diffusion models without paying the quality cost of unconditional clipping.
-- Tractable first step: Instrument an open pretrained image diffusion model across many seeds and schedules, including both natural trajectories and mild controlled score perturbations. Train a held-out risk head to predict extreme next-step norm growth, then compare selective projection or step reduction with no control and always-on projection on tail quantiles, empirical Wasserstein error, FID or CLIP quality, and runtime.
+- Research question: Can learned vector fields and numerical solvers share a verifiable tail-risk contract that guarantees moment stability without requiring a known bounded data support?
+- Scenario: A diffusion or flow model samples images, molecules, or physical states whose distribution is effectively unbounded. A learned Lyapunov critic identifies regions where the model's drift and the solver's update rule jointly threaten moment stability, and the sampler responds through adaptive stepping, drift taming, or a minimally invasive correction.
+- Why it is interesting: Learned continuous dynamics are deployed through discrete numerical algorithms, yet the model and solver are usually trained and certified separately. A shared stability contract could provide a reusable safety primitive for diffusion models, neural ODEs, learned simulators, and other systems where rare numerical excursions dominate consequential risk.
+- Serious version: Develop a solver-aware training and certification framework in which the model supplies a computable stability certificate over both typical and adversarially discovered tail states. Prove Wasserstein or moment bounds for explicit adaptive samplers under realistic approximation error, then test whether the contract prevents rare catastrophic trajectories in conventionally trained image and molecular models while preserving sample quality and speed.
+- Tractable first step: Add a learned Lyapunov critic and adaptive drift-taming rule to a small conventionally trained diffusion model, search for dangerous states without directly initializing evaluation chains inside them, and compare natural endpoint quantiles and empirical moments with an unchanged sampler across several random seeds.
 - Citations:
   - `episodes/2026-07-10/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md`
-  - `data/reviews/arxiv-2607.08757.json`
+  - `episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08757.json`
 
-### 2. Commit-Before-Observe Oversight
+### 2. Capability Leases for Modular Models
 
-- Seed papers: `arxiv-2607.08066`, `arxiv-2607.08173`
+- Seed papers: `arxiv-2607.08077`
 - Priority: primary
 - Project shape: ambitious_direction
 - Estimated effort: large
-- Research question: Can an oversight protocol reduce strategic manipulation by making an agent commit to an action and its evidence before learning which randomized internal or external audit will be applied?
-- Scenario: A tool-using agent proposes a consequential code, finance, or moderation action. The controller freezes the proposal and an associated evidence record, then secretly samples an audit such as a policy checker, cross-family fact-checker, activation probe, or weight-perturbation test before allowing execution.
-- Why it is interesting: Oversight channels become attacker-controlled communication surfaces when agents know exactly what monitors will see, while aggressive audits can themselves change the behavior under inspection. Delayed randomization offers a concrete protocol primitive for separating evidence generation from adaptation to the evaluator.
-- Serious version: Develop a two-phase commit-before-observe oversight architecture. The agent first produces an immutable action proposal and sealed evidence; a controller then samples from a hidden audit distribution and makes the execution decision without permitting the agent to rewrite the audited object. Analyze the protocol as a game between a strategic agent and a budgeted auditor, including when randomization deters persuasion, when perturbative probes manufacture false evidence, and how many audit families are needed. Implement it with open-weight agents and sandboxed tools, measuring harmful approval, benign rejection, audit cost, and adaptation across repeated interactions.
-- Tractable first step: Use one open-weight agent on a small set of sandboxed software and transaction tasks. Freeze each proposed action before randomly selecting one of three post-commit audits, and compare the resulting approval errors with a public-scratchpad monitor and a fixed known audit under matched token and retry budgets.
+- Research question: Can removable capability modules be turned into enforceable, revocable capability leases rather than merely producing domain-specific changes in language-model loss?
+- Scenario: One foundation model serves analysts with different permissions for biological, cybersecurity, and general assistance. Sensitive modules are encrypted and loaded only inside an attested serving process; routing decisions are authorization-bound, logged, and revocable, while the core model remains useful without those modules.
+- Why it is interesting: Organizations increasingly want one model to support users with different privileges, but current model access controls operate mostly around an indivisible checkpoint. Capability-bearing modules could make least privilege, revocation, and auditability architectural properties—if capability leakage and serving integrity can be controlled together.
+- Serious version: Co-design modular pretraining, isolated module storage, authenticated routing, serving-time attestation, and adaptation controls as an end-to-end least-privilege architecture. Evaluate both utility and capability leakage under prompt attacks, malicious adapters, routing manipulation, extraction attempts, checkpoint access, and post-training, using task-level harmful-capability measures rather than corpus loss alone.
+- Tractable first step: Train a modest open model with two routed capability modules, place module activation behind a signed authorization interface, and measure whether unauthorized task success can be recovered through prompting, small adapters, routing tampering, or information retained in the core model.
 - Citations:
   - `episodes/2026-07-10/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md`
-  - `data/reviews/arxiv-2607.08066.json`
-  - `data/reviews/arxiv-2607.08173.json`
+  - `episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08077.json`
 
-### 3. Disclosure-Robust Active Triage
+### 3. Ask Now or Warn Now?
 
 - Seed papers: `arxiv-2607.08625`
 - Priority: primary
 - Project shape: focused_project
 - Estimated effort: medium
-- Research question: Can a conversational triage policy choose questions that minimize worst-case clinical decision regret across patient disclosure strategies, without achieving robustness through blanket over-triage?
-- Scenario: A symptom-checking assistant has a short question budget and encounters patients who are anxious, terse, dismissive, low-literacy, uncertain about recall, or focused on a preferred outcome. The latent clinical case is fixed, but clinically relevant evidence arrives through different disclosure processes.
-- Why it is interesting: Communication differences are consequential partly because they change which evidence a decision-maker obtains. A policy that actively closes evidence gaps could improve safety and access without treating every atypical communication style as a reason to escalate care.
-- Serious version: Model conversational triage as robust active evidence acquisition in a partially observed decision process. Separate latent clinical state from the disclosure channel, and learn a question policy whose objective combines worst-case under-triage regret, over-triage cost, patient burden, and abandonment risk. Evaluate whether the policy learns targeted confirmation strategies that recover decisive facts across communication patterns, first in controlled simulation, then in retrospective conversation replay and a prospective shadow study with clinician adjudication.
-- Tractable first step: Build a controlled simulator from public clinician-labelled vignettes in which the same latent facts are revealed under several disclosure policies. Compare a static questionnaire, an expected-information-gain policy, and a distributionally robust question policy under fixed turn budgets, scoring urgency error, missing-critical-fact rate, question burden, and calibration separately.
+- Research question: Can a high-stakes conversational agent optimize each question against the user's probability of abandoning the interaction, rather than treating information gain and completion as independent objectives?
+- Scenario: A mobile symptom checker must decide after each patient message whether to ask another diagnostic question, give an immediate safety-net warning, recommend escalation, or stop. The user's dropout hazard varies with urgency, literacy, anxiety, question burden, and prior conversational experience.
+- Why it is interesting: In many medical, benefits, legal-aid, and crisis-support interfaces, the dominant failure is not a wrong final answer but the absence of any answer because the user leaves. Treating engagement as part of the safety objective could fundamentally change optimal questioning and escalation policies.
+- Serious version: Formulate abandonment-aware triage as a risk-sensitive sequential decision problem with asymmetric under-triage costs, uncertain patient state, persona-dependent dropout, and an explicit option to escalate early. Learn and prospectively evaluate policies on real consented conversations with clinician adjudication, comparing safety, completion, question burden, and subgroup outcomes against fixed-length and information-gain-only interviews.
+- Tractable first step: Build an offline replay environment from clinician-labeled vignettes and an empirically calibrated range of dropout hazards, then compare fixed five-question interviews with policies that trade expected diagnostic value against the cost of losing the user before any recommendation is delivered.
 - Citations:
   - `episodes/2026-07-10/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md`
-  - `data/reviews/arxiv-2607.08625.json`
+  - `episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08625.json`
 
-### 4. Post-Selection-Valid Mechanism Discovery
+### 4. Audit Back-Action Curves
 
-- Seed papers: `arxiv-2607.08349`, `arxiv-2607.08173`
+- Seed papers: `arxiv-2607.08066`, `arxiv-2607.08173`
 - Priority: primary
 - Project shape: focused_project
 - Estimated effort: medium
-- Research question: Can mechanistic-interpretability claims retain finite-sample validity when the circuit, perturbation direction, strength, metric, and threshold are all selected adaptively during exploration?
-- Scenario: A white-box auditing team searches over activation-patching circuits and checkpoint-difference directions, inspects intermediate results, changes its leak detector and intervention distribution, and eventually wants to certify a small set of discovered mechanisms.
-- Why it is interesting: Interpretability is usually exploratory, but its statistical guarantees are often written as if the winning mechanism and score were declared in advance. A valid adaptive-discovery layer would make certified claims usable in real scientific workflows and expose the actual price of searching for a compelling mechanism.
-- Serious version: Create a post-selection-valid discovery protocol backed by a machine-readable claim ledger. Every adaptive choice of candidate mechanism, intervention distribution, score, and threshold consumes statistical evidence through e-values, alpha wealth, reusable holdouts, or simultaneous confidence sequences. Prove guarantees for the final selected claims under adaptive intervention sampling and adaptive hypothesis generation, characterize the power cost of different exploration policies, and integrate the protocol into an interpretability toolkit so that a claimed certificate includes the full selection history rather than only the final estimand.
-- Tractable first step: Run two public white-box workflows—activation-patching circuit search and checkpoint-direction secret elicitation—with every candidate and metric choice logged. Compare naive final intervals, a strict discovery/confirmation split, and an online e-value or alpha-investing protocol on false certifications and sample cost across repeated seeded searches.
+- Research question: Can an audit quantify when its own intervention reveals a pre-existing model property versus manufacturing the evidence it is meant to detect?
+- Scenario: A pre-deployment auditor may expose scratchpads, add prefills, perturb weights, amplify task vectors, or solicit repeated justifications. Each intervention produces more observable evidence but may also create persuasion, disclosure, or incoherence that the unmodified system did not possess.
+- Why it is interesting: Auditing powerful systems is an intervention, not passive observation. Without a theory of measurement back-action, stronger elicitation can simultaneously increase detection and false evidence, making both positive findings and reassuring null results hard to interpret.
+- Serious version: Develop a causal measurement framework for audit back-action using intervention dose-response, behavioral preservation, target specificity, orthogonal negative controls, and replication across observation channels. Establish identifiability conditions and calibrated decision rules, then evaluate them on planted model organisms, naturally emerging failures, and blinded audits where the target behavior is unknown.
+- Tractable first step: On a small open model, compare semantically aligned and norm- or length-matched orthogonal interventions across both text-channel and weight-space audits. Plot disclosure or policy-violation gains against degradation of unrelated behavior to test whether a target-specific signal can be distinguished from generic disruption or added opportunities to emit the target.
 - Citations:
   - `episodes/2026-07-10/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md`
-  - `data/reviews/arxiv-2607.08349.json`
-  - `data/reviews/arxiv-2607.08173.json`
+  - `episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08066.json`
+  - `episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08173.json`
 
-### 5. Disagreement Maps for External-Audit Routing
+### 5. Query-Trace Tomography
 
-- Seed papers: `arxiv-2607.08535`, `arxiv-2607.08256`
+- Seed papers: `arxiv-2607.08233`
 - Priority: secondary
 - Project shape: quick_probe
-- Estimated effort: small
-- Research question: Do family-conditioned disagreement patterns identify cases where evaluator consensus is untrustworthy well enough to route a scarce external-audit budget?
-- Scenario: An LLM leaderboard or TTS candidate selector has several cheap model evaluators, some sharing training lineages or error modes, and a limited budget for human comparison, expert listening, or another domain-grounded arbiter.
-- Why it is interesting: More evaluators do not necessarily create more independent evidence. If the structure of disagreement can reveal correlated blind spots, evaluation systems could spend costly human or expert attention on the cases where machine consensus is least informative instead of auditing uniformly.
-- Serious version: Estimate a disagreement map whose nodes are evaluators and whose edges capture conditional error dependence, ranking reversals, and shared bias responses. Use the map to build an abstaining decision rule that routes examples to an external arbiter when apparent consensus is likely to come from correlated blind spots. The broader study would test whether the routing rule transfers between pairwise text judging and speech selection, adapts as evaluator versions change, and reduces decision error at a fixed human-audit cost.
-- Tractable first step: On a public pairwise-judgment dataset with human labels, collect predictions from several accessible judges and compare vote entropy, cross-family rank flips, and residual-correlation clusters as predictors of unanimous-but-wrong decisions. Simulate which routing signal prevents the most errors under small audit budgets.
+- Estimated effort: tiny
+- Research question: Do the experiments a model proposes reveal its implicit hypothesis class well enough to predict concept-learning failures before its final answers fail?
+- Scenario: A visual concept learner proposes new scenes to distinguish candidate rules, including cases where the true rule lies outside the benchmark designer's grammar. An inverse model infers what distinctions the learner appears to believe are possible from its sequence of proposed experiments.
+- Why it is interesting: An agent's chosen experiment is a behavioral trace of what distinctions it considers plausible. Recovering that latent hypothesis space could make active learners easier to diagnose and supervise even when their natural-language explanations are unreliable.
+- Serious version: Create query-trace tomography methods that reconstruct an agent's effective hypothesis space from interventions rather than verbal explanations. Use the reconstruction to detect misspecification, separate perceptual from conceptual uncertainty, and drive a meta-controller that proposes experiments informative under both the agent's apparent beliefs and a broader external hypothesis family.
+- Tractable first step: Collect query sequences from several VLMs on a compact visual-rule suite, fit simple surrogate posteriors from those queries, and test whether surrogate mismatch predicts rule-recovery errors on held-out and deliberately out-of-grammar concepts better than answer confidence does.
 - Citations:
   - `episodes/2026-07-10/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md`
-  - `data/reviews/arxiv-2607.08535.json`
-  - `data/reviews/arxiv-2607.08256.json`
+  - `episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08233.json`
 
 ## Local Provenance
 
 - `episodes/2026-07-10/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md`
-- `data/reviews/arxiv-2607.08757.json`
-- `data/reviews/arxiv-2607.08625.json`
-- `data/reviews/arxiv-2607.08535.json`
-- `data/reviews/arxiv-2607.08349.json`
-- `data/reviews/arxiv-2607.08256.json`
-- `data/reviews/arxiv-2607.08173.json`
-- `data/reviews/arxiv-2607.08066.json`
+- `episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08757.json`
+- `episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08077.json`
+- `episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.07946.json`
+- `episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08625.json`
+- `episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08233.json`
+- `episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08066.json`
+- `episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08173.json`

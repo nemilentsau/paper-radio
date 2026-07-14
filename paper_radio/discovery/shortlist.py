@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Any
 
 from paper_radio.agents.contracts import manifest_path_for_kind
+from paper_radio.core.identifiers import validate_run_date
 from paper_radio.core.io import read_json, upsert_jsonl_by_key
 from paper_radio.core.paths import project_relative, resolve_project_path
 
@@ -41,6 +42,8 @@ def write_candidate_shortlist_job_manifest(
     candidate_path: Path,
     max_selected: int = DEFAULT_SHORTLIST_LIMIT,
     episode_type: str = "frontier_ml_roundup",
+    *,
+    identity_date: str | None = None,
 ) -> CandidateShortlistPlan:
     if max_selected < 1 or max_selected > DEFAULT_SHORTLIST_LIMIT:
         raise ValueError(f"max_selected must be between 1 and {DEFAULT_SHORTLIST_LIMIT}")
@@ -52,7 +55,11 @@ def write_candidate_shortlist_job_manifest(
         if not isinstance(candidate, dict):
             raise ValueError(f"Expected candidate object in {resolved_candidate_path}")
     relative_candidate_path = project_relative(root, resolved_candidate_path)
-    run_date = _run_date_from_candidate_path(resolved_candidate_path)
+    run_date = (
+        validate_run_date(identity_date)
+        if identity_date is not None
+        else _run_date_from_candidate_path(resolved_candidate_path)
+    )
     source_name = resolved_candidate_path.stem
     output_path = f"data/triage/shortlists/{run_date}/{source_name}.json"
     job_id = f"candidate-shortlist-{run_date}-{source_name}"

@@ -1,0 +1,301 @@
+[
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.08173",
+    "authors": [
+      "Jack Hopkins",
+      "Dipika Khullar",
+      "Fabien Roger"
+    ],
+    "categories": [
+      "cs.AI"
+    ],
+    "full_text_sha256": "13d31ffae526f9ea636e1833f07ccfbabd9399dee76e975f04bf581239aa95f9",
+    "paper_id": "arxiv-2607.08173",
+    "pdf_sha256": "11e8ad94c8b1531bbf87eec141d99de0772aa7d47a69c74bce5843873f833f79",
+    "pdf_url": "https://arxiv.org/pdf/2607.08173",
+    "review_path": "reviews/arxiv-2607.08173.json",
+    "review_status": "reused",
+    "source": "arxiv",
+    "source_id": "2607.08173",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.08173@sha256:11e8ad94c8b1531bbf87eec141d99de0772aa7d47a69c74bce5843873f833f79",
+    "submitted_at": "2026-07-09T07:19:05Z",
+    "title": "Overthinking: Amplifying Reasoning Weights to Extract Learned Secrets",
+    "updated_at": "2026-07-09T07:19:05Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.08066",
+    "authors": [
+      "Jennifer Za",
+      "Julija Bainiaksina",
+      "Nikita Ostrovsky",
+      "Tanush Chopra",
+      "Victoria Krakovna"
+    ],
+    "categories": [
+      "cs.AI",
+      "cs.LG"
+    ],
+    "full_text_sha256": "d3b839291bcaecd5df558c0aa551a85c13276d11e2830aad5db7bfe2a6036b50",
+    "paper_id": "arxiv-2607.08066",
+    "pdf_sha256": "f22075f04c845a5062e51bfe8ee56150a3cad92eaef0bc2ed2c0e42ada2269a9",
+    "pdf_url": "https://arxiv.org/pdf/2607.08066",
+    "review_path": "reviews/arxiv-2607.08066.json",
+    "review_status": "reused",
+    "source": "arxiv",
+    "source_id": "2607.08066",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.08066@sha256:f22075f04c845a5062e51bfe8ee56150a3cad92eaef0bc2ed2c0e42ada2269a9",
+    "submitted_at": "2026-07-09T02:48:36Z",
+    "title": "Persuasion Attacks Can Decrease Effectiveness of CoT Monitoring",
+    "updated_at": "2026-07-09T02:48:36Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.08733",
+    "authors": [
+      "Shreyas Subramanian",
+      "Adewale Akinfaderin",
+      "Akarsha Sehwag"
+    ],
+    "categories": [
+      "cs.LG"
+    ],
+    "full_text_sha256": "357b8d7f99d0d03f7e37da6dd615163174cd7d1ed75a92cce5c556d92c13b12c",
+    "paper_id": "arxiv-2607.08733",
+    "pdf_sha256": "80f464bc99170c5597e3b75bbbedbc523f0013d2a88379cf537a480f19b7e840",
+    "pdf_url": "https://arxiv.org/pdf/2607.08733",
+    "review_path": "reviews/arxiv-2607.08733.json",
+    "review_status": "reused",
+    "source": "arxiv",
+    "source_id": "2607.08733",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.08733@sha256:80f464bc99170c5597e3b75bbbedbc523f0013d2a88379cf537a480f19b7e840",
+    "submitted_at": "2026-07-09T17:35:00Z",
+    "title": "Super Weights in LLMs and the Failure of Selective Training",
+    "updated_at": "2026-07-09T17:35:00Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.08256",
+    "authors": [
+      "Taehyung Yu",
+      "Seongjae Kang"
+    ],
+    "categories": [
+      "cs.CL",
+      "cs.AI",
+      "cs.LG",
+      "cs.SD"
+    ],
+    "full_text_sha256": "e43fcde6f67d143bb579d5e9b337966925d1d736e760bcc02e39483fa7d6eca6",
+    "paper_id": "arxiv-2607.08256",
+    "pdf_sha256": "98cb07ab642daada941cb6ddcc260290dfc181aec5ddc3fb29fc66438bc8b287",
+    "pdf_url": "https://arxiv.org/pdf/2607.08256",
+    "review_path": "reviews/arxiv-2607.08256.json",
+    "review_status": "reused",
+    "source": "arxiv",
+    "source_id": "2607.08256",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.08256@sha256:98cb07ab642daada941cb6ddcc260290dfc181aec5ddc3fb29fc66438bc8b287",
+    "submitted_at": "2026-07-09T09:01:03Z",
+    "title": "Best-of-$N$ TTS Evaluation is Confounded by ASR Family Alignment",
+    "updated_at": "2026-07-09T09:01:03Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.08625",
+    "authors": [
+      "João Matos",
+      "Olivia Buege",
+      "Donny Cheung",
+      "Gary S. Collins",
+      "Paula Dhiman",
+      "Nan Li",
+      "Bingyu Mao",
+      "Benjamin W. Nelson",
+      "Michail Ouroutzoglou",
+      "Paul Varghese",
+      "Jonathan Amar"
+    ],
+    "categories": [
+      "cs.AI",
+      "cs.CL"
+    ],
+    "full_text_sha256": "0b2529e5de531c8b1c94d849adf74550265cf7e6032030fa69ad4006c8a1c6f3",
+    "paper_id": "arxiv-2607.08625",
+    "pdf_sha256": "1de90de4ed351adf1040d3b3ebc589222f949b2ffbd2cf49fcf32ba8abbd9f97",
+    "pdf_url": "https://arxiv.org/pdf/2607.08625",
+    "review_path": "reviews/arxiv-2607.08625.json",
+    "review_status": "reused",
+    "source": "arxiv",
+    "source_id": "2607.08625",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.08625@sha256:1de90de4ed351adf1040d3b3ebc589222f949b2ffbd2cf49fcf32ba8abbd9f97",
+    "submitted_at": "2026-07-09T15:56:55Z",
+    "title": "The complexities of patient-centred conversational artificial intelligence",
+    "updated_at": "2026-07-09T15:56:55Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.07946",
+    "authors": [
+      "Wenqi Huang",
+      "Charley Lee",
+      "Leonard Tng",
+      "Serena Ge"
+    ],
+    "categories": [
+      "cs.SE",
+      "cs.LG"
+    ],
+    "full_text_sha256": "bac0cd85fefb945706a21e1a6c402fc79f34a57adb178d0d613482dbe3cbf8fe",
+    "paper_id": "arxiv-2607.07946",
+    "pdf_sha256": "1d988c90737299c6d844694ba967ff63f4e2aa13c66be20b97b8fa4bd89754ce",
+    "pdf_url": "https://arxiv.org/pdf/2607.07946",
+    "review_path": "reviews/arxiv-2607.07946.json",
+    "review_status": "reused",
+    "source": "arxiv",
+    "source_id": "2607.07946",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.07946@sha256:1d988c90737299c6d844694ba967ff63f4e2aa13c66be20b97b8fa4bd89754ce",
+    "submitted_at": "2026-07-08T21:45:34Z",
+    "title": "DeepSWE: Measuring Frontier Coding Agents on Original, Long-Horizon Engineering Tasks",
+    "updated_at": "2026-07-08T21:45:34Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.08233",
+    "authors": [
+      "Sophia Koehler",
+      "Antonia Wüst",
+      "Inga Ibs",
+      "Wasu Top Piriyakulkij",
+      "Wolfgang Stammer",
+      "Constantin Rothkopf",
+      "Kevin Ellis",
+      "Kristian Kersting"
+    ],
+    "categories": [
+      "cs.AI",
+      "cs.CV"
+    ],
+    "full_text_sha256": "df2ac8a23b3889b06521a481fb1e382a94373c06bb0ebd258917b88484a18af1",
+    "paper_id": "arxiv-2607.08233",
+    "pdf_sha256": "deef5296ef13bcb64f16233bce1b885cea431bbee386be54069c85ad713f5baa",
+    "pdf_url": "https://arxiv.org/pdf/2607.08233",
+    "review_path": "reviews/arxiv-2607.08233.json",
+    "review_status": "reused",
+    "source": "arxiv",
+    "source_id": "2607.08233",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.08233@sha256:deef5296ef13bcb64f16233bce1b885cea431bbee386be54069c85ad713f5baa",
+    "submitted_at": "2026-07-09T08:29:23Z",
+    "title": "Playing ZendoWorld: Challenging AI Agents on Active Visual Concept Induction",
+    "updated_at": "2026-07-09T08:29:23Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.08077",
+    "authors": [
+      "Ethan Roland",
+      "Murat Cubuktepe",
+      "Erick Martinez",
+      "Stijn Servaes",
+      "Keenan Pepper",
+      "Mike Vaiana",
+      "Diogo Schwerz de Lucena",
+      "Judd Rosenblatt",
+      "Addie Foote",
+      "Cem Anil",
+      "Alex Cloud"
+    ],
+    "categories": [
+      "cs.LG"
+    ],
+    "full_text_sha256": "976aecfa89db28adcddbd375106de8ee55b8f73c2d86170d3a67704964b4147a",
+    "paper_id": "arxiv-2607.08077",
+    "pdf_sha256": "959ac837af0b066871c6576e4b31f388a68a51995cebebcc47ec8d69e2ba381b",
+    "pdf_url": "https://arxiv.org/pdf/2607.08077",
+    "review_path": "reviews/arxiv-2607.08077.json",
+    "review_status": "reused",
+    "source": "arxiv",
+    "source_id": "2607.08077",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.08077@sha256:959ac837af0b066871c6576e4b31f388a68a51995cebebcc47ec8d69e2ba381b",
+    "submitted_at": "2026-07-09T03:12:44Z",
+    "title": "Modular Pretraining Enables Access Control",
+    "updated_at": "2026-07-09T03:12:44Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.08003",
+    "authors": [
+      "Sutanay Choudhury",
+      "Anwesha Banerjee",
+      "Udishnu Sanyal",
+      "Jorin Dawidowicz",
+      "Chiezugolum Ijeoma Odilinye",
+      "Jesun Firoz",
+      "Liney Arnadottir",
+      "Simone Raugei",
+      "Johannes Lercher",
+      "Arnab Dutta"
+    ],
+    "categories": [
+      "physics.chem-ph",
+      "cs.AI"
+    ],
+    "full_text_sha256": "ecaf3f9a618faab58d694351c4315d2b3188c690f45e5762170555fcf9094676",
+    "paper_id": "arxiv-2607.08003",
+    "pdf_sha256": "425706856c25d573f7323a88f8296045e21cb3dd617435d8a964ed2813e5cb3a",
+    "pdf_url": "https://arxiv.org/pdf/2607.08003",
+    "review_path": "reviews/arxiv-2607.08003.json",
+    "review_status": "reused",
+    "source": "arxiv",
+    "source_id": "2607.08003",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.08003@sha256:425706856c25d573f7323a88f8296045e21cb3dd617435d8a964ed2813e5cb3a",
+    "submitted_at": "2026-07-09T00:11:40Z",
+    "title": "Reaction-network reasoning with frontier models for experimentally confirmed catalyst-selectivity hypotheses",
+    "updated_at": "2026-07-09T00:11:40Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.08757",
+    "authors": [
+      "Yiwei Zhou"
+    ],
+    "categories": [
+      "stat.ML",
+      "cs.LG",
+      "math.NA",
+      "math.PR"
+    ],
+    "full_text_sha256": "6c56c04be8be410cd1b22fdec40d888b6f8134ee10c68845fd919189d3ac3279",
+    "paper_id": "arxiv-2607.08757",
+    "pdf_sha256": "96fcc2f9e2f0c4ce1072b8f480477ddcd8ebb18a171e70128c3bc8a22b769234",
+    "pdf_url": "https://arxiv.org/pdf/2607.08757",
+    "review_path": "reviews/arxiv-2607.08757.json",
+    "review_status": "reused",
+    "source": "arxiv",
+    "source_id": "2607.08757",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.08757@sha256:96fcc2f9e2f0c4ce1072b8f480477ddcd8ebb18a171e70128c3bc8a22b769234",
+    "submitted_at": "2026-07-09T17:55:52Z",
+    "title": "Score Accuracy Along the Forward Diffusion Does Not Certify Numerical Stability in Diffusion Sampling",
+    "updated_at": "2026-07-09T17:55:52Z"
+  }
+]

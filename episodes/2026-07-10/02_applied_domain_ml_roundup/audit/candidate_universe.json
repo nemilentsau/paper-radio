@@ -1,0 +1,2020 @@
+{
+  "candidate_id_rows_sha256": "8613581aa0ca1dc63d91d35e025696e7eb6f983bba3fbb940bccc57caebf39cf",
+  "deduplicated_count": 271,
+  "eligible_count": 270,
+  "listing_date": "2026-07-10",
+  "papers": [
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07787",
+      "query_memberships": [
+        "earth_climate_weather"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07789",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07803",
+      "query_memberships": [
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07804",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07814",
+      "query_memberships": [
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07815",
+      "query_memberships": [
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07821",
+      "query_memberships": [
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07823",
+      "query_memberships": [
+        "remote_sensing_geospatial"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07826",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07827",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07828",
+      "query_memberships": [
+        "remote_sensing_geospatial"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07830",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07844",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07846",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07848",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07849",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07851",
+      "query_memberships": [
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07852",
+      "query_memberships": [
+        "remote_sensing_geospatial",
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07859",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07862",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07864",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07871",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07873",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07875",
+      "query_memberships": [
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07877",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07879",
+      "query_memberships": [
+        "earth_climate_weather"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07881",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07882",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07885",
+      "query_memberships": [
+        "remote_sensing_geospatial",
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07892",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07893",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07894",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07897",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07901",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07903",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07904",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07906",
+      "query_memberships": [
+        "clinical_translational"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07907",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07915",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07917",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07918",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07926",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07933",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07944",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07945",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": "prior_episode_use",
+      "paper_id": "arxiv-2607.07946",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07951",
+      "query_memberships": [
+        "earth_climate_weather"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07952",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07956",
+      "query_memberships": [
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07958",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07959",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07961",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07968",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07972",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07975",
+      "query_memberships": [
+        "earth_climate_weather"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07977",
+      "query_memberships": [
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07980",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07987",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07989",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07990",
+      "query_memberships": [
+        "remote_sensing_geospatial"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07995",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07996",
+      "query_memberships": [
+        "remote_sensing_geospatial"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07998",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08001",
+      "query_memberships": [
+        "remote_sensing_geospatial"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08003",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08006",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08007",
+      "query_memberships": [
+        "remote_sensing_geospatial"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08008",
+      "query_memberships": [
+        "earth_climate_weather"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08009",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08010",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08011",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08013",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08022",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08023",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08024",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08026",
+      "query_memberships": [
+        "earth_climate_weather"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08028",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08031",
+      "query_memberships": [
+        "remote_sensing_geospatial"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08033",
+      "query_memberships": [
+        "remote_sensing_geospatial"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08034",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08042",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08043",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08045",
+      "query_memberships": [
+        "remote_sensing_geospatial"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08050",
+      "query_memberships": [
+        "earth_climate_weather"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08068",
+      "query_memberships": [
+        "remote_sensing_geospatial"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08072",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08073",
+      "query_memberships": [
+        "remote_sensing_geospatial"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08083",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08084",
+      "query_memberships": [
+        "clinical_translational",
+        "remote_sensing_geospatial",
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08087",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08095",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08097",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08098",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08099",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08100",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08102",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08108",
+      "query_memberships": [
+        "remote_sensing_geospatial"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08115",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08118",
+      "query_memberships": [
+        "remote_sensing_geospatial"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08119",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08120",
+      "query_memberships": [
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08123",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08124",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08127",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08132",
+      "query_memberships": [
+        "earth_climate_weather"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08137",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08141",
+      "query_memberships": [
+        "remote_sensing_geospatial"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08144",
+      "query_memberships": [
+        "remote_sensing_geospatial"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08145",
+      "query_memberships": [
+        "remote_sensing_geospatial"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08147",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08149",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08152",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08153",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08167",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08178",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08180",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08189",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08195",
+      "query_memberships": [
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08197",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08204",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08207",
+      "query_memberships": [
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08214",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08215",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08220",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08222",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08224",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08226",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08231",
+      "query_memberships": [
+        "security_software_operations",
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08232",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08235",
+      "query_memberships": [
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08244",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08247",
+      "query_memberships": [
+        "remote_sensing_geospatial"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08248",
+      "query_memberships": [
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08252",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08253",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08260",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08263",
+      "query_memberships": [
+        "earth_climate_weather"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08265",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08272",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08274",
+      "query_memberships": [
+        "security_software_operations",
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08281",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08282",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08283",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08286",
+      "query_memberships": [
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08287",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08288",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08291",
+      "query_memberships": [
+        "finance_modeling"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08292",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08302",
+      "query_memberships": [
+        "bio_medicine"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08307",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08313",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08316",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08324",
+      "query_memberships": [
+        "finance_modeling"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08326",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08327",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08336",
+      "query_memberships": [
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08341",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08346",
+      "query_memberships": [
+        "finance_modeling"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08351",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08354",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08355",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08358",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08359",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08360",
+      "query_memberships": [
+        "remote_sensing_geospatial"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08361",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08372",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08374",
+      "query_memberships": [
+        "robotics_autonomy",
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08379",
+      "query_memberships": [
+        "remote_sensing_geospatial"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08383",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08386",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08391",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08395",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08400",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08402",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08404",
+      "query_memberships": [
+        "bio_medicine",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08407",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08414",
+      "query_memberships": [
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08437",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08438",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08440",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08442",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08448",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08453",
+      "query_memberships": [
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08471",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08474",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08479",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08483",
+      "query_memberships": [
+        "earth_climate_weather"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08486",
+      "query_memberships": [
+        "earth_climate_weather"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08489",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08495",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08501",
+      "query_memberships": [
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08504",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08510",
+      "query_memberships": [
+        "remote_sensing_geospatial"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08512",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08516",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08518",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08519",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08520",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08521",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08524",
+      "query_memberships": [
+        "finance_modeling",
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08525",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08527",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08528",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08532",
+      "query_memberships": [
+        "remote_sensing_geospatial"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08543",
+      "query_memberships": [
+        "earth_climate_weather"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08544",
+      "query_memberships": [
+        "earth_climate_weather"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08546",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08550",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08553",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08561",
+      "query_memberships": [
+        "bio_medicine"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08562",
+      "query_memberships": [
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08563",
+      "query_memberships": [
+        "remote_sensing_geospatial"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08565",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08575",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08576",
+      "query_memberships": [
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08578",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08579",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08593",
+      "query_memberships": [
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08595",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08597",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08603",
+      "query_memberships": [
+        "earth_climate_weather"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08608",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08610",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08611",
+      "query_memberships": [
+        "remote_sensing_geospatial"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08613",
+      "query_memberships": [
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08616",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08617",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08618",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08620",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08624",
+      "query_memberships": [
+        "remote_sensing_geospatial"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08634",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08639",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08640",
+      "query_memberships": [
+        "finance_modeling"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08651",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08653",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08654",
+      "query_memberships": [
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08663",
+      "query_memberships": [
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08666",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08667",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08668",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08672",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08681",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08683",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08689",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08691",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08695",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08698",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08699",
+      "query_memberships": [
+        "chemistry_materials",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08701",
+      "query_memberships": [
+        "earth_climate_weather"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08706",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08717",
+      "query_memberships": [
+        "remote_sensing_geospatial"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08721",
+      "query_memberships": [
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08722",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08723",
+      "query_memberships": [
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08724",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08731",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08735",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08736",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08738",
+      "query_memberships": [
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08740",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08741",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08742",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08746",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08748",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08750",
+      "query_memberships": [
+        "earth_climate_weather"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08751",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08759",
+      "query_memberships": [
+        "social_policy_human_systems"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08801",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08803",
+      "query_memberships": [
+        "bio_medicine",
+        "scientific_discovery"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08804",
+      "query_memberships": [
+        "robotics_autonomy"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08809",
+      "query_memberships": [
+        "security_software_operations"
+      ]
+    }
+  ],
+  "preset": {
+    "config_sha256": "0643dee7c617d4cebc7185f68262005959b679b724c701e43c001320e0060b42",
+    "name": "applied",
+    "source": "arxiv_applied_domain"
+  },
+  "queries": [
+    {
+      "name": "bio_medicine",
+      "query_text_sha256": "1bdb9770cfdf7a506ef18260975431ac1e579ba1dd6a576c47637944f2eecbe1",
+      "raw_count": 4
+    },
+    {
+      "name": "clinical_translational",
+      "query_text_sha256": "367b512c3d4a27209f2dc3632ba33f0f4161f951e9efc91153378cf815b53f15",
+      "raw_count": 2
+    },
+    {
+      "name": "chemistry_materials",
+      "query_text_sha256": "f9d600b4d6c58a3bb872646e567b866bb663a2419150a04c4a9b1a743545aa1e",
+      "raw_count": 43
+    },
+    {
+      "name": "earth_climate_weather",
+      "query_text_sha256": "c6ba37e8eee2933e5ae3d74adf4951bda0b10b910a3a988605f8d86efb736491",
+      "raw_count": 16
+    },
+    {
+      "name": "finance_modeling",
+      "query_text_sha256": "08657aef8c31af528ab2c63907578ebb2c0459167158fe230b4a7f7cf3cabfcb",
+      "raw_count": 5
+    },
+    {
+      "name": "remote_sensing_geospatial",
+      "query_text_sha256": "3c73a9b7c1d45d816f9fd9e638a0bbdb06f290cef0d7ca32c5d2372c348b367e",
+      "raw_count": 28
+    },
+    {
+      "name": "robotics_autonomy",
+      "query_text_sha256": "b73726d5bc4a78fbe3e5ea1b551463a1ac6ceb0a9a88e7db37950fdc43bc5ede",
+      "raw_count": 53
+    },
+    {
+      "name": "scientific_discovery",
+      "query_text_sha256": "70ed4007a99613dbc3b10be013b4c052d85474f23263c570cc77126f8f2eb0c4",
+      "raw_count": 72
+    },
+    {
+      "name": "security_software_operations",
+      "query_text_sha256": "a7d62b6654e613bc2a36a5821aafe85e643d497c2ba7c3328ac059dbaef16d92",
+      "raw_count": 54
+    },
+    {
+      "name": "social_policy_human_systems",
+      "query_text_sha256": "6d4e6ae135b9bd211df3f96f10c05976f74128177a5c4f2eba9bc91ec22c7c54",
+      "raw_count": 47
+    }
+  ],
+  "schedule_kind": "normal",
+  "schema_version": 1,
+  "submitted_at_end": "2026-07-09T17:59:59Z",
+  "submitted_at_start": "2026-07-08T18:00:00Z",
+  "timezone": "America/New_York"
+}

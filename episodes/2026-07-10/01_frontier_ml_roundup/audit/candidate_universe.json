@@ -1,0 +1,1796 @@
+{
+  "candidate_id_rows_sha256": "1ec02ab353e91b9fc3d88bae2ccb5e13358d7f04f48a54dcba37f20a64f18df0",
+  "deduplicated_count": 253,
+  "eligible_count": 253,
+  "listing_date": "2026-07-10",
+  "papers": [
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07817",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07820",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07824",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07834",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07836",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07840",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07844",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07845",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07846",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07847",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07850",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07851",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07852",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07855",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07857",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07858",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07859",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07862",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07863",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07881",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07883",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07884",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07885",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07888",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07891",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07895",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07901",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07903",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07907",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07915",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07916",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07918",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07922",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07935",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07937",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07944",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07946",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07951",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07952",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07953",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07957",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07962",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07964",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07967",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07974",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07976",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07978",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07980",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07984",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07985",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07989",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07993",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.07996",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08003",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08007",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08009",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08010",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08011",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08012",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08013",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08014",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08017",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08018",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08024",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08025",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08027",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08028",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08029",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08031",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08032",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08034",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08038",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08041",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08043",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08045",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08046",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08054",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08056",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08057",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08059",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08063",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08065",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08066",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08071",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08073",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08076",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08077",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08079",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08080",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08084",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08091",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08093",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08103",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08104",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08107",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08109",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08111",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08117",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08122",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08124",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08136",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08137",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08143",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08144",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08147",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08150",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08152",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08161",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08162",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08168",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08170",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08173",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08177",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08180",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08182",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08185",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08186",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08193",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08196",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08197",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08201",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08202",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08208",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08219",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08233",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08234",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08238",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08241",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08243",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08252",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08254",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08255",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08256",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08257",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08268",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08269",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08282",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08284",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08285",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08288",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08299",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08303",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08312",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08316",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08317",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08319",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08331",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08332",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08335",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08337",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08339",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08340",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08346",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08347",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08349",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08357",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08359",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08362",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08368",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08370",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08371",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08373",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08374",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08375",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08377",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08380",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08384",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08391",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08392",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08393",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08395",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08399",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08400",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08402",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08403",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08404",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08406",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08408",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08409",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08417",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08423",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08427",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08429",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08443",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08444",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08449",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08454",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08456",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08465",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08470",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08475",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08489",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08490",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08493",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08495",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08497",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08499",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08511",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08522",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08533",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08535",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08538",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08539",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08540",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08541",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08545",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08554",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08555",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08561",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08565",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08573",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08579",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08581",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08590",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08595",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08601",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08602",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08605",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08625",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08641",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08642",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08643",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08646",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08647",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08651",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08652",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08659",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08662",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08665",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08681",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08690",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08691",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08700",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08703",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08711",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08716",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08717",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08724",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08725",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08731",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08733",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08734",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08740",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08741",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08745",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08746",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08748",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08754",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08756",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08757",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08758",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08763",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    },
+    {
+      "exclusion_reason": null,
+      "paper_id": "arxiv-2607.08803",
+      "query_memberships": [
+        "frontier_ml"
+      ]
+    }
+  ],
+  "preset": {
+    "config_sha256": "3e4264a1fb075e9c606e5ac4173617353dfeb2df44d1fd2c5ea572a5181297eb",
+    "name": "frontier",
+    "source": "arxiv"
+  },
+  "queries": [
+    {
+      "name": "frontier_ml",
+      "query_text_sha256": "469a25964e4a6f9068e14e4105ae666a10b3642bdc1dd39d1773bab724361ca2",
+      "raw_count": 253
+    }
+  ],
+  "schedule_kind": "normal",
+  "schema_version": 1,
+  "submitted_at_end": "2026-07-09T17:59:59Z",
+  "submitted_at_start": "2026-07-08T18:00:00Z",
+  "timezone": "America/New_York"
+}

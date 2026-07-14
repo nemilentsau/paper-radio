@@ -1,0 +1,1177 @@
+{
+  "agent": "codex",
+  "artifact_sha256": {
+    "audit/candidate_universe.json": "8a965506a95ca3311cb103ff66a0988a2693d01817da6bd255af8b5844b7b7e9",
+    "audit/episode_selection.json": "26121720003df8ad4e9da5822f97d40a8c088cca0af49607ff250c672cb14528",
+    "audit/reviewed_papers.json": "db4ff230ab8cc069c42c3e9065ebfb1ea1ffde07b5c4ef4b09f13cf3d27baa5e",
+    "audit/reviews/arxiv-2607.07844.json": "055b01443e440b5e8aba6f39b14a54b36ece5ad17782dcf9b0f6108a2faff5f0",
+    "audit/reviews/arxiv-2607.07879.json": "6ccb88884275e4646c201a34127617e6fc2646e060d9696d308640a2906b37b4",
+    "audit/reviews/arxiv-2607.08003.json": "88d7564c979ed302bab843e58fefca58fe10554ebbd975dde7e494ab57b6b2da",
+    "audit/reviews/arxiv-2607.08010.json": "dac23c22684affa04e80a9a9eb1d4b7311b095816fc007afc50b5ffed05d9b53",
+    "audit/reviews/arxiv-2607.08084.json": "d9f95199b96f2c4d4f6e4b49c7b56638302af2698e935d640872da4b5bf18211",
+    "audit/reviews/arxiv-2607.08147.json": "fa74eeebd7dcc7c7f8503f09a1487bff1781c69f0a73310be72f4626921d0a0e",
+    "audit/reviews/arxiv-2607.08274.json": "971e1bfcc7d37337e05d1d7d8f10a6135285e8d4ae101efb1c53b9fe4d6b90af",
+    "audit/reviews/arxiv-2607.08346.json": "a2506c30279822518a521033a821703ae74a4f38849b4b5b798a6b0257f9021b",
+    "audit/reviews/arxiv-2607.08518.json": "b40712b73d0b1ce35afdb116b2570808269749bc030c412ce517f6dc8e3ccc9f",
+    "audit/reviews/arxiv-2607.08706.json": "3209f5d95c591b725c720a30e9dd1ea272fb16da7b4dcbe88069c9e6756388f3",
+    "episode_angle.json": "97882fa93e02c9973f66edf84fe1a2ae6a7b9208152694863ca35eb01f60431f",
+    "manifest.json": "6513cf4f8c23bc614ae7c8d2cc54ace1a0a6d338809150dd93eaa1dab240b93f",
+    "memory_note.md": "f4455e6368db6faf9138b6990826b898816d1712b188a87e31c4499fd7c6e773",
+    "notebooklm_bundle/HANDOFF.md": "4d035102d0c47eb0ed290d6f21e308b4af4f7056633d46a7802c5ddb1cfdb103",
+    "notebooklm_bundle/research_dossier.md": "0d05001e8e881f3bd76c3a6b9413d828b640ced7d91480280bed3638f68f94e5",
+    "research_ideas.json": "093e083fb0d7ef01efad4869c5c30716d2c0ff590470c17091f1bb7780ec1800",
+    "research_ideas.md": "b1796447d28c86084f9e4aaf4e29f6733c74dc49cf9c99dc9a3b6f085cd926c3"
+  },
+  "completion_profile": "full",
+  "episode_id": "episode-2026-07-10-02-applied-domain-ml-roundup",
+  "episode_type": "applied_domain_ml_roundup",
+  "executed_at": "2026-07-13T22:45:54.577177Z",
+  "jobs": [
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "operational",
+      "input_sha256": {
+        "data/candidates/2026-07-10/arxiv_applied_domain.json": "f3d6db1974efad1bf65e5472815cb5bce567d689c24e1e5097f4c5c3805c4ca4"
+      },
+      "job_id": "applied-assessment-2026-07-10-arxiv_applied_domain-bio_medicine-0001",
+      "kind": "applied_candidate_assessment",
+      "manifest_path": "agent_jobs/manifests/applied-candidate-assessments.jsonl",
+      "manifest_sha256": "85c7f9662310b4d4dd1390203b36265f0b87da85cad7ed012b26f3c5e6fa1113",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/candidates/2026-07-10/arxiv_applied_domain.json"
+      ],
+      "non_durable_output_paths": [
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/bio_medicine-0001.json"
+      ],
+      "output_path": "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/bio_medicine-0001.json",
+      "output_schema_sha256": "e23f34b60296637570178637b8215a67eac0eef9b5ad94454fd588260238e166",
+      "output_sha256": {
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/bio_medicine-0001.json": "08ae4c84920bb635ce1d647bc9f2c8ccc2ed84898614d44f8dd59bff989ed3e9"
+      },
+      "prompt_contract": "applied_candidate_assessment_v1",
+      "stage": "applied_candidate_assessment",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "operational",
+      "input_sha256": {
+        "data/candidates/2026-07-10/arxiv_applied_domain.json": "f3d6db1974efad1bf65e5472815cb5bce567d689c24e1e5097f4c5c3805c4ca4"
+      },
+      "job_id": "applied-assessment-2026-07-10-arxiv_applied_domain-chemistry_materials-0001",
+      "kind": "applied_candidate_assessment",
+      "manifest_path": "agent_jobs/manifests/applied-candidate-assessments.jsonl",
+      "manifest_sha256": "85c7f9662310b4d4dd1390203b36265f0b87da85cad7ed012b26f3c5e6fa1113",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/candidates/2026-07-10/arxiv_applied_domain.json"
+      ],
+      "non_durable_output_paths": [
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/chemistry_materials-0001.json"
+      ],
+      "output_path": "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/chemistry_materials-0001.json",
+      "output_schema_sha256": "e23f34b60296637570178637b8215a67eac0eef9b5ad94454fd588260238e166",
+      "output_sha256": {
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/chemistry_materials-0001.json": "bead4bebe993f30b4b9a8eb941d18022d4b6edf8d59c86fa24f5a370b64d7a85"
+      },
+      "prompt_contract": "applied_candidate_assessment_v1",
+      "stage": "applied_candidate_assessment",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "operational",
+      "input_sha256": {
+        "data/candidates/2026-07-10/arxiv_applied_domain.json": "f3d6db1974efad1bf65e5472815cb5bce567d689c24e1e5097f4c5c3805c4ca4"
+      },
+      "job_id": "applied-assessment-2026-07-10-arxiv_applied_domain-chemistry_materials-0002",
+      "kind": "applied_candidate_assessment",
+      "manifest_path": "agent_jobs/manifests/applied-candidate-assessments.jsonl",
+      "manifest_sha256": "85c7f9662310b4d4dd1390203b36265f0b87da85cad7ed012b26f3c5e6fa1113",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/candidates/2026-07-10/arxiv_applied_domain.json"
+      ],
+      "non_durable_output_paths": [
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/chemistry_materials-0002.json"
+      ],
+      "output_path": "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/chemistry_materials-0002.json",
+      "output_schema_sha256": "e23f34b60296637570178637b8215a67eac0eef9b5ad94454fd588260238e166",
+      "output_sha256": {
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/chemistry_materials-0002.json": "79ef22bdcaac215c94ce3bc098f7b7a1de539b63a12bb0dcc9997665d0d3e85c"
+      },
+      "prompt_contract": "applied_candidate_assessment_v1",
+      "stage": "applied_candidate_assessment",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "operational",
+      "input_sha256": {
+        "data/candidates/2026-07-10/arxiv_applied_domain.json": "f3d6db1974efad1bf65e5472815cb5bce567d689c24e1e5097f4c5c3805c4ca4"
+      },
+      "job_id": "applied-assessment-2026-07-10-arxiv_applied_domain-clinical_translational-0001",
+      "kind": "applied_candidate_assessment",
+      "manifest_path": "agent_jobs/manifests/applied-candidate-assessments.jsonl",
+      "manifest_sha256": "85c7f9662310b4d4dd1390203b36265f0b87da85cad7ed012b26f3c5e6fa1113",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/candidates/2026-07-10/arxiv_applied_domain.json"
+      ],
+      "non_durable_output_paths": [
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/clinical_translational-0001.json"
+      ],
+      "output_path": "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/clinical_translational-0001.json",
+      "output_schema_sha256": "e23f34b60296637570178637b8215a67eac0eef9b5ad94454fd588260238e166",
+      "output_sha256": {
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/clinical_translational-0001.json": "1b5b4ea890b40804e8b236437b4f77f86e0a45f7f2508d3049203606058bae7c"
+      },
+      "prompt_contract": "applied_candidate_assessment_v1",
+      "stage": "applied_candidate_assessment",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "operational",
+      "input_sha256": {
+        "data/candidates/2026-07-10/arxiv_applied_domain.json": "f3d6db1974efad1bf65e5472815cb5bce567d689c24e1e5097f4c5c3805c4ca4"
+      },
+      "job_id": "applied-assessment-2026-07-10-arxiv_applied_domain-earth_climate_weather-0001",
+      "kind": "applied_candidate_assessment",
+      "manifest_path": "agent_jobs/manifests/applied-candidate-assessments.jsonl",
+      "manifest_sha256": "85c7f9662310b4d4dd1390203b36265f0b87da85cad7ed012b26f3c5e6fa1113",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/candidates/2026-07-10/arxiv_applied_domain.json"
+      ],
+      "non_durable_output_paths": [
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/earth_climate_weather-0001.json"
+      ],
+      "output_path": "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/earth_climate_weather-0001.json",
+      "output_schema_sha256": "e23f34b60296637570178637b8215a67eac0eef9b5ad94454fd588260238e166",
+      "output_sha256": {
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/earth_climate_weather-0001.json": "af436256d2ea2bcb49955452218ddfc7a047c5128bc96d335935a6ed92b60821"
+      },
+      "prompt_contract": "applied_candidate_assessment_v1",
+      "stage": "applied_candidate_assessment",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "operational",
+      "input_sha256": {
+        "data/candidates/2026-07-10/arxiv_applied_domain.json": "f3d6db1974efad1bf65e5472815cb5bce567d689c24e1e5097f4c5c3805c4ca4"
+      },
+      "job_id": "applied-assessment-2026-07-10-arxiv_applied_domain-finance_modeling-0001",
+      "kind": "applied_candidate_assessment",
+      "manifest_path": "agent_jobs/manifests/applied-candidate-assessments.jsonl",
+      "manifest_sha256": "85c7f9662310b4d4dd1390203b36265f0b87da85cad7ed012b26f3c5e6fa1113",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/candidates/2026-07-10/arxiv_applied_domain.json"
+      ],
+      "non_durable_output_paths": [
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/finance_modeling-0001.json"
+      ],
+      "output_path": "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/finance_modeling-0001.json",
+      "output_schema_sha256": "e23f34b60296637570178637b8215a67eac0eef9b5ad94454fd588260238e166",
+      "output_sha256": {
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/finance_modeling-0001.json": "d8759a44b66d5bf19cd0258b36025bee4803afaf898a7f0b603abd073fe0fb6f"
+      },
+      "prompt_contract": "applied_candidate_assessment_v1",
+      "stage": "applied_candidate_assessment",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "operational",
+      "input_sha256": {
+        "data/candidates/2026-07-10/arxiv_applied_domain.json": "f3d6db1974efad1bf65e5472815cb5bce567d689c24e1e5097f4c5c3805c4ca4"
+      },
+      "job_id": "applied-assessment-2026-07-10-arxiv_applied_domain-remote_sensing_geospatial-0001",
+      "kind": "applied_candidate_assessment",
+      "manifest_path": "agent_jobs/manifests/applied-candidate-assessments.jsonl",
+      "manifest_sha256": "85c7f9662310b4d4dd1390203b36265f0b87da85cad7ed012b26f3c5e6fa1113",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/candidates/2026-07-10/arxiv_applied_domain.json"
+      ],
+      "non_durable_output_paths": [
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/remote_sensing_geospatial-0001.json"
+      ],
+      "output_path": "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/remote_sensing_geospatial-0001.json",
+      "output_schema_sha256": "e23f34b60296637570178637b8215a67eac0eef9b5ad94454fd588260238e166",
+      "output_sha256": {
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/remote_sensing_geospatial-0001.json": "1733f294183bbbd8f471f6e6daee62bfb070614ae7045e895c659f9973128604"
+      },
+      "prompt_contract": "applied_candidate_assessment_v1",
+      "stage": "applied_candidate_assessment",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "operational",
+      "input_sha256": {
+        "data/candidates/2026-07-10/arxiv_applied_domain.json": "f3d6db1974efad1bf65e5472815cb5bce567d689c24e1e5097f4c5c3805c4ca4"
+      },
+      "job_id": "applied-assessment-2026-07-10-arxiv_applied_domain-robotics_autonomy-0001",
+      "kind": "applied_candidate_assessment",
+      "manifest_path": "agent_jobs/manifests/applied-candidate-assessments.jsonl",
+      "manifest_sha256": "85c7f9662310b4d4dd1390203b36265f0b87da85cad7ed012b26f3c5e6fa1113",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/candidates/2026-07-10/arxiv_applied_domain.json"
+      ],
+      "non_durable_output_paths": [
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/robotics_autonomy-0001.json"
+      ],
+      "output_path": "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/robotics_autonomy-0001.json",
+      "output_schema_sha256": "e23f34b60296637570178637b8215a67eac0eef9b5ad94454fd588260238e166",
+      "output_sha256": {
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/robotics_autonomy-0001.json": "97e336829b3987e76f51273fbe26227f16c3da1a00533518fdb903c13bf1de61"
+      },
+      "prompt_contract": "applied_candidate_assessment_v1",
+      "stage": "applied_candidate_assessment",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "operational",
+      "input_sha256": {
+        "data/candidates/2026-07-10/arxiv_applied_domain.json": "f3d6db1974efad1bf65e5472815cb5bce567d689c24e1e5097f4c5c3805c4ca4"
+      },
+      "job_id": "applied-assessment-2026-07-10-arxiv_applied_domain-robotics_autonomy-0002",
+      "kind": "applied_candidate_assessment",
+      "manifest_path": "agent_jobs/manifests/applied-candidate-assessments.jsonl",
+      "manifest_sha256": "85c7f9662310b4d4dd1390203b36265f0b87da85cad7ed012b26f3c5e6fa1113",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/candidates/2026-07-10/arxiv_applied_domain.json"
+      ],
+      "non_durable_output_paths": [
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/robotics_autonomy-0002.json"
+      ],
+      "output_path": "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/robotics_autonomy-0002.json",
+      "output_schema_sha256": "e23f34b60296637570178637b8215a67eac0eef9b5ad94454fd588260238e166",
+      "output_sha256": {
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/robotics_autonomy-0002.json": "9e155b6c8f7615d1e3448e91c2f9f60c5527ae750888fa30a8fa2afc0507155c"
+      },
+      "prompt_contract": "applied_candidate_assessment_v1",
+      "stage": "applied_candidate_assessment",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "operational",
+      "input_sha256": {
+        "data/candidates/2026-07-10/arxiv_applied_domain.json": "f3d6db1974efad1bf65e5472815cb5bce567d689c24e1e5097f4c5c3805c4ca4"
+      },
+      "job_id": "applied-assessment-2026-07-10-arxiv_applied_domain-scientific_discovery-0001",
+      "kind": "applied_candidate_assessment",
+      "manifest_path": "agent_jobs/manifests/applied-candidate-assessments.jsonl",
+      "manifest_sha256": "85c7f9662310b4d4dd1390203b36265f0b87da85cad7ed012b26f3c5e6fa1113",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/candidates/2026-07-10/arxiv_applied_domain.json"
+      ],
+      "non_durable_output_paths": [
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/scientific_discovery-0001.json"
+      ],
+      "output_path": "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/scientific_discovery-0001.json",
+      "output_schema_sha256": "e23f34b60296637570178637b8215a67eac0eef9b5ad94454fd588260238e166",
+      "output_sha256": {
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/scientific_discovery-0001.json": "4e625eaefebb83197168e683adf3c5a138ac0335688b8977b1632dd9e5752857"
+      },
+      "prompt_contract": "applied_candidate_assessment_v1",
+      "stage": "applied_candidate_assessment",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "operational",
+      "input_sha256": {
+        "data/candidates/2026-07-10/arxiv_applied_domain.json": "f3d6db1974efad1bf65e5472815cb5bce567d689c24e1e5097f4c5c3805c4ca4"
+      },
+      "job_id": "applied-assessment-2026-07-10-arxiv_applied_domain-security_software_operations-0001",
+      "kind": "applied_candidate_assessment",
+      "manifest_path": "agent_jobs/manifests/applied-candidate-assessments.jsonl",
+      "manifest_sha256": "85c7f9662310b4d4dd1390203b36265f0b87da85cad7ed012b26f3c5e6fa1113",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/candidates/2026-07-10/arxiv_applied_domain.json"
+      ],
+      "non_durable_output_paths": [
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/security_software_operations-0001.json"
+      ],
+      "output_path": "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/security_software_operations-0001.json",
+      "output_schema_sha256": "e23f34b60296637570178637b8215a67eac0eef9b5ad94454fd588260238e166",
+      "output_sha256": {
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/security_software_operations-0001.json": "1c5bcd6dda5f5f88586a2d800b11f2837c58e79a15533b35e203d70989d3633c"
+      },
+      "prompt_contract": "applied_candidate_assessment_v1",
+      "stage": "applied_candidate_assessment",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "operational",
+      "input_sha256": {
+        "data/candidates/2026-07-10/arxiv_applied_domain.json": "f3d6db1974efad1bf65e5472815cb5bce567d689c24e1e5097f4c5c3805c4ca4"
+      },
+      "job_id": "applied-assessment-2026-07-10-arxiv_applied_domain-security_software_operations-0002",
+      "kind": "applied_candidate_assessment",
+      "manifest_path": "agent_jobs/manifests/applied-candidate-assessments.jsonl",
+      "manifest_sha256": "85c7f9662310b4d4dd1390203b36265f0b87da85cad7ed012b26f3c5e6fa1113",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/candidates/2026-07-10/arxiv_applied_domain.json"
+      ],
+      "non_durable_output_paths": [
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/security_software_operations-0002.json"
+      ],
+      "output_path": "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/security_software_operations-0002.json",
+      "output_schema_sha256": "e23f34b60296637570178637b8215a67eac0eef9b5ad94454fd588260238e166",
+      "output_sha256": {
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/security_software_operations-0002.json": "9b4695763ec3ed811ab57f7272219d9ac050eda913609d1ddfc052c223de74ba"
+      },
+      "prompt_contract": "applied_candidate_assessment_v1",
+      "stage": "applied_candidate_assessment",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "operational",
+      "input_sha256": {
+        "data/candidates/2026-07-10/arxiv_applied_domain.json": "f3d6db1974efad1bf65e5472815cb5bce567d689c24e1e5097f4c5c3805c4ca4"
+      },
+      "job_id": "applied-assessment-2026-07-10-arxiv_applied_domain-social_policy_human_systems-0001",
+      "kind": "applied_candidate_assessment",
+      "manifest_path": "agent_jobs/manifests/applied-candidate-assessments.jsonl",
+      "manifest_sha256": "85c7f9662310b4d4dd1390203b36265f0b87da85cad7ed012b26f3c5e6fa1113",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/candidates/2026-07-10/arxiv_applied_domain.json"
+      ],
+      "non_durable_output_paths": [
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/social_policy_human_systems-0001.json"
+      ],
+      "output_path": "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/social_policy_human_systems-0001.json",
+      "output_schema_sha256": "e23f34b60296637570178637b8215a67eac0eef9b5ad94454fd588260238e166",
+      "output_sha256": {
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/social_policy_human_systems-0001.json": "e6c6176fc6bf7e79f59e823dac6484c460e109294fa50e5d092cd4d0cc1910c0"
+      },
+      "prompt_contract": "applied_candidate_assessment_v1",
+      "stage": "applied_candidate_assessment",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "operational",
+      "input_sha256": {
+        "data/candidates/2026-07-10/arxiv_applied_domain.json": "f3d6db1974efad1bf65e5472815cb5bce567d689c24e1e5097f4c5c3805c4ca4"
+      },
+      "job_id": "applied-assessment-2026-07-10-arxiv_applied_domain-social_policy_human_systems-0002",
+      "kind": "applied_candidate_assessment",
+      "manifest_path": "agent_jobs/manifests/applied-candidate-assessments.jsonl",
+      "manifest_sha256": "85c7f9662310b4d4dd1390203b36265f0b87da85cad7ed012b26f3c5e6fa1113",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/candidates/2026-07-10/arxiv_applied_domain.json"
+      ],
+      "non_durable_output_paths": [
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/social_policy_human_systems-0002.json"
+      ],
+      "output_path": "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/social_policy_human_systems-0002.json",
+      "output_schema_sha256": "e23f34b60296637570178637b8215a67eac0eef9b5ad94454fd588260238e166",
+      "output_sha256": {
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/social_policy_human_systems-0002.json": "6fa1fd11e5e48f286c69188e062bde5152a97e9906445eed4016bd39b3a75833"
+      },
+      "prompt_contract": "applied_candidate_assessment_v1",
+      "stage": "applied_candidate_assessment",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "operational",
+      "input_sha256": {
+        "data/series/episode_angles.jsonl": "d93bc902c6cb3df644966205f1c6f807561e5746cc2842fa8a07a720fe80d170",
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/bio_medicine-0001.json": "08ae4c84920bb635ce1d647bc9f2c8ccc2ed84898614d44f8dd59bff989ed3e9",
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/chemistry_materials-0001.json": "bead4bebe993f30b4b9a8eb941d18022d4b6edf8d59c86fa24f5a370b64d7a85",
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/chemistry_materials-0002.json": "79ef22bdcaac215c94ce3bc098f7b7a1de539b63a12bb0dcc9997665d0d3e85c",
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/clinical_translational-0001.json": "1b5b4ea890b40804e8b236437b4f77f86e0a45f7f2508d3049203606058bae7c",
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/earth_climate_weather-0001.json": "af436256d2ea2bcb49955452218ddfc7a047c5128bc96d335935a6ed92b60821",
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/finance_modeling-0001.json": "d8759a44b66d5bf19cd0258b36025bee4803afaf898a7f0b603abd073fe0fb6f",
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/remote_sensing_geospatial-0001.json": "1733f294183bbbd8f471f6e6daee62bfb070614ae7045e895c659f9973128604",
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/robotics_autonomy-0001.json": "97e336829b3987e76f51273fbe26227f16c3da1a00533518fdb903c13bf1de61",
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/robotics_autonomy-0002.json": "9e155b6c8f7615d1e3448e91c2f9f60c5527ae750888fa30a8fa2afc0507155c",
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/scientific_discovery-0001.json": "4e625eaefebb83197168e683adf3c5a138ac0335688b8977b1632dd9e5752857",
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/security_software_operations-0001.json": "1c5bcd6dda5f5f88586a2d800b11f2837c58e79a15533b35e203d70989d3633c",
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/security_software_operations-0002.json": "9b4695763ec3ed811ab57f7272219d9ac050eda913609d1ddfc052c223de74ba",
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/social_policy_human_systems-0001.json": "e6c6176fc6bf7e79f59e823dac6484c460e109294fa50e5d092cd4d0cc1910c0",
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/social_policy_human_systems-0002.json": "6fa1fd11e5e48f286c69188e062bde5152a97e9906445eed4016bd39b3a75833",
+        "data/triage/applied-pools/2026-07-10/arxiv_applied_domain.json": "763b455fd36018fac9e1b003c72180e216751d5a729da047df994a51036692e9"
+      },
+      "job_id": "applied-candidate-shortlist-2026-07-10-arxiv_applied_domain",
+      "kind": "applied_candidate_shortlist",
+      "manifest_path": "agent_jobs/manifests/applied-candidate-shortlists.jsonl",
+      "manifest_sha256": "3c912f293ebf496a79191d785542b081c3c75a32364b5b526af81046274e70f7",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/bio_medicine-0001.json",
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/chemistry_materials-0001.json",
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/chemistry_materials-0002.json",
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/clinical_translational-0001.json",
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/earth_climate_weather-0001.json",
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/finance_modeling-0001.json",
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/remote_sensing_geospatial-0001.json",
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/robotics_autonomy-0001.json",
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/robotics_autonomy-0002.json",
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/scientific_discovery-0001.json",
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/security_software_operations-0001.json",
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/security_software_operations-0002.json",
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/social_policy_human_systems-0001.json",
+        "data/triage/applied-assessments/2026-07-10/arxiv_applied_domain/social_policy_human_systems-0002.json",
+        "data/triage/applied-pools/2026-07-10/arxiv_applied_domain.json"
+      ],
+      "non_durable_output_paths": [
+        "data/triage/shortlists/2026-07-10/arxiv_applied_domain.json"
+      ],
+      "output_path": "data/triage/shortlists/2026-07-10/arxiv_applied_domain.json",
+      "output_schema_sha256": "436cf78e9e99cc9fd50038dd97bb1360119555f608295ffd3312d0671cabc14e",
+      "output_sha256": {
+        "data/triage/shortlists/2026-07-10/arxiv_applied_domain.json": "b3a16d9e75600f01918cd986e5a8ba50846bb932d8bb9b0be822609acf594b2c"
+      },
+      "prompt_contract": "applied_candidate_shortlist_v1",
+      "stage": "applied_candidate_shortlist",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "episode",
+      "input_sha256": {
+        "data/papers/arxiv-2607.08706.md": "e59e6d685566d25452714231d96d88d084b02e1c1039109190bd019a46d3735f",
+        "data/papers/fulltext/arxiv-2607.08706.txt": "e1d819fe4030b31b564fbd60dbbefd4baaedef0931e20d757deb2abaa5f5dc15"
+      },
+      "job_id": "review-arxiv-2607.08706",
+      "kind": "review",
+      "manifest_path": "agent_jobs/manifests/reviews.jsonl",
+      "manifest_sha256": "ffc8ec3b069b5f43b5cabf45a90b26c4c9e162df4c3a196f37a1d4c28f5804e5",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/papers/arxiv-2607.08706.md",
+        "data/papers/fulltext/arxiv-2607.08706.txt"
+      ],
+      "non_durable_output_paths": [
+        "data/reviews/arxiv-2607.08706.json"
+      ],
+      "output_path": "data/reviews/arxiv-2607.08706.json",
+      "output_schema_sha256": "dc6a5088eb6ce11fb5305cd01e0b01828380684ea4c572242b16c524cd16ec51",
+      "output_sha256": {
+        "data/reviews/arxiv-2607.08706.json": "3209f5d95c591b725c720a30e9dd1ea272fb16da7b4dcbe88069c9e6756388f3"
+      },
+      "paper_id": "arxiv-2607.08706",
+      "prompt_contract": "paper_review_v1",
+      "review_output_link": {
+        "durable_path": "audit/reviews/arxiv-2607.08706.json",
+        "runtime_path": "data/reviews/arxiv-2607.08706.json",
+        "sha256": "3209f5d95c591b725c720a30e9dd1ea272fb16da7b4dcbe88069c9e6756388f3"
+      },
+      "stage": "review",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "episode",
+      "input_sha256": {
+        "data/papers/arxiv-2607.08003.md": "f3fdd0f9c517d9f8893e3a7d7748fe38b714af3d2be23a08262b3f90c9c1b197",
+        "data/papers/fulltext/arxiv-2607.08003.txt": "ecaf3f9a618faab58d694351c4315d2b3188c690f45e5762170555fcf9094676"
+      },
+      "job_id": "review-arxiv-2607.08003",
+      "kind": "review",
+      "manifest_path": "agent_jobs/manifests/reviews.jsonl",
+      "manifest_sha256": "ffc8ec3b069b5f43b5cabf45a90b26c4c9e162df4c3a196f37a1d4c28f5804e5",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/papers/arxiv-2607.08003.md",
+        "data/papers/fulltext/arxiv-2607.08003.txt"
+      ],
+      "non_durable_output_paths": [
+        "data/reviews/arxiv-2607.08003.json"
+      ],
+      "output_path": "data/reviews/arxiv-2607.08003.json",
+      "output_schema_sha256": "dc6a5088eb6ce11fb5305cd01e0b01828380684ea4c572242b16c524cd16ec51",
+      "output_sha256": {
+        "data/reviews/arxiv-2607.08003.json": "88d7564c979ed302bab843e58fefca58fe10554ebbd975dde7e494ab57b6b2da"
+      },
+      "paper_id": "arxiv-2607.08003",
+      "prompt_contract": "paper_review_v1",
+      "review_output_link": {
+        "durable_path": "audit/reviews/arxiv-2607.08003.json",
+        "runtime_path": "data/reviews/arxiv-2607.08003.json",
+        "sha256": "88d7564c979ed302bab843e58fefca58fe10554ebbd975dde7e494ab57b6b2da"
+      },
+      "stage": "review",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "episode",
+      "input_sha256": {
+        "data/papers/arxiv-2607.08010.md": "efc722c77a7f4191e7c988525f7b0494eb424b3c2a38e49640ac3d95e353a93e",
+        "data/papers/fulltext/arxiv-2607.08010.txt": "447d2b5d47bd7c2d5bfada3b2ed80981d2a24d99a91f46e06195a0fecdfc1fd4"
+      },
+      "job_id": "review-arxiv-2607.08010",
+      "kind": "review",
+      "manifest_path": "agent_jobs/manifests/reviews.jsonl",
+      "manifest_sha256": "ffc8ec3b069b5f43b5cabf45a90b26c4c9e162df4c3a196f37a1d4c28f5804e5",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/papers/arxiv-2607.08010.md",
+        "data/papers/fulltext/arxiv-2607.08010.txt"
+      ],
+      "non_durable_output_paths": [
+        "data/reviews/arxiv-2607.08010.json"
+      ],
+      "output_path": "data/reviews/arxiv-2607.08010.json",
+      "output_schema_sha256": "dc6a5088eb6ce11fb5305cd01e0b01828380684ea4c572242b16c524cd16ec51",
+      "output_sha256": {
+        "data/reviews/arxiv-2607.08010.json": "dac23c22684affa04e80a9a9eb1d4b7311b095816fc007afc50b5ffed05d9b53"
+      },
+      "paper_id": "arxiv-2607.08010",
+      "prompt_contract": "paper_review_v1",
+      "review_output_link": {
+        "durable_path": "audit/reviews/arxiv-2607.08010.json",
+        "runtime_path": "data/reviews/arxiv-2607.08010.json",
+        "sha256": "dac23c22684affa04e80a9a9eb1d4b7311b095816fc007afc50b5ffed05d9b53"
+      },
+      "stage": "review",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "episode",
+      "input_sha256": {
+        "data/papers/arxiv-2607.07879.md": "31992b6965daf45b06d1dc728b121d7503b66cff6bc3c59bbed504c22b213ca2",
+        "data/papers/fulltext/arxiv-2607.07879.txt": "c142ae2582ac4ef627f3cf99b896d08bb973fc4599ee06820089b09c84e02b4c"
+      },
+      "job_id": "review-arxiv-2607.07879",
+      "kind": "review",
+      "manifest_path": "agent_jobs/manifests/reviews.jsonl",
+      "manifest_sha256": "ffc8ec3b069b5f43b5cabf45a90b26c4c9e162df4c3a196f37a1d4c28f5804e5",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/papers/arxiv-2607.07879.md",
+        "data/papers/fulltext/arxiv-2607.07879.txt"
+      ],
+      "non_durable_output_paths": [
+        "data/reviews/arxiv-2607.07879.json"
+      ],
+      "output_path": "data/reviews/arxiv-2607.07879.json",
+      "output_schema_sha256": "dc6a5088eb6ce11fb5305cd01e0b01828380684ea4c572242b16c524cd16ec51",
+      "output_sha256": {
+        "data/reviews/arxiv-2607.07879.json": "6ccb88884275e4646c201a34127617e6fc2646e060d9696d308640a2906b37b4"
+      },
+      "paper_id": "arxiv-2607.07879",
+      "prompt_contract": "paper_review_v1",
+      "review_output_link": {
+        "durable_path": "audit/reviews/arxiv-2607.07879.json",
+        "runtime_path": "data/reviews/arxiv-2607.07879.json",
+        "sha256": "6ccb88884275e4646c201a34127617e6fc2646e060d9696d308640a2906b37b4"
+      },
+      "stage": "review",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "episode",
+      "input_sha256": {
+        "data/papers/arxiv-2607.08274.md": "929dac6f0417ad3bf8dbf0f3a5cc1bb1436597aa5452c73b16b4a2077fdbb2bd",
+        "data/papers/fulltext/arxiv-2607.08274.txt": "7165a51026ac13de2f55e0cbdd945b6c0e5c37e4e11458dee1dd8f4eb30cddcb"
+      },
+      "job_id": "review-arxiv-2607.08274",
+      "kind": "review",
+      "manifest_path": "agent_jobs/manifests/reviews.jsonl",
+      "manifest_sha256": "ffc8ec3b069b5f43b5cabf45a90b26c4c9e162df4c3a196f37a1d4c28f5804e5",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/papers/arxiv-2607.08274.md",
+        "data/papers/fulltext/arxiv-2607.08274.txt"
+      ],
+      "non_durable_output_paths": [
+        "data/reviews/arxiv-2607.08274.json"
+      ],
+      "output_path": "data/reviews/arxiv-2607.08274.json",
+      "output_schema_sha256": "dc6a5088eb6ce11fb5305cd01e0b01828380684ea4c572242b16c524cd16ec51",
+      "output_sha256": {
+        "data/reviews/arxiv-2607.08274.json": "971e1bfcc7d37337e05d1d7d8f10a6135285e8d4ae101efb1c53b9fe4d6b90af"
+      },
+      "paper_id": "arxiv-2607.08274",
+      "prompt_contract": "paper_review_v1",
+      "review_output_link": {
+        "durable_path": "audit/reviews/arxiv-2607.08274.json",
+        "runtime_path": "data/reviews/arxiv-2607.08274.json",
+        "sha256": "971e1bfcc7d37337e05d1d7d8f10a6135285e8d4ae101efb1c53b9fe4d6b90af"
+      },
+      "stage": "review",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "episode",
+      "input_sha256": {
+        "data/papers/arxiv-2607.08147.md": "943dde2590d5b2acfc4097eba880c6a43afb1e15496ba18f7c2cce2a9c62d5d7",
+        "data/papers/fulltext/arxiv-2607.08147.txt": "08ae44e99b255b9fcfe52ae7119fa81fd8c1f8dafbc7ce980eb27d876287b4ac"
+      },
+      "job_id": "review-arxiv-2607.08147",
+      "kind": "review",
+      "manifest_path": "agent_jobs/manifests/reviews.jsonl",
+      "manifest_sha256": "ffc8ec3b069b5f43b5cabf45a90b26c4c9e162df4c3a196f37a1d4c28f5804e5",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/papers/arxiv-2607.08147.md",
+        "data/papers/fulltext/arxiv-2607.08147.txt"
+      ],
+      "non_durable_output_paths": [
+        "data/reviews/arxiv-2607.08147.json"
+      ],
+      "output_path": "data/reviews/arxiv-2607.08147.json",
+      "output_schema_sha256": "dc6a5088eb6ce11fb5305cd01e0b01828380684ea4c572242b16c524cd16ec51",
+      "output_sha256": {
+        "data/reviews/arxiv-2607.08147.json": "fa74eeebd7dcc7c7f8503f09a1487bff1781c69f0a73310be72f4626921d0a0e"
+      },
+      "paper_id": "arxiv-2607.08147",
+      "prompt_contract": "paper_review_v1",
+      "review_output_link": {
+        "durable_path": "audit/reviews/arxiv-2607.08147.json",
+        "runtime_path": "data/reviews/arxiv-2607.08147.json",
+        "sha256": "fa74eeebd7dcc7c7f8503f09a1487bff1781c69f0a73310be72f4626921d0a0e"
+      },
+      "stage": "review",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "episode",
+      "input_sha256": {
+        "data/papers/arxiv-2607.07844.md": "261d5cce385a92ef0e4dd55828156beecd7f36a5085f2636ae759e73e59c2442",
+        "data/papers/fulltext/arxiv-2607.07844.txt": "5937a898925dc5282add02ff379f120cb473429f7eb6aad97c7cb43da04a6277"
+      },
+      "job_id": "review-arxiv-2607.07844",
+      "kind": "review",
+      "manifest_path": "agent_jobs/manifests/reviews.jsonl",
+      "manifest_sha256": "ffc8ec3b069b5f43b5cabf45a90b26c4c9e162df4c3a196f37a1d4c28f5804e5",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/papers/arxiv-2607.07844.md",
+        "data/papers/fulltext/arxiv-2607.07844.txt"
+      ],
+      "non_durable_output_paths": [
+        "data/reviews/arxiv-2607.07844.json"
+      ],
+      "output_path": "data/reviews/arxiv-2607.07844.json",
+      "output_schema_sha256": "dc6a5088eb6ce11fb5305cd01e0b01828380684ea4c572242b16c524cd16ec51",
+      "output_sha256": {
+        "data/reviews/arxiv-2607.07844.json": "055b01443e440b5e8aba6f39b14a54b36ece5ad17782dcf9b0f6108a2faff5f0"
+      },
+      "paper_id": "arxiv-2607.07844",
+      "prompt_contract": "paper_review_v1",
+      "review_output_link": {
+        "durable_path": "audit/reviews/arxiv-2607.07844.json",
+        "runtime_path": "data/reviews/arxiv-2607.07844.json",
+        "sha256": "055b01443e440b5e8aba6f39b14a54b36ece5ad17782dcf9b0f6108a2faff5f0"
+      },
+      "stage": "review",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "episode",
+      "input_sha256": {
+        "data/papers/arxiv-2607.08346.md": "711c402649a2d19db48e09ebf3ef8187139498ec585dd313067772b18e588bba",
+        "data/papers/fulltext/arxiv-2607.08346.txt": "1d1c2bb605130f861be82d4c40c66cf453a424ee7507952a20897367ca4c4fb0"
+      },
+      "job_id": "review-arxiv-2607.08346",
+      "kind": "review",
+      "manifest_path": "agent_jobs/manifests/reviews.jsonl",
+      "manifest_sha256": "ffc8ec3b069b5f43b5cabf45a90b26c4c9e162df4c3a196f37a1d4c28f5804e5",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/papers/arxiv-2607.08346.md",
+        "data/papers/fulltext/arxiv-2607.08346.txt"
+      ],
+      "non_durable_output_paths": [
+        "data/reviews/arxiv-2607.08346.json"
+      ],
+      "output_path": "data/reviews/arxiv-2607.08346.json",
+      "output_schema_sha256": "dc6a5088eb6ce11fb5305cd01e0b01828380684ea4c572242b16c524cd16ec51",
+      "output_sha256": {
+        "data/reviews/arxiv-2607.08346.json": "a2506c30279822518a521033a821703ae74a4f38849b4b5b798a6b0257f9021b"
+      },
+      "paper_id": "arxiv-2607.08346",
+      "prompt_contract": "paper_review_v1",
+      "review_output_link": {
+        "durable_path": "audit/reviews/arxiv-2607.08346.json",
+        "runtime_path": "data/reviews/arxiv-2607.08346.json",
+        "sha256": "a2506c30279822518a521033a821703ae74a4f38849b4b5b798a6b0257f9021b"
+      },
+      "stage": "review",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "episode",
+      "input_sha256": {
+        "data/papers/arxiv-2607.08518.md": "5d624066174697d191d39febcc5f7f7a1d9315230100545c48fdc33f3cb8be22",
+        "data/papers/fulltext/arxiv-2607.08518.txt": "eb17f7f9aa14d6475d6bdfcb5a35220773de954e2a95ec1a50c940fde93c3ffe"
+      },
+      "job_id": "review-arxiv-2607.08518",
+      "kind": "review",
+      "manifest_path": "agent_jobs/manifests/reviews.jsonl",
+      "manifest_sha256": "ffc8ec3b069b5f43b5cabf45a90b26c4c9e162df4c3a196f37a1d4c28f5804e5",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/papers/arxiv-2607.08518.md",
+        "data/papers/fulltext/arxiv-2607.08518.txt"
+      ],
+      "non_durable_output_paths": [
+        "data/reviews/arxiv-2607.08518.json"
+      ],
+      "output_path": "data/reviews/arxiv-2607.08518.json",
+      "output_schema_sha256": "dc6a5088eb6ce11fb5305cd01e0b01828380684ea4c572242b16c524cd16ec51",
+      "output_sha256": {
+        "data/reviews/arxiv-2607.08518.json": "b40712b73d0b1ce35afdb116b2570808269749bc030c412ce517f6dc8e3ccc9f"
+      },
+      "paper_id": "arxiv-2607.08518",
+      "prompt_contract": "paper_review_v1",
+      "review_output_link": {
+        "durable_path": "audit/reviews/arxiv-2607.08518.json",
+        "runtime_path": "data/reviews/arxiv-2607.08518.json",
+        "sha256": "b40712b73d0b1ce35afdb116b2570808269749bc030c412ce517f6dc8e3ccc9f"
+      },
+      "stage": "review",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 0.0,
+      "identity_scope": "episode",
+      "input_sha256": {
+        "data/papers/arxiv-2607.08084.md": "13e2615888697fab6a3e86558b28372d914e8cce0404277e1759f8b99e5bb5ee",
+        "data/papers/fulltext/arxiv-2607.08084.txt": "b9d784f587133ef7042435e4a2bf60a3d2ff3545cd493d4a61439ba374cee68d"
+      },
+      "job_id": "review-arxiv-2607.08084",
+      "kind": "review",
+      "manifest_path": "agent_jobs/manifests/reviews.jsonl",
+      "manifest_sha256": "ffc8ec3b069b5f43b5cabf45a90b26c4c9e162df4c3a196f37a1d4c28f5804e5",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/papers/arxiv-2607.08084.md",
+        "data/papers/fulltext/arxiv-2607.08084.txt"
+      ],
+      "non_durable_output_paths": [
+        "data/reviews/arxiv-2607.08084.json"
+      ],
+      "output_path": "data/reviews/arxiv-2607.08084.json",
+      "output_schema_sha256": "dc6a5088eb6ce11fb5305cd01e0b01828380684ea4c572242b16c524cd16ec51",
+      "output_sha256": {
+        "data/reviews/arxiv-2607.08084.json": "d9f95199b96f2c4d4f6e4b49c7b56638302af2698e935d640872da4b5bf18211"
+      },
+      "paper_id": "arxiv-2607.08084",
+      "prompt_contract": "paper_review_v1",
+      "review_output_link": {
+        "durable_path": "audit/reviews/arxiv-2607.08084.json",
+        "runtime_path": "data/reviews/arxiv-2607.08084.json",
+        "sha256": "d9f95199b96f2c4d4f6e4b49c7b56638302af2698e935d640872da4b5bf18211"
+      },
+      "stage": "review",
+      "status": "reused",
+      "usage": {}
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 165.0338795420248,
+      "episode_id": "episode-2026-07-10-02-applied-domain-ml-roundup",
+      "identity_scope": "episode",
+      "input_sha256": {
+        "data/reviews/arxiv-2607.07844.json": "055b01443e440b5e8aba6f39b14a54b36ece5ad17782dcf9b0f6108a2faff5f0",
+        "data/reviews/arxiv-2607.07879.json": "6ccb88884275e4646c201a34127617e6fc2646e060d9696d308640a2906b37b4",
+        "data/reviews/arxiv-2607.08003.json": "88d7564c979ed302bab843e58fefca58fe10554ebbd975dde7e494ab57b6b2da",
+        "data/reviews/arxiv-2607.08010.json": "dac23c22684affa04e80a9a9eb1d4b7311b095816fc007afc50b5ffed05d9b53",
+        "data/reviews/arxiv-2607.08084.json": "d9f95199b96f2c4d4f6e4b49c7b56638302af2698e935d640872da4b5bf18211",
+        "data/reviews/arxiv-2607.08147.json": "fa74eeebd7dcc7c7f8503f09a1487bff1781c69f0a73310be72f4626921d0a0e",
+        "data/reviews/arxiv-2607.08274.json": "971e1bfcc7d37337e05d1d7d8f10a6135285e8d4ae101efb1c53b9fe4d6b90af",
+        "data/reviews/arxiv-2607.08346.json": "a2506c30279822518a521033a821703ae74a4f38849b4b5b798a6b0257f9021b",
+        "data/reviews/arxiv-2607.08518.json": "b40712b73d0b1ce35afdb116b2570808269749bc030c412ce517f6dc8e3ccc9f",
+        "data/reviews/arxiv-2607.08706.json": "3209f5d95c591b725c720a30e9dd1ea272fb16da7b4dcbe88069c9e6756388f3"
+      },
+      "job_id": "episode-2026-07-10-02-applied-domain-ml-roundup-selection",
+      "kind": "episode_selection",
+      "manifest_path": "agent_jobs/manifests/episode-selections.jsonl",
+      "manifest_sha256": "8cc68f9d22a95a8946f01ee7926f2b7fac8923a1fc5fdd5b561edd6f8215208f",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "data/reviews/arxiv-2607.07844.json",
+        "data/reviews/arxiv-2607.07879.json",
+        "data/reviews/arxiv-2607.08003.json",
+        "data/reviews/arxiv-2607.08010.json",
+        "data/reviews/arxiv-2607.08084.json",
+        "data/reviews/arxiv-2607.08147.json",
+        "data/reviews/arxiv-2607.08274.json",
+        "data/reviews/arxiv-2607.08346.json",
+        "data/reviews/arxiv-2607.08518.json",
+        "data/reviews/arxiv-2607.08706.json"
+      ],
+      "non_durable_output_paths": [
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/episode_selection.json"
+      ],
+      "output_path": "episodes/2026-07-10/02_applied_domain_ml_roundup/episode_selection.json",
+      "output_schema_sha256": "a89e8433dd6a25618d2754c829c0ad24b002a5cb69c3e8da5d46ead8492c98a2",
+      "output_sha256": {
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/episode_selection.json": "26121720003df8ad4e9da5822f97d40a8c088cca0af49607ff250c672cb14528"
+      },
+      "paper_ids": [
+        "arxiv-2607.08706",
+        "arxiv-2607.08003",
+        "arxiv-2607.08010",
+        "arxiv-2607.07879",
+        "arxiv-2607.08274",
+        "arxiv-2607.08147",
+        "arxiv-2607.07844",
+        "arxiv-2607.08346",
+        "arxiv-2607.08518",
+        "arxiv-2607.08084"
+      ],
+      "prompt_contract": "review_backed_episode_selection_v1",
+      "review_paths": [
+        "data/reviews/arxiv-2607.08706.json",
+        "data/reviews/arxiv-2607.08003.json",
+        "data/reviews/arxiv-2607.08010.json",
+        "data/reviews/arxiv-2607.07879.json",
+        "data/reviews/arxiv-2607.08274.json",
+        "data/reviews/arxiv-2607.08147.json",
+        "data/reviews/arxiv-2607.07844.json",
+        "data/reviews/arxiv-2607.08346.json",
+        "data/reviews/arxiv-2607.08518.json",
+        "data/reviews/arxiv-2607.08084.json"
+      ],
+      "selection_output_link": {
+        "canonical_sha256": "f187740ce119dc8e466ac89e43f02d8fcef6d5c044dcde2da6bd24c8785a8a38",
+        "durable_path": "audit/episode_selection.json",
+        "runtime_path": "episodes/2026-07-10/02_applied_domain_ml_roundup/episode_selection.json",
+        "sha256": "26121720003df8ad4e9da5822f97d40a8c088cca0af49607ff250c672cb14528"
+      },
+      "stage": "episode_selection",
+      "status": "executed",
+      "usage": {
+        "cached_input_tokens": 125952,
+        "input_tokens": 191492,
+        "output_tokens": 7927,
+        "reasoning_output_tokens": 2480
+      }
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 86.4457437498495,
+      "episode_id": "episode-2026-07-10-02-applied-domain-ml-roundup",
+      "identity_scope": "episode",
+      "input_sha256": {
+        "data/memory/cards/red-flag/mechanism-prevalence-gap.md": "5fc0f3ace6729b7a8c42ba5b15e3b5fac4f186122ec51f132a3e4fddbefcb5a4",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.07844.json": "055b01443e440b5e8aba6f39b14a54b36ece5ad17782dcf9b0f6108a2faff5f0",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.07879.json": "6ccb88884275e4646c201a34127617e6fc2646e060d9696d308640a2906b37b4",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08010.json": "dac23c22684affa04e80a9a9eb1d4b7311b095816fc007afc50b5ffed05d9b53",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08147.json": "fa74eeebd7dcc7c7f8503f09a1487bff1781c69f0a73310be72f4626921d0a0e",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08274.json": "971e1bfcc7d37337e05d1d7d8f10a6135285e8d4ae101efb1c53b9fe4d6b90af",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08518.json": "b40712b73d0b1ce35afdb116b2570808269749bc030c412ce517f6dc8e3ccc9f",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08706.json": "3209f5d95c591b725c720a30e9dd1ea272fb16da7b4dcbe88069c9e6756388f3",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/manifest.json": "6513cf4f8c23bc614ae7c8d2cc54ace1a0a6d338809150dd93eaa1dab240b93f"
+      },
+      "job_id": "episode-2026-07-10-02-applied-domain-ml-roundup-memory-card-selection",
+      "kind": "memory_card_selection",
+      "manifest_path": "agent_jobs/manifests/memory-card-selections.jsonl",
+      "manifest_sha256": "ee1f3124cfb6436b6236a6012a77712c41b1893e2137b8f22dfe93936610fafc",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [],
+      "non_durable_output_paths": [
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/memory_card_selection.json"
+      ],
+      "output_path": "episodes/2026-07-10/02_applied_domain_ml_roundup/memory_card_selection.json",
+      "output_schema_sha256": "ffb42afceb60441b0e984746f57594a9e95fd6edffe361bfe3217fae9b928423",
+      "output_sha256": {
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/memory_card_selection.json": "9739d94f54035478e3128ceddc254f141e3632f10eab828e086e14a64004ea6c"
+      },
+      "paper_ids": [
+        "arxiv-2607.08706",
+        "arxiv-2607.08010",
+        "arxiv-2607.07879",
+        "arxiv-2607.08147",
+        "arxiv-2607.07844",
+        "arxiv-2607.08518",
+        "arxiv-2607.08274"
+      ],
+      "prompt_contract": "memory_card_selection_v1",
+      "review_paths": [
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08706.json",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08010.json",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.07879.json",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08147.json",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.07844.json",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08518.json",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08274.json"
+      ],
+      "stage": "memory_card_selection",
+      "status": "executed",
+      "usage": {
+        "cached_input_tokens": 81152,
+        "input_tokens": 137402,
+        "output_tokens": 3941,
+        "reasoning_output_tokens": 1437
+      }
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 135.22270137513988,
+      "episode_id": "episode-2026-07-10-02-applied-domain-ml-roundup",
+      "identity_scope": "episode",
+      "input_sha256": {
+        "data/series/episode_angles.jsonl": "d93bc902c6cb3df644966205f1c6f807561e5746cc2842fa8a07a720fe80d170",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.07844.json": "055b01443e440b5e8aba6f39b14a54b36ece5ad17782dcf9b0f6108a2faff5f0",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.07879.json": "6ccb88884275e4646c201a34127617e6fc2646e060d9696d308640a2906b37b4",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08010.json": "dac23c22684affa04e80a9a9eb1d4b7311b095816fc007afc50b5ffed05d9b53",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08147.json": "fa74eeebd7dcc7c7f8503f09a1487bff1781c69f0a73310be72f4626921d0a0e",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08274.json": "971e1bfcc7d37337e05d1d7d8f10a6135285e8d4ae101efb1c53b9fe4d6b90af",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08518.json": "b40712b73d0b1ce35afdb116b2570808269749bc030c412ce517f6dc8e3ccc9f",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08706.json": "3209f5d95c591b725c720a30e9dd1ea272fb16da7b4dcbe88069c9e6756388f3",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/manifest.json": "6513cf4f8c23bc614ae7c8d2cc54ace1a0a6d338809150dd93eaa1dab240b93f",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/memory_card_selection.json": "9739d94f54035478e3128ceddc254f141e3632f10eab828e086e14a64004ea6c"
+      },
+      "job_id": "episode-2026-07-10-02-applied-domain-ml-roundup-dossier",
+      "kind": "source_dossier",
+      "manifest_path": "agent_jobs/manifests/source-dossiers.jsonl",
+      "manifest_sha256": "3ba3c2983346858428714ad9563f3d35dd26ed16626acbba918701cadd75b9bd",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/memory_card_selection.json"
+      ],
+      "non_durable_output_paths": [
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/script.json"
+      ],
+      "output_path": "episodes/2026-07-10/02_applied_domain_ml_roundup/script.json",
+      "output_schema_sha256": "73b502dc8c870290e00a3ad8573a3316a4e3ec47efce7969bc83dbd0ef613e4d",
+      "output_sha256": {
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/episode_angle.json": "97882fa93e02c9973f66edf84fe1a2ae6a7b9208152694863ca35eb01f60431f",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/memory_note.md": "f4455e6368db6faf9138b6990826b898816d1712b188a87e31c4499fd7c6e773",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/notebooklm_bundle/HANDOFF.md": "4d035102d0c47eb0ed290d6f21e308b4af4f7056633d46a7802c5ddb1cfdb103",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/notebooklm_bundle/research_dossier.md": "0d05001e8e881f3bd76c3a6b9413d828b640ced7d91480280bed3638f68f94e5",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/script.json": "21d2c7bfbf64edddbcbba6804cbc40804a057d26ae7969a8102c4da3d2ee6aa1"
+      },
+      "paper_ids": [
+        "arxiv-2607.08706",
+        "arxiv-2607.08010",
+        "arxiv-2607.07879",
+        "arxiv-2607.08147",
+        "arxiv-2607.07844",
+        "arxiv-2607.08518",
+        "arxiv-2607.08274"
+      ],
+      "prompt_contract": "notebooklm_factual_source_dossier_v1",
+      "review_paths": [
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08706.json",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08010.json",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.07879.json",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08147.json",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.07844.json",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08518.json",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08274.json"
+      ],
+      "stage": "source_dossier",
+      "status": "executed",
+      "usage": {
+        "cached_input_tokens": 0,
+        "input_tokens": 24665,
+        "output_tokens": 6918,
+        "reasoning_output_tokens": 1034
+      }
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 144.93696912494488,
+      "episode_id": "episode-2026-07-10-02-applied-domain-ml-roundup",
+      "identity_scope": "episode",
+      "input_sha256": {
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.07844.json": "055b01443e440b5e8aba6f39b14a54b36ece5ad17782dcf9b0f6108a2faff5f0",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.07879.json": "6ccb88884275e4646c201a34127617e6fc2646e060d9696d308640a2906b37b4",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08010.json": "dac23c22684affa04e80a9a9eb1d4b7311b095816fc007afc50b5ffed05d9b53",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08147.json": "fa74eeebd7dcc7c7f8503f09a1487bff1781c69f0a73310be72f4626921d0a0e",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08274.json": "971e1bfcc7d37337e05d1d7d8f10a6135285e8d4ae101efb1c53b9fe4d6b90af",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08518.json": "b40712b73d0b1ce35afdb116b2570808269749bc030c412ce517f6dc8e3ccc9f",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08706.json": "3209f5d95c591b725c720a30e9dd1ea272fb16da7b4dcbe88069c9e6756388f3",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/manifest.json": "6513cf4f8c23bc614ae7c8d2cc54ace1a0a6d338809150dd93eaa1dab240b93f",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/notebooklm_bundle/research_dossier.md": "0d05001e8e881f3bd76c3a6b9413d828b640ced7d91480280bed3638f68f94e5",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/script.json": "21d2c7bfbf64edddbcbba6804cbc40804a057d26ae7969a8102c4da3d2ee6aa1"
+      },
+      "job_id": "episode-2026-07-10-02-applied-domain-ml-roundup-research-ideas",
+      "kind": "research_ideas",
+      "manifest_path": "agent_jobs/manifests/research-ideas.jsonl",
+      "manifest_sha256": "9201f2ff8545da8acffc0c31fab8ec08b154abd72e2c839103dc746c74768f50",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/script.json"
+      ],
+      "non_durable_output_paths": [],
+      "output_path": "episodes/2026-07-10/02_applied_domain_ml_roundup/research_ideas.json",
+      "output_schema_sha256": "3d563b6abcb61a61ed060305a32bd84347ab5e40926a9c88b2cfd4e2bd129ad9",
+      "output_sha256": {
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/notebooklm_bundle/research_dossier.md": "0d05001e8e881f3bd76c3a6b9413d828b640ced7d91480280bed3638f68f94e5",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/research_ideas.json": "093e083fb0d7ef01efad4869c5c30716d2c0ff590470c17091f1bb7780ec1800",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/research_ideas.md": "b1796447d28c86084f9e4aaf4e29f6733c74dc49cf9c99dc9a3b6f085cd926c3"
+      },
+      "paper_ids": [
+        "arxiv-2607.08706",
+        "arxiv-2607.08010",
+        "arxiv-2607.07879",
+        "arxiv-2607.08147",
+        "arxiv-2607.07844",
+        "arxiv-2607.08518",
+        "arxiv-2607.08274"
+      ],
+      "prompt_contract": "small_research_ideas_v1",
+      "review_paths": [
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08706.json",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08010.json",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.07879.json",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08147.json",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.07844.json",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08518.json",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08274.json"
+      ],
+      "stage": "research_ideas",
+      "status": "executed",
+      "usage": {
+        "cached_input_tokens": 34560,
+        "input_tokens": 71330,
+        "output_tokens": 6279,
+        "reasoning_output_tokens": 3772
+      }
+    },
+    {
+      "agent": "codex",
+      "elapsed_seconds": 72.65266020805575,
+      "episode_id": "episode-2026-07-10-02-applied-domain-ml-roundup",
+      "identity_scope": "episode",
+      "input_sha256": {
+        "data/memory/cards/red-flag/mechanism-prevalence-gap.md": "5fc0f3ace6729b7a8c42ba5b15e3b5fac4f186122ec51f132a3e4fddbefcb5a4",
+        "data/memory/vocab.json": "5cedac365b4e09740691d98d9b2cc46b9bc255d8ad5553174bf7a6ae45222c4f",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/manifest.json": "6513cf4f8c23bc614ae7c8d2cc54ace1a0a6d338809150dd93eaa1dab240b93f",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/memory_note.md": "f4455e6368db6faf9138b6990826b898816d1712b188a87e31c4499fd7c6e773",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/notebooklm_bundle/research_dossier.md": "0d05001e8e881f3bd76c3a6b9413d828b640ced7d91480280bed3638f68f94e5",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/script.json": "21d2c7bfbf64edddbcbba6804cbc40804a057d26ae7969a8102c4da3d2ee6aa1"
+      },
+      "job_id": "episode-2026-07-10-02-applied-domain-ml-roundup-promote-memory",
+      "kind": "promote_memory",
+      "manifest_path": "agent_jobs/manifests/memory-updates.jsonl",
+      "manifest_sha256": "f403bcf28ab919e98e44e9e6fe9da313b2896d653a9c8e4cfd9d93a59c1794c3",
+      "model": "gpt-5.6-sol",
+      "non_durable_input_paths": [
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/script.json"
+      ],
+      "non_durable_output_paths": [
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/memory_update.json"
+      ],
+      "output_path": "episodes/2026-07-10/02_applied_domain_ml_roundup/memory_update.json",
+      "output_schema_sha256": "1ea4631bfb964967a015454b2ae392ac1a771bc135a16bb61dd4994f35d4bc7a",
+      "output_sha256": {
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/memory_note.md": "f4455e6368db6faf9138b6990826b898816d1712b188a87e31c4499fd7c6e773",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/memory_update.json": "36b7ab8dcadc25b59c6f5d5a2946e11b63e07b0f3cc1d11f1d0c2d1655642987",
+        "episodes/2026-07-10/02_applied_domain_ml_roundup/notebooklm_bundle/research_dossier.md": "0d05001e8e881f3bd76c3a6b9413d828b640ced7d91480280bed3638f68f94e5"
+      },
+      "paper_ids": [
+        "arxiv-2607.08706",
+        "arxiv-2607.08010",
+        "arxiv-2607.07879",
+        "arxiv-2607.08147",
+        "arxiv-2607.07844",
+        "arxiv-2607.08518",
+        "arxiv-2607.08274"
+      ],
+      "prompt_contract": "memory_update_v1",
+      "stage": "promote_memory",
+      "status": "executed",
+      "usage": {
+        "cached_input_tokens": 0,
+        "input_tokens": 22666,
+        "output_tokens": 1691,
+        "reasoning_output_tokens": 470
+      }
+    }
+  ],
+  "listing_date": "2026-07-10",
+  "schema_version": 1,
+  "source_git": {
+    "commit": "f14237cc676aacfd5877c456c478cee27959ce64",
+    "dirty": false
+  },
+  "usage": {
+    "call_count": 30,
+    "elapsed_seconds_total": 604.2919540000148,
+    "run_id": "20260713T223532.206914Z-459ac9ebe199",
+    "token_usage_totals": {
+      "cached_input_tokens": 241664,
+      "input_tokens": 447555,
+      "output_tokens": 26756,
+      "reasoning_output_tokens": 9193
+    }
+  },
+  "usage_log_path": "logs/agent-runs/20260713T223532.206914Z-459ac9ebe199/usage.jsonl",
+  "usage_log_policy": "transient",
+  "usage_log_sha256": "2e054c3b5c36fe67426ec1037563a1cea08ad2ef26b397ece078303a386be9e0",
+  "validation_status": "valid"
+}

@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 import json
+import os
 import re
+import secrets
+import stat
 import uuid
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
@@ -13,6 +16,107 @@ from typing import Any
 
 from paper_radio.agents.contracts import job_contract
 from paper_radio.agents.jobs import find_job
+
+_SAFE_STAGING_RUN_ID_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
+
+
+def _snapshot_directory_flags() -> int:
+    if not hasattr(os, "O_DIRECTORY") or not hasattr(os, "O_NOFOLLOW"):
+        raise ValueError("usage snapshot requires descriptor-anchored directory support")
+    return os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+
+
+def _open_snapshot_directory(parent_fd: int, name: str, *, create: bool) -> int:
+    if create:
+        try:
+            os.mkdir(name, mode=0o700, dir_fd=parent_fd)
+        except FileExistsError:
+            pass
+    try:
+        return os.open(name, _snapshot_directory_flags(), dir_fd=parent_fd)
+    except OSError as error:
+        raise ValueError(f"usage snapshot path contains unsafe directory component {name!r}: {error}") from error
+
+
+def _open_snapshot_path(root_fd: int, relative: Path, *, create: bool) -> int:
+    current_fd = os.dup(root_fd)
+    try:
+        for part in relative.parts:
+            next_fd = _open_snapshot_directory(current_fd, part, create=create)
+            os.close(current_fd)
+            current_fd = next_fd
+    except BaseException:
+        os.close(current_fd)
+        raise
+    return current_fd
+
+
+def _validate_snapshot_target(directory_fd: int, target_name: str) -> None:
+    try:
+        target_metadata = os.stat(target_name, dir_fd=directory_fd, follow_symlinks=False)
+    except FileNotFoundError:
+        target_metadata = None
+    except OSError as error:
+        raise ValueError(f"usage snapshot target {target_name!r} cannot be inspected: {error}") from error
+    if target_metadata is not None and (
+        not stat.S_ISREG(target_metadata.st_mode) or target_metadata.st_nlink != 1
+    ):
+        raise ValueError(f"usage snapshot target {target_name!r} must be a non-aliased regular file or absent")
+
+
+def _atomic_snapshot_write(directory_fd: int, target_name: str, contents: bytes) -> None:
+    _validate_snapshot_target(directory_fd, target_name)
+    temporary_name: str | None = None
+    temporary_fd = -1
+    flags = (
+        os.O_WRONLY
+        | os.O_CREAT
+        | os.O_EXCL
+        | os.O_NOFOLLOW
+        | getattr(os, "O_CLOEXEC", 0)
+    )
+    try:
+        for _attempt in range(100):
+            candidate = f".{target_name}.{secrets.token_hex(8)}.tmp"
+            try:
+                temporary_fd = os.open(candidate, flags, 0o600, dir_fd=directory_fd)
+            except FileExistsError:
+                continue
+            temporary_name = candidate
+            break
+        else:
+            raise ValueError(f"usage snapshot could not allocate a temporary file for {target_name!r}")
+
+        remaining = memoryview(contents)
+        while remaining:
+            written = os.write(temporary_fd, remaining)
+            remaining = remaining[written:]
+        os.fsync(temporary_fd)
+        temporary_metadata = os.fstat(temporary_fd)
+        os.close(temporary_fd)
+        temporary_fd = -1
+        os.replace(
+            temporary_name,
+            target_name,
+            src_dir_fd=directory_fd,
+            dst_dir_fd=directory_fd,
+        )
+        temporary_name = None
+        committed_metadata = os.stat(target_name, dir_fd=directory_fd, follow_symlinks=False)
+        if (committed_metadata.st_dev, committed_metadata.st_ino) != (
+            temporary_metadata.st_dev,
+            temporary_metadata.st_ino,
+        ):
+            raise ValueError(f"usage snapshot target {target_name!r} changed during atomic write")
+        os.fsync(directory_fd)
+    finally:
+        if temporary_fd >= 0:
+            os.close(temporary_fd)
+        if temporary_name is not None:
+            try:
+                os.unlink(temporary_name, dir_fd=directory_fd)
+            except FileNotFoundError:
+                pass
 
 
 def parse_codex_usage(stdout: str) -> dict[str, int] | None:
@@ -149,6 +253,80 @@ class AgentUsageRecorder:
         self._reused_job_identities.add(identity)
         return record
 
+    def snapshot_for_project(self, project_root: Path) -> tuple[dict[str, object], Path]:
+        """Write a path-rebased usage snapshot inside a staged project tree."""
+
+        destination_root = project_root.absolute()
+        resolved_destination_root = destination_root.resolve()
+        if project_root.is_symlink() or not resolved_destination_root.is_dir():
+            raise ValueError("usage snapshot project root must be an existing non-symlink directory")
+        try:
+            resolved_destination_root.relative_to(self.project_root)
+        except ValueError as error:
+            raise ValueError("usage snapshot project root must be inside the recorder project") from error
+
+        destination_run_dir = destination_root / "logs" / "agent-runs" / self.run_id
+        destination_usage_path = destination_run_dir / "usage.jsonl"
+        records: list[dict[str, Any]] = []
+        for line in self.usage_log_path.read_text(encoding="utf-8").splitlines():
+            if not line.strip():
+                continue
+            record = json.loads(line)
+            if not isinstance(record, dict):
+                raise ValueError("usage snapshot source record must be an object")
+            manifest_value = record.get("manifest_path")
+            if not isinstance(manifest_value, str) or not manifest_value:
+                raise ValueError("usage snapshot source record has no manifest_path")
+            manifest_path = Path(manifest_value)
+            resolved_manifest = (
+                manifest_path.resolve()
+                if manifest_path.is_absolute()
+                else (self.project_root / manifest_path).resolve()
+            )
+            try:
+                record["manifest_path"] = resolved_manifest.relative_to(
+                    resolved_destination_root
+                ).as_posix()
+            except ValueError:
+                try:
+                    record["manifest_path"] = resolved_manifest.relative_to(self.project_root).as_posix()
+                except ValueError as error:
+                    raise ValueError("usage snapshot manifest_path escapes recorder and staged projects") from error
+            records.append(record)
+        usage_contents = "".join(
+            json.dumps(record, ensure_ascii=False, sort_keys=True) + "\n" for record in records
+        ).encode("utf-8")
+        summary = self.summary.to_dict()
+        summary["usage_log_path"] = destination_usage_path.relative_to(destination_root).as_posix()
+        destination_summary_path = destination_run_dir / "summary.json"
+        summary["summary_path"] = destination_summary_path.relative_to(destination_root).as_posix()
+        summary_contents = (
+            json.dumps(summary, indent=2, ensure_ascii=False, sort_keys=True) + "\n"
+        ).encode("utf-8")
+
+        destination_relative = resolved_destination_root.relative_to(self.project_root)
+        root_fd = os.open(self.project_root, _snapshot_directory_flags())
+        destination_fd = -1
+        run_dir_fd = -1
+        try:
+            destination_fd = _open_snapshot_path(root_fd, destination_relative, create=False)
+            run_dir_fd = _open_snapshot_path(
+                destination_fd,
+                Path("logs") / "agent-runs" / self.run_id,
+                create=True,
+            )
+            _validate_snapshot_target(run_dir_fd, "usage.jsonl")
+            _validate_snapshot_target(run_dir_fd, "summary.json")
+            _atomic_snapshot_write(run_dir_fd, "usage.jsonl", usage_contents)
+            _atomic_snapshot_write(run_dir_fd, "summary.json", summary_contents)
+        finally:
+            if run_dir_fd >= 0:
+                os.close(run_dir_fd)
+            if destination_fd >= 0:
+                os.close(destination_fd)
+            os.close(root_fd)
+        return summary, destination_usage_path
+
     def _job_identity(self, manifest_path: Path, job_id: str) -> tuple[Path, str]:
         resolved_manifest_path = (
             manifest_path.resolve()
@@ -179,7 +357,7 @@ class AgentUsageRecorder:
             "stage": stage,
             "agent": agent,
             "model": model,
-            "manifest_path": self._stored_path(manifest_path),
+            "manifest_path": self._stored_manifest_path(manifest_path, kind),
             "output_path": self._stored_job_path(job.get("output_path")),
             "status": status,
             "elapsed_seconds": elapsed_seconds,
@@ -191,6 +369,33 @@ class AgentUsageRecorder:
         if value is None:
             return None
         return self._stored_path(Path(str(value)))
+
+    def _stored_manifest_path(self, manifest_path: Path, kind: str) -> str:
+        try:
+            contract_path = Path(job_contract(kind).manifest_relpath)
+        except ValueError:
+            return self._stored_path(manifest_path)
+        resolved = (
+            manifest_path.resolve()
+            if manifest_path.is_absolute()
+            else (self.project_root / manifest_path).resolve()
+        )
+        if resolved == self.project_root / contract_path:
+            return contract_path.as_posix()
+        staging_root = self.project_root / ".paper-radio" / "staging"
+        try:
+            staged_relative = resolved.relative_to(staging_root)
+        except ValueError:
+            staged_relative = None
+        if staged_relative is not None:
+            expected_parts = (staged_relative.parts[0], *contract_path.parts) if staged_relative.parts else ()
+            if (
+                len(staged_relative.parts) == len(contract_path.parts) + 1
+                and _SAFE_STAGING_RUN_ID_RE.fullmatch(staged_relative.parts[0]) is not None
+                and staged_relative.parts == expected_parts
+            ):
+                return contract_path.as_posix()
+        return self._stored_path(manifest_path)
 
     def _stored_path(self, path: Path) -> str:
         resolved = path.resolve() if path.is_absolute() else (self.project_root / path).resolve()

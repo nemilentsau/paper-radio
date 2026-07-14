@@ -1,0 +1,47 @@
+{
+  "citations": [
+    "§3.2: quote validation accepts a citation when at least 40% of overlapping four-word sequences occur in the filing; the second-stage grader receives only the quote, category path, and definition.",
+    "§4: 292,984 filings yield 601,088 validated tags; model-reported no-match records cover 6,016 filings, and 34%/21% of tags receive scores 5/4.",
+    "§5.1 and Table 1: 5,125 emitted tags are sampled up to nine per event type per score and judged by Opus 4.8; score-level precision rises from 0.123 to 0.964, with unsupported rates from 0.080 to 0.000.",
+    "§5.2 and Figure 2: inline scoring puts about three quarters of tags at score 5 and reaches 0.875 precision at 73% retention; dedicated re-grading spreads tags across all scores.",
+    "§6.1-6.4: the retrospective event study uses the maximum reaction over two trading days, leaves 182,174 collision-free events, and reports a 1.30-point tag increment versus a 0.41-point item-code increment in explained variance.",
+    "§8: the authors acknowledge quote-grounded inference errors, quote-only contradiction blindness, missing filing times, excluded halted/delisted stocks, and coverage of only one rate cycle."
+  ],
+  "missing_ablations": [
+    "Remove quote validation and schema retries separately, and sweep the 40% four-gram threshold; the paper never isolates their effects on precision, recall, retry rate, or cost.",
+    "Give the grader full filing context versus quote only, and use a genuinely independent model family, to quantify contradiction blindness and correlated self-assessment.",
+    "Vary taxonomy granularity and definitions to test whether the reported gains come from this particular hand-built label set.",
+    "Evaluate on issuer- and time-held-out filings, with a frozen taxonomy and model versions, rather than developing and validating retrospectively on one 2022-2026 corpus."
+  ],
+  "missing_baselines": [
+    "Double-annotated financial/legal expert labels with adjudication, reporting both event-level precision and recall on complete filings.",
+    "A prior supervised or rules/retrieval-based financial event extractor evaluated on the same 119-way task; SEC item codes are compared only through market-reaction variance.",
+    "Matched one-pass and stronger-LLM extraction baselines, not merely an ablation of where the same pipeline assigns confidence.",
+    "A previously published taxonomy or expert-designed corporate-action ontology to establish that the authors' 119 classes are complete, non-overlapping, and useful to practitioners."
+  ],
+  "one_line_claim": "A two-pass LLM pipeline can assign quote-backed labels from a 119-event taxonomy to SEC 8-K filings, with a second-pass score that filters toward higher judge-assessed precision and categories that separate market-reaction magnitudes better than SEC item codes.",
+  "overclaim_score": 7.5,
+  "paper_id": "arxiv-2607.08346",
+  "podcast_score": 8,
+  "positive_signals": [
+    "Large-scale release: 601,088 tags over 292,984 filings, with taxonomy, supporting quotes, scores, and explicit no-match records.",
+    "The paper distinguishes wrong-category tags from unsupported events and reports score-conditioned counts, precision, retention, and unsupported rates.",
+    "The inline-versus-dedicated scoring comparison directly supports the narrow claim that re-grading yields a more useful filtering dial under the chosen judge.",
+    "The event study states that it is not return prediction, excludes nearby same-issuer filing collisions, reports high-confidence sensitivity checks, and acknowledges small incremental explained variance.",
+    "Retrospective domain checks are varied: within-item heterogeneity, cybersecurity regime change, macro trends, and industry concentration all point in plausible directions."
+  ],
+  "red_flags": [
+    "The extractor and grader model names, versions, prompts, and inference details are undisclosed despite being essential to replication; 'compact, commercially available' is not a specification.",
+    "The reported corpus-level precision appears misweighted: sampling up to nine examples per event type and score over-represents rare types, yet aggregates are reweighted only by score distribution rather than the joint type-by-score prevalence.",
+    "The claim that fabricated quotes are 'structurally impossible' is false under a validator that requires only 40% of four-word runs to match; copied text can surround invented content, and behavior for very short quotes is unspecified.",
+    "The economic study is construct validation, not independent tag-accuracy validation: it still groups filings by LLM-produced tags, allows multiple tags per filing, takes the larger of two daily reactions, and does not rule out other contemporaneous news or tag-selection confounding.",
+    "Leakage and selection risks are unresolved because exact model cutoffs are unknown, recent filings may be in model training data, taxonomy development is not separated from evaluation, and no frozen future holdout is used. The as-of security mapping avoids one narrow look-ahead channel but not these ML leakage channels.",
+    "Calling the method's reliability independent of model judgment overstates the design: the score is same-family self-assessment and all measured correctness comes from another LLM, without expert calibration."
+  ],
+  "replication_interest": 8.5,
+  "research_score": 5.5,
+  "strongest_point": "The paper builds auditability into each output and tests a concrete design choice: schema checks plus source spans make tags inspectable, while the dedicated re-grading pass produces a much broader precision/coverage operating range than inline self-scoring. The market-reaction analysis is useful independent construct-validity evidence that the fine-grained categories capture distinctions hidden by item codes.",
+  "verdict": "Promising applied measurement system and a strong discussion paper, but not yet a reliable benchmark result: the released corpus and two-pass ablation merit attention, while human accuracy/recall validation, correct prevalence weighting, exact model disclosure, and a prospective holdout are needed before researchers or analysts should treat the scores as calibrated evidence.",
+  "weakest_point": "The central reliability claim has no human ground truth and no recall measurement. One LLM judge supplies every correctness label, sees only the proposed category rather than competing taxonomy entries, and the evaluation samples emitted tags only; therefore missed events, duplicate/overlapping labels, taxonomy coverage, and decision-relevant false negatives remain unknown. In real use, those omissions or near-category errors can silently bias alerts and research samples even when retained tags have high apparent precision.",
+  "what_they_tested": "The applied workflow turns parsed 8-K text into grounded event tags for financial-data teams, empirical researchers, and analysts who screen filings or build event-study samples; the affected step is event identification and reliability filtering, not return prediction. On 292,984 filings from Jan. 2022 to Jun. 2026, a compact unnamed LLM extracted 601,088 tags and an unnamed same-family grader scored them. Intrinsic validation used one stronger LLM judge on 5,125 score/type-stratified tags; economic validation used unsigned abnormal returns on 182,174 collision-filtered filings. SEC item codes are the domain baseline, but only for economic informativeness, not extraction accuracy. There is no human-expert or prior-system accuracy comparison and no prospective deployment test."
+}

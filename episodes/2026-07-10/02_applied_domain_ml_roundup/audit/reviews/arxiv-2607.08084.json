@@ -1,0 +1,48 @@
+{
+  "citations": [
+    "§2.1 and Lemma 1: CQR construction and marginal-coverage guarantee under exchangeability.",
+    "§2.2: dataset-specific reference-target filtering and four test-time feature families.",
+    "§3, Evaluation Protocol and Baselines: five datasets, 50 random 0.4/0.4/0.2 splits, alpha=0.1, and four comparators.",
+    "§4 and Figure 2: efficiency gains, Kvasir null result, and empirical mean coverage.",
+    "§4.1 and Figure 3: grouped feature ablation and boundary-uncertainty contribution.",
+    "§5: limitations on 2D data, marginal rather than subgroup coverage, exchangeability under shift, probability-map dependence, and target-wise intervals."
+  ],
+  "missing_ablations": [
+    "Probability-map quality: calibrated versus uncalibrated probabilities, and boundary features from entropy versus simple confidence/margin summaries.",
+    "Segmentation model quality and error severity, including whether gains survive across architectures, sites, and deliberately degraded masks.",
+    "Calibration-set size and nominal coverage level; only a 40% calibration split and alpha=0.1 are reported.",
+    "Target filtering performed strictly within training data versus apparently dataset-wide filtering, to test selection leakage.",
+    "Incremental feature counts or matched-capacity controls to separate information from merely adding the boundary feature block."
+  ],
+  "missing_baselines": [
+    "A practical domain baseline such as segmentation-quality gating/manual review or reporting radiomics only above a QC threshold.",
+    "Deep ensembles, MC dropout, test-time augmentation, or segmentation-perturbation/bootstrap intervals propagated through PyRadiomics.",
+    "A prior segmentation-aware metric-level conformal method (including the authors' cited COMPASS/volumetry line), adapted where possible, rather than only generic SCP/CQR variants.",
+    "External-domain or scanner/site-shift evaluation with recalibration, which is the clinically relevant challenge for the exchangeability assumption."
+  ],
+  "one_line_claim": "ConRad adds mask, image, predicted-radiomics, and boundary-uncertainty covariates to conformalized quantile regression to produce narrower marginally calibrated intervals for segmentation-derived scalar radiomics.",
+  "overclaim_score": 6.2,
+  "paper_id": "arxiv-2607.08084",
+  "podcast_score": 7.3,
+  "positive_signals": [
+    "Training, calibration, and test splits are described as disjoint for the conformal procedure, and the paper correctly limits the formal result to marginal coverage under exchangeability.",
+    "All four methods share the same linear quantile-regression setup, making the staged feature comparison reasonably controlled.",
+    "Results expose the weak Kvasir result instead of presenting uniform gains, and the discussion acknowledges 2D-only data, shift, probability-map dependence, and lack of multivariate coverage.",
+    "Grouped refit-and-recalibrate ablations connect feature families to final conformal interval width; boundary uncertainty dominates 9 of 15 panels and all texture panels.",
+    "A code repository is stated as available, which raises replication value despite missing experimental detail in the paper."
+  ],
+  "red_flags": [
+    "Domain workflow is underspecified: the implied user is a clinician or imaging researcher deciding whether to trust a radiomic measurement, but no downstream diagnosis, prognosis, treatment, or scientific-analysis decision is evaluated.",
+    "Validation is limited to retrospective public 2D datasets; there is no external hospital/scanner cohort, 3D imaging, prospective workflow, reader study, expert comparison, or comparison with a deployed prior system.",
+    "The filtering rules use reference-target finiteness, distinctness, and variance, but the paper does not say filtering was confined to training folds. Dataset-wide use of reference values would leak test information and weaken the stated finite-sample guarantee.",
+    "Coverage is marginal per target, not case-, subgroup-, patient-, or joint-feature conditional; 170/171 targets reaching 90% mean coverage across overlapping random splits can conceal clinically important undercoverage in hard cases.",
+    "The 'strongest baseline' is selected using each repeat's test width, and uncertainty intervals for aggregate results are not defined; repeated splits reuse cases, so they are not independent replications.",
+    "The real-use failure mode is a confidently narrow interval for a badly segmented lesion under site/scanner/pathology shift, precisely where exchangeability and probability-map calibration may fail."
+  ],
+  "replication_interest": 7.6,
+  "research_score": 5.5,
+  "strongest_point": "The evaluation recognizes that widths across heterogeneous radiomic scales cannot be pooled, compares ConRad against an already adaptive CQR-Generic baseline, reports both coverage and target-level efficiency, and finds a plausible but modest pattern: roughly 2.0-5.8% mean improvement on four datasets and essentially no gain on Kvasir.",
+  "verdict": "Promising methodological pilot, but not yet persuasive for clinical or scientific deployment. The efficiency gains are mostly small and the missing segmentation-generation protocol, possible target-selection leakage, and absence of external/domain validation undermine both reproducibility and the practical meaning of the coverage result. Strong Paper Radio material as a case study in the gap between formal marginal guarantees and real imaging workflows.",
+  "weakest_point": "The paper never specifies how the segmentation masks and probability maps were produced, including architecture, training data, held-out status, or segmentation accuracy. That omission blocks interpretation of the main boundary-uncertainty signal and leaves open catastrophic train/test contamination; it also prevents reproduction.",
+  "what_they_tested": "Retrospective 2D experiments on five public segmentation datasets (HAM10000, Kvasir, COVID-QU-EX, TG3K, TN3K), covering 171 filtered radiomic targets over 50 random 40/40/20 train/calibration/test splits at 90% nominal coverage. Separate linear quantile models were compared with absolute-residual split CP, CQR using only the predicted radiomic value, and CQR with generic mask/image/radiomics features; feature-family drop-out ablations assessed interval width."
+}

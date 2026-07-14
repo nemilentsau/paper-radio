@@ -102,7 +102,15 @@ class CliTest(unittest.TestCase):
                     {"result": {"agent": "codex", "executed_command_count": 1}},
                 ),
                 (
-                    ["daily-run", "--run-date", "2026-07-11", "--agent", "codex"],
+                    [
+                        "daily-run",
+                        "--run-date",
+                        "2026-07-11",
+                        "--listing-date",
+                        "2026-07-10",
+                        "--agent",
+                        "codex",
+                    ],
                     "paper_radio.cli.run_daily",
                     lambda *args, **kwargs: (
                         record_sample_usage(root),
@@ -187,7 +195,15 @@ class CliTest(unittest.TestCase):
                     "paper_radio.cli.run_episode",
                 ),
                 (
-                    ["daily-run", "--run-date", "2026-07-11", "--agent", "codex"],
+                    [
+                        "daily-run",
+                        "--run-date",
+                        "2026-07-11",
+                        "--listing-date",
+                        "2026-07-10",
+                        "--agent",
+                        "codex",
+                    ],
                     "paper_radio.cli.run_daily",
                 ),
             )
@@ -377,6 +393,130 @@ class CliTest(unittest.TestCase):
         self.assertEqual(args.run_date, "2026-05-12")
         self.assertEqual(args.candidate_date, "2026-05-11")
 
+    def test_parser_accepts_listing_date_for_candidate_preset(self):
+        parser = build_parser()
+
+        args = parser.parse_args(
+            ["candidate-preset", "--preset", "frontier", "--listing-date", "2026-07-10"]
+        )
+
+        self.assertEqual(args.listing_date, "2026-07-10")
+        self.assertIsNone(args.candidate_date)
+
+    def test_candidate_preset_rejects_listing_date_with_candidate_date(self):
+        parser = build_parser()
+        args = parser.parse_args(
+            [
+                "candidate-preset",
+                "--listing-date",
+                "2026-07-10",
+                "--candidate-date",
+                "2026-07-09",
+            ]
+        )
+
+        with self.assertRaisesRegex(ValueError, "listing_date.*candidate_date"):
+            args.func(args)
+
+    def test_candidate_preset_rejects_listing_date_with_ignored_run_date(self):
+        parser = build_parser()
+        args = parser.parse_args(
+            [
+                "candidate-preset",
+                "--listing-date",
+                "2026-07-10",
+                "--run-date",
+                "2026-07-12",
+            ]
+        )
+
+        with (
+            patch(
+                "paper_radio.cli.fetch_candidates_for_preset",
+                side_effect=AssertionError("must reject ignored run_date before fetch"),
+            ),
+            self.assertRaisesRegex(ValueError, "listing_date.*run_date"),
+        ):
+            args.func(args)
+
+    def test_candidate_preset_listing_mode_rejects_candidate_cap_before_fetch(self):
+        parser = build_parser()
+        args = parser.parse_args(
+            [
+                "candidate-preset",
+                "--listing-date",
+                "2026-07-10",
+                "--max-candidates-per-query",
+                "1",
+            ]
+        )
+
+        with (
+            patch(
+                "paper_radio.cli.fetch_candidates_for_preset",
+                side_effect=AssertionError("must reject before fetch"),
+            ),
+            self.assertRaisesRegex(ValueError, "max_candidates_per_query.*listing_date"),
+        ):
+            args.func(args)
+
+    def test_candidate_preset_listing_mode_resolves_batch_and_uses_listing_namespace(self):
+        parser = build_parser()
+        args = parser.parse_args(
+            ["candidate-preset", "--listing-date", "2026-07-10", "--preset", "frontier"]
+        )
+        root = Path("/tmp/paper-radio")
+        batch = SimpleNamespace(listing_date="2026-07-10")
+        paths = SimpleNamespace(
+            json_path=root / "data/candidates/2026-07-10/arxiv.json",
+            markdown_path=root / "data/candidates/2026-07-10/arxiv.md",
+        )
+
+        with (
+            patch("paper_radio.cli.PROJECT_ROOT", root),
+            patch("paper_radio.cli.resolve_announcement_batch", return_value=batch) as resolve_batch,
+            patch("paper_radio.cli.fetch_candidates_for_preset", return_value=paths) as fetch,
+            redirect_stdout(StringIO()),
+        ):
+            args.func(args)
+
+        resolve_batch.assert_called_once_with(
+            root / "config/arxiv_announcement_schedule.yaml",
+            "2026-07-10",
+        )
+        self.assertEqual(fetch.call_args.kwargs["run_date"], "2026-07-10")
+        self.assertIs(fetch.call_args.kwargs["announcement_batch"], batch)
+
+    def test_candidate_preset_candidate_date_diagnostic_mode_remains_functional(self):
+        parser = build_parser()
+        args = parser.parse_args(
+            [
+                "candidate-preset",
+                "--run-date",
+                "2026-07-12",
+                "--candidate-date",
+                "2026-07-10",
+                "--max-candidates-per-query",
+                "2",
+            ]
+        )
+        root = Path("/tmp/paper-radio")
+        paths = SimpleNamespace(
+            json_path=root / "data/candidates/2026-07-12/arxiv.json",
+            markdown_path=root / "data/candidates/2026-07-12/arxiv.md",
+        )
+
+        with (
+            patch("paper_radio.cli.PROJECT_ROOT", root),
+            patch("paper_radio.cli.fetch_candidates_for_preset", return_value=paths) as fetch,
+            redirect_stdout(StringIO()),
+        ):
+            args.func(args)
+
+        self.assertEqual(fetch.call_args.kwargs["run_date"], "2026-07-12")
+        self.assertEqual(fetch.call_args.kwargs["candidate_date"], "2026-07-10")
+        self.assertEqual(fetch.call_args.kwargs["max_candidates_per_query"], 2)
+
     def test_candidate_preset_defaults_to_unbounded_candidate_pull(self):
         parser = build_parser()
 
@@ -456,7 +596,7 @@ class CliTest(unittest.TestCase):
                 "daily-run",
                 "--run-date",
                 "2026-05-13",
-                "--candidate-date",
+                "--listing-date",
                 "2026-05-12",
                 "--preset",
                 "applied",
@@ -464,8 +604,6 @@ class CliTest(unittest.TestCase):
                 "data/candidates/2026-05-13/arxiv_applied_domain.json",
                 "--page-size",
                 "10",
-                "--max-candidates-per-query",
-                "6",
                 "--request-timeout-seconds",
                 "90",
                 "--episode-slug",
@@ -483,11 +621,11 @@ class CliTest(unittest.TestCase):
 
         self.assertEqual(args.command, "daily-run")
         self.assertEqual(args.run_date, "2026-05-13")
-        self.assertEqual(args.candidate_date, "2026-05-12")
+        self.assertEqual(args.listing_date, "2026-05-12")
         self.assertEqual(args.preset, "applied")
         self.assertEqual(args.candidate_path, "data/candidates/2026-05-13/arxiv_applied_domain.json")
         self.assertEqual(args.page_size, 10)
-        self.assertEqual(args.max_candidates_per_query, 6)
+        self.assertFalse(hasattr(args, "max_candidates_per_query"))
         self.assertEqual(args.request_timeout_seconds, 90.0)
         self.assertEqual(args.episode_slug, "01_frontier_ml_roundup")
         self.assertEqual(args.title, "Daily frontier ML")
@@ -495,6 +633,93 @@ class CliTest(unittest.TestCase):
         self.assertEqual(args.agent, "codex")
         self.assertTrue(args.fresh)
         self.assertTrue(args.skip_enrichment)
+
+    def test_daily_run_parser_rejects_candidate_date_flag(self):
+        parser = build_parser()
+
+        with self.assertRaises(SystemExit):
+            parser.parse_args(
+                ["daily-run", "--candidate-date", "2026-07-10", "--agent", "codex"]
+            )
+
+    def test_daily_run_dispatch_preserves_mismatched_listing_and_candidate_path(self):
+        parser = build_parser()
+        args = parser.parse_args(
+            [
+                "daily-run",
+                "--run-date",
+                "2026-07-12",
+                "--listing-date",
+                "2026-07-10",
+                "--candidate-path",
+                "data/candidates/2026-07-12/arxiv.json",
+                "--agent",
+                "codex",
+            ]
+        )
+        recorder = SimpleNamespace(summary=SimpleNamespace(to_dict=lambda: {}))
+        report = SimpleNamespace(to_dict=lambda: {"listing_date": "2026-07-10"})
+
+        with (
+            patch("paper_radio.cli._start_agent_usage", return_value=recorder),
+            patch("paper_radio.cli.run_daily", return_value=report) as run,
+            redirect_stdout(StringIO()),
+        ):
+            args.func(args)
+
+        self.assertEqual(run.call_args.kwargs["run_date"], "2026-07-12")
+        self.assertEqual(run.call_args.kwargs["listing_date"], "2026-07-10")
+        self.assertEqual(
+            run.call_args.kwargs["candidate_path"],
+            Path("data/candidates/2026-07-12/arxiv.json"),
+        )
+
+    def test_daily_run_requires_listing_date_without_candidate_path(self):
+        parser = build_parser()
+        args = parser.parse_args(["daily-run", "--agent", "codex"])
+
+        with (
+            patch(
+                "paper_radio.cli._start_agent_usage",
+                side_effect=AssertionError("must reject before starting production"),
+            ),
+            self.assertRaisesRegex(ValueError, "listing_date.*candidate_path"),
+        ):
+            args.func(args)
+
+    def test_daily_run_parser_rejects_candidate_cap_in_all_modes(self):
+        parser = build_parser()
+
+        for source_args in (
+            ["--listing-date", "2026-07-10"],
+            ["--candidate-path", "data/candidates/2026-07-10/arxiv.json"],
+        ):
+            with self.subTest(source_args=source_args), self.assertRaises(SystemExit):
+                parser.parse_args(
+                    [
+                        "daily-run",
+                        *source_args,
+                        "--max-candidates-per-query",
+                        "1",
+                        "--agent",
+                        "codex",
+                    ]
+                )
+
+    def test_daily_run_fresh_help_names_listing_identity(self):
+        parser = build_parser()
+        output = StringIO()
+
+        with redirect_stdout(output), self.assertRaises(SystemExit):
+            parser.parse_args(["daily-run", "--help"])
+
+        normalized_help = " ".join(output.getvalue().split())
+        self.assertIn("episode/listing-date artifacts", normalized_help)
+        self.assertIn(
+            "Execution date recorded in the report and fallback identity for listing-less "
+            "candidate-path diagnostics; defaults to today",
+            normalized_help,
+        )
 
     def test_parser_accepts_enrich_candidates_command(self):
         parser = build_parser()
@@ -548,7 +773,7 @@ class CliTest(unittest.TestCase):
 
         self.assertEqual(args.command, "daily-run")
         self.assertEqual(args.page_size, 100)
-        self.assertIsNone(args.max_candidates_per_query)
+        self.assertFalse(hasattr(args, "max_candidates_per_query"))
         self.assertEqual(args.request_timeout_seconds, 30.0)
         self.assertFalse(args.skip_enrichment)
 
@@ -668,6 +893,115 @@ class CliTest(unittest.TestCase):
         self.assertEqual(episode_args.status, "needs_review")
         self.assertEqual(idea_args.command, "editorial-save-research-idea")
         self.assertEqual(idea_args.paper_id, ["arxiv-2605.20158"])
+
+    def test_lifecycle_commands_require_exactly_one_noninteractive_mode(self):
+        parser = build_parser()
+        common_replace = [
+            "replace-episode",
+            "--episode-path",
+            "episodes/2026-07-10/01_frontier_ml_roundup",
+            "--staged-episode-path",
+            ".paper-radio/staging/run/episodes/2026-07-10/01_frontier_ml_roundup",
+        ]
+
+        for argv in (
+            ["reset-editorial-baseline"],
+            ["reset-editorial-baseline", "--preview", "--confirm", "0" * 64],
+            common_replace,
+            [*common_replace, "--preview", "--confirm", "0" * 64],
+        ):
+            with self.subTest(argv=argv), self.assertRaises(SystemExit):
+                parser.parse_args(argv)
+
+    def test_reset_lifecycle_command_previews_and_confirms_json_result(self):
+        parser = build_parser()
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            history = root / "data/series/episode_angles.jsonl"
+            history.parent.mkdir(parents=True)
+            history.write_text('{"episode_id":"old"}\n', encoding="utf-8")
+            vocab = root / "data/memory/vocab.json"
+            vocab.parent.mkdir(parents=True)
+            vocab.write_text("{}\n", encoding="utf-8")
+
+            preview_output = StringIO()
+            preview_args = parser.parse_args(["reset-editorial-baseline", "--preview"])
+            with patch("paper_radio.cli.PROJECT_ROOT", root), redirect_stdout(preview_output):
+                preview_args.func(preview_args)
+            preview = json.loads(preview_output.getvalue())
+
+            self.assertEqual(preview["tracked_paths"], ["data/series/episode_angles.jsonl"])
+            self.assertEqual(preview["ignored_paths"], [])
+            self.assertRegex(preview["confirmation"], r"^[0-9a-f]{64}$")
+
+            confirm_output = StringIO()
+            confirm_args = parser.parse_args(
+                ["reset-editorial-baseline", "--confirm", preview["confirmation"]]
+            )
+            with patch("paper_radio.cli.PROJECT_ROOT", root), redirect_stdout(confirm_output):
+                confirm_args.func(confirm_args)
+            result = json.loads(confirm_output.getvalue())
+
+            self.assertEqual(result["deleted"], ["data/series/episode_angles.jsonl"])
+            self.assertIn("data/reviews", result["already_absent"])
+            self.assertEqual(result["retained"], ["data/memory/vocab.json"])
+            self.assertEqual(history.read_bytes(), b"")
+
+    def test_replace_lifecycle_command_prints_preview_and_confirmed_path(self):
+        parser = build_parser()
+        episode_path = "episodes/2026-07-10/01_frontier_ml_roundup"
+        staged_path = f".paper-radio/staging/run/{episode_path}"
+        preview_record = {
+            "schema_version": 1,
+            "episode_path": episode_path,
+            "candidate_universe": {"changed": True},
+            "reviewed_papers": {"changed": True},
+            "selection": {"selected": {"changed": True}, "scores": {"changed": True}},
+            "dossier": {"content_changed": True},
+            "existing_tree_sha256": "1" * 64,
+            "staged_tree_sha256": "2" * 64,
+            "confirmation": "3" * 64,
+        }
+
+        preview_output = StringIO()
+        preview_args = parser.parse_args(
+            [
+                "replace-episode",
+                "--episode-path",
+                episode_path,
+                "--staged-episode-path",
+                staged_path,
+                "--preview",
+            ]
+        )
+        with (
+            patch("paper_radio.cli.preview_episode_replacement", return_value=preview_record),
+            redirect_stdout(preview_output),
+        ):
+            preview_args.func(preview_args)
+        self.assertEqual(json.loads(preview_output.getvalue()), preview_record)
+
+        confirm_output = StringIO()
+        confirm_args = parser.parse_args(
+            [
+                "replace-episode",
+                "--episode-path",
+                episode_path,
+                "--staged-episode-path",
+                staged_path,
+                "--confirm",
+                "3" * 64,
+            ]
+        )
+        with (
+            patch(
+                "paper_radio.cli.confirm_episode_replacement",
+                return_value=Path("/repo") / episode_path,
+            ),
+            redirect_stdout(confirm_output),
+        ):
+            confirm_args.func(confirm_args)
+        self.assertEqual(json.loads(confirm_output.getvalue()), {"episode_path": episode_path})
 
 
 if __name__ == "__main__":

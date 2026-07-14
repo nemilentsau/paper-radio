@@ -9,6 +9,7 @@ from paper_radio.agents.jobs import write_agent_job_artifacts
 from paper_radio.agents.runner import run_job
 from paper_radio.agents.usage import AgentUsageRecorder, activate_agent_usage
 from paper_radio.core.config import PROJECT_ROOT
+from paper_radio.discovery.announcement_batches import resolve_announcement_batch
 from paper_radio.discovery.arxiv import ArxivApiError, ArxivThrottleError, ingest_arxiv_ids
 from paper_radio.discovery.enrichment import enrich_candidate_batch
 from paper_radio.discovery.presets import (
@@ -27,8 +28,12 @@ from paper_radio.editorial.index import build_editorial_index
 from paper_radio.editorial.records import save_episode_review, save_paper_decision, save_research_idea
 from paper_radio.episodes.audio_review import write_audio_review_template
 from paper_radio.episodes.audit import audit_episodes, validate_episode_artifacts
+from paper_radio.episodes.audit_capsule import (
+    AuditCapsuleError,
+    confirm_episode_replacement,
+    preview_episode_replacement,
+)
 from paper_radio.episodes.daily import (
-    DEFAULT_DAILY_MAX_CANDIDATES_PER_QUERY,
     DEFAULT_DAILY_PAGE_SIZE,
     DEFAULT_DAILY_REQUEST_TIMEOUT_SECONDS,
     default_daily_title,
@@ -36,6 +41,7 @@ from paper_radio.episodes.daily import (
 )
 from paper_radio.episodes.manifest import create_episode_manifest
 from paper_radio.episodes.planning import write_episode_job_manifests
+from paper_radio.episodes.reset import preview_editorial_baseline_reset, reset_editorial_baseline
 from paper_radio.episodes.runner import run_episode
 from paper_radio.triage.report import build_triage_report, write_triage_report
 
@@ -80,13 +86,31 @@ def cmd_run_job(args: argparse.Namespace) -> None:
 
 
 def cmd_candidate_preset(args: argparse.Namespace) -> None:
-    run_date = args.run_date or date.today().isoformat()
+    if args.listing_date is not None and args.candidate_date is not None:
+        raise ValueError("listing_date and candidate_date are mutually exclusive")
+    if args.listing_date is not None and args.run_date is not None:
+        raise ValueError("listing_date and run_date are mutually exclusive")
+    if args.listing_date is not None and args.max_candidates_per_query is not None:
+        raise ValueError("max_candidates_per_query is diagnostic-only and cannot be used with listing_date")
+    if args.listing_date is None and args.candidate_date is None:
+        raise ValueError("candidate-preset requires listing_date or diagnostic candidate_date")
+
+    announcement_batch = None
+    if args.listing_date is not None:
+        run_date = args.listing_date
+        announcement_batch = resolve_announcement_batch(
+            PROJECT_ROOT / "config" / "arxiv_announcement_schedule.yaml",
+            args.listing_date,
+        )
+    else:
+        run_date = args.run_date or date.today().isoformat()
     preset = load_discovery_preset(PROJECT_ROOT, args.preset)
     paths = fetch_candidates_for_preset(
         PROJECT_ROOT,
         preset,
         run_date=run_date,
         candidate_date=args.candidate_date,
+        announcement_batch=announcement_batch,
         page_size=args.page_size,
         max_candidates_per_query=args.max_candidates_per_query,
         request_timeout_seconds=args.request_timeout_seconds,
@@ -205,13 +229,16 @@ def cmd_run_episode(args: argparse.Namespace) -> None:
 
 
 def cmd_daily_run(args: argparse.Namespace) -> None:
+    if args.listing_date is None and args.candidate_path is None:
+        raise ValueError("daily-run requires listing_date unless candidate_path is supplied")
+
     recorder = _start_agent_usage()
     with activate_agent_usage(recorder):
         report = run_daily(
             root=PROJECT_ROOT,
             run_date=args.run_date or date.today().isoformat(),
+            listing_date=args.listing_date,
             page_size=args.page_size,
-            max_candidates_per_query=args.max_candidates_per_query,
             request_timeout_seconds=args.request_timeout_seconds,
             episode_slug=args.episode_slug,
             title=args.title,
@@ -220,7 +247,6 @@ def cmd_daily_run(args: argparse.Namespace) -> None:
             fresh=args.fresh,
             preset_name=args.preset,
             candidate_path=Path(args.candidate_path) if args.candidate_path else None,
-            candidate_date=args.candidate_date,
             episode_paper_limit=args.episode_paper_limit,
             skip_enrichment=args.skip_enrichment,
         )
@@ -305,6 +331,37 @@ def cmd_editorial_save_research_idea(args: argparse.Namespace) -> None:
     print(json.dumps(row, indent=2))
 
 
+def cmd_reset_editorial_baseline(args: argparse.Namespace) -> None:
+    if args.preview:
+        result = preview_editorial_baseline_reset(PROJECT_ROOT).to_dict()
+    else:
+        result = reset_editorial_baseline(
+            PROJECT_ROOT,
+            confirmation=args.confirmation,
+        ).to_dict()
+    print(json.dumps(result, indent=2))
+
+
+def cmd_replace_episode(args: argparse.Namespace) -> None:
+    episode_path = Path(args.episode_path)
+    staged_episode_path = Path(args.staged_episode_path)
+    if args.preview:
+        result = preview_episode_replacement(
+            PROJECT_ROOT,
+            staged_episode_path,
+            episode_path,
+        )
+    else:
+        confirm_episode_replacement(
+            PROJECT_ROOT,
+            staged_episode_path,
+            episode_path,
+            confirmation=args.confirmation,
+        )
+        result = {"episode_path": episode_path.as_posix()}
+    print(json.dumps(result, indent=2))
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Paper Radio production pipeline")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -336,7 +393,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--max-candidates-per-query",
         type=int,
         default=DEFAULT_MAX_CANDIDATES_PER_QUERY,
-        help="Testing-only cap on unique arXiv records to keep from each YAML query; defaults to unbounded",
+        help="Diagnostic/testing-only cap for --candidate-date mode; defaults to unbounded",
     )
     candidate_preset_parser.add_argument(
         "--request-timeout-seconds",
@@ -344,10 +401,17 @@ def build_parser() -> argparse.ArgumentParser:
         default=DEFAULT_DISCOVERY_REQUEST_TIMEOUT_SECONDS,
         help="Socket timeout for each arXiv Export API request",
     )
-    candidate_preset_parser.add_argument("--run-date", help="Candidate batch date, defaults to today")
+    candidate_preset_parser.add_argument(
+        "--listing-date",
+        help="arXiv listing date for production announcement-batch discovery",
+    )
+    candidate_preset_parser.add_argument(
+        "--run-date",
+        help="Diagnostic candidate artifact date used only with --candidate-date; defaults to today",
+    )
     candidate_preset_parser.add_argument(
         "--candidate-date",
-        help="Explicit submitted-date window date; defaults to D-1, then D-2, then D-3 fallback",
+        help="Diagnostic compatibility: explicit submitted-date window date",
     )
     candidate_preset_parser.set_defaults(func=cmd_candidate_preset)
 
@@ -451,10 +515,16 @@ def build_parser() -> argparse.ArgumentParser:
     run_episode_parser.set_defaults(func=cmd_run_episode)
 
     daily_run_parser = subparsers.add_parser("daily-run")
-    daily_run_parser.add_argument("--run-date", help="Run date, defaults to today")
     daily_run_parser.add_argument(
-        "--candidate-date",
-        help="Explicit submitted-date window date; defaults to D-1, then D-2, then D-3 fallback",
+        "--run-date",
+        help=(
+            "Execution date recorded in the report and fallback identity for listing-less "
+            "candidate-path diagnostics; defaults to today"
+        ),
+    )
+    daily_run_parser.add_argument(
+        "--listing-date",
+        help="arXiv listing date and production episode identity",
     )
     daily_run_parser.add_argument(
         "--preset",
@@ -473,12 +543,6 @@ def build_parser() -> argparse.ArgumentParser:
         help="Page size for submitted-date arXiv metadata pulls",
     )
     daily_run_parser.add_argument(
-        "--max-candidates-per-query",
-        type=int,
-        default=DEFAULT_DAILY_MAX_CANDIDATES_PER_QUERY,
-        help="Testing-only cap on unique arXiv records to keep from each YAML query; defaults to unbounded",
-    )
-    daily_run_parser.add_argument(
         "--request-timeout-seconds",
         type=float,
         default=DEFAULT_DAILY_REQUEST_TIMEOUT_SECONDS,
@@ -495,7 +559,7 @@ def build_parser() -> argparse.ArgumentParser:
     daily_run_parser.add_argument(
         "--fresh",
         action="store_true",
-        help="Delete run-date candidates, episode folder, and candidate-derived artifacts before running",
+        help="Delete episode/listing-date artifacts before running",
     )
     daily_run_parser.add_argument(
         "--episode-paper-limit",
@@ -574,6 +638,40 @@ def build_parser() -> argparse.ArgumentParser:
     research_idea_parser.add_argument("--tags", default="", help="Comma-separated tags")
     research_idea_parser.set_defaults(func=cmd_editorial_save_research_idea)
 
+    reset_parser = subparsers.add_parser(
+        "reset-editorial-baseline",
+        help="Preview or confirm deletion of owned historical editorial state",
+    )
+    reset_mode = reset_parser.add_mutually_exclusive_group(required=True)
+    reset_mode.add_argument("--preview", action="store_true", help="Print the exact reset manifest and token")
+    reset_mode.add_argument(
+        "--confirm",
+        dest="confirmation",
+        metavar="TOKEN",
+        help="Execute only the exact reset manifest bound to TOKEN",
+    )
+    reset_parser.set_defaults(func=cmd_reset_editorial_baseline)
+
+    replace_parser = subparsers.add_parser(
+        "replace-episode",
+        help="Preview or confirm a validated atomic episode replacement",
+    )
+    replace_parser.add_argument("--episode-path", required=True, help="Published episode path")
+    replace_parser.add_argument(
+        "--staged-episode-path",
+        required=True,
+        help="Validated episode path beneath .paper-radio/staging/<run-id>",
+    )
+    replace_mode = replace_parser.add_mutually_exclusive_group(required=True)
+    replace_mode.add_argument("--preview", action="store_true", help="Print the change report and token")
+    replace_mode.add_argument(
+        "--confirm",
+        dest="confirmation",
+        metavar="TOKEN",
+        help="Commit only the exact existing and staged trees bound to TOKEN",
+    )
+    replace_parser.set_defaults(func=cmd_replace_episode)
+
     return parser
 
 
@@ -586,7 +684,7 @@ def main() -> None:
         raise SystemExit(str(error)) from error
     except ArxivApiError as error:
         raise SystemExit(str(error)) from error
-    except RuntimeError as error:
+    except (RuntimeError, AuditCapsuleError, FileNotFoundError) as error:
         raise SystemExit(str(error)) from error
 
 

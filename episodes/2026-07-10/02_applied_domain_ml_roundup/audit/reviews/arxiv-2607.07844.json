@@ -1,0 +1,50 @@
+{
+  "citations": [
+    "Abstract and §I: benchmark scope, 1,182 scenarios, and claimed IL/RL trade-off.",
+    "§III-A: 18-second sliding windows with 6-second overlap, multiple ego episodes, candidate filtering, log-playback post-filtering, and manual route correction.",
+    "§III-B: AWGN/OU command perturbations, three intensity levels, and fixed 0.5 s OU correlation time.",
+    "§III-C and Table II: DeepPlan threshold changes and log-playback sanity check (approximately 65 to 90).",
+    "§IV-A: five planner baselines, composite CLS metrics, and non-reactive versus IDM-reactive simulation.",
+    "Table III and §IV-B: zero-shot results—CaRL 72.57 CLS, PDM-Closed 48.07, IL planners 34.00–37.49 in non-reactive DeepPlan—and metric-level failure patterns.",
+    "Table IV and §IV-C: three-seed noise results and CaRL's smaller degradation under AWGN/OU perturbations.",
+    "§V: authors acknowledge that reward design, closed-loop training, and policy flexibility are not disentangled."
+  ],
+  "missing_ablations": [
+    "Factorial isolation of geography, road topology, interaction density, vulnerable-road-user mix, regional behavior, and dataset-conversion effects.",
+    "Sensitivity of rankings to the large threshold changes, notably drivable-area tolerance from 0.3 m to 3 m and minimum TTC from 1.0 s to 0.5 s.",
+    "CaRL ablations for reward alignment, stochastic exploration, reactive/non-reactive training, recovery augmentation, and policy architecture.",
+    "Noise calibration and component ablations: steering versus acceleration, correlation time, bias versus variance, controller frequency, and perturbations fitted to measured vehicle/control errors.",
+    "Deduplication or grouped analysis for overlapping windows and multiple ego choices from the same recordings."
+  ],
+  "missing_baselines": [
+    "Matched retraining controls using the same architecture, observations, data budget, simulator exposure, and metric-aligned objective under IL versus RL.",
+    "A robust-control or disturbance-aware MPC baseline, plus planners explicitly trained with actuation noise or recovery data; these are the natural comparators for the drift track.",
+    "A held-out expert or prior-system validation of DeepPlan scoring beyond log playback, and comparison under both original and modified nuPlan thresholds.",
+    "A geographically matched, density-matched nuPlan/DSC3D control and stronger reactive-agent simulation, especially for pedestrians and cyclists."
+  ],
+  "one_line_claim": "A nuPlan-compatible benchmark combining cross-dataset urban scenes with stochastic actuation perturbations reveals large zero-shot failures in imitation and rule-based planners, while one RL planner, CaRL, degrades more gracefully.",
+  "overclaim_score": 7.4,
+  "paper_id": "arxiv-2607.07844",
+  "podcast_score": 8.1,
+  "positive_signals": [
+    "Evaluation covers five strong planners from three paradigms and reports city-level, safety, progress, comfort, and rule-compliance metrics in both non-reactive and reactive modes.",
+    "Aerial DSC3D trajectories plausibly improve actor coverage after ego deviation relative to occluded ego-centric logs.",
+    "The authors transparently document scenario filtering, map conversion, ego selection, threshold modifications, and the exact AWGN/OU processes.",
+    "Noise results use three random seeds and test both in-domain nuPlan and the combined semantic-shift setting.",
+    "Code and data availability is stated, and the conclusion explicitly admits that reward design, closed-loop training, and policy flexibility remain confounded."
+  ],
+  "red_flags": [
+    "The 1,182 scenarios are not 1,182 independent recordings: 18-second windows overlap by 6 seconds and one window can yield multiple ego episodes, yet uncertainty is not grouped by source recording or location.",
+    "Benchmark construction selects only ego candidates without bounding-box overlap and post-filters episodes where log playback collides, leaves the drivable area, or makes insufficient progress; this selection can suppress real hard cases and distort safety prevalence.",
+    "Thresholds are tuned on the same DeepPlan collection used for headline evaluation, with no held-out calibration split; this is a benchmark leakage risk even if direct planner-training overlap is low.",
+    "Non-reactive log replay and IDM-reactive traffic do not validate the claimed social intelligence under mutually responsive pedestrians/cyclists; real-use failure would be a planner earning a good simulated CLS yet colliding, freezing, or entering the opposing lane around vulnerable users.",
+    "The paper calls Gaussian/OU disturbances practical proxies, but supplies no hardware measurements or real-vehicle/high-fidelity dynamics validation connecting chosen magnitudes and correlation time to deployment errors.",
+    "Broad claims about an inherent imitation-fidelity/closed-loop-resilience trade-off and RL robustness are drawn from one RL planner and three heterogeneous IL planners without statistical tests across methods or scenario clusters."
+  ],
+  "replication_interest": 8.3,
+  "research_score": 6.2,
+  "strongest_point": "The paper turns a useful criticism into an executable, standardized stress test: aerial tracking reduces off-policy occlusion gaps, the same five planners are compared across nominal, semantic-shift, and two noise regimes, and per-metric results separate conservative loss of progress from collisions instead of hiding everything behind the composite score.",
+  "verdict": "Useful benchmark contribution with strong diagnostic and podcast value, but only moderate evidence for its paradigm-level scientific claim. Treat the CaRL result as a provocative comparison, not proof that RL is intrinsically more generalizable or robust. Replication should preserve the benchmark idea while adding grouped statistics, held-out threshold calibration, matched training controls, measured disturbance models, and real or high-fidelity closed-loop validation.",
+  "weakest_point": "The headline 'RL versus IL' conclusion is not identified: there is only one RL system, CaRL is directly reward-aligned to nuPlan metrics and trained in both reactive and non-reactive closed loop, and no controlled retraining ablation separates learning paradigm from reward, data, architecture, augmentation, or simulator exposure. DeepPlan simultaneously changes geography, topology, actor density, driving norms, conversion artifacts, and scoring thresholds, so it cannot support the paper's causal explanations for the gap.",
+  "what_they_tested": "Five object-level motion planners—PDM-Closed (rule based), PlanTF, PLUTO and Diffusion Planner (IL), and CaRL (RL)—were evaluated in non-reactive and IDM-reactive closed-loop simulation. The semantic track uses 1,182 converted 18-second DSC3D scenarios from four German cities and San Francisco; the drift track applies three levels each of independent Gaussian and temporally correlated OU noise on nuPlan Val14 and DeepPlan. The practical workflow is planner benchmarking before deployment: the implied user is an autonomy researcher choosing or diagnosing a planner, and the affected decision is whether apparent nuPlan performance survives geographic/scenario shift and control error. Human log playback, nuPlan Val14, PDM-Closed, four learned prior systems, and interPlan context provide domain comparisons, but validation remains converted log/IDM simulation rather than vehicles or a high-fidelity dynamics stack."
+}

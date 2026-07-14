@@ -1,19 +1,27 @@
+import os
 import shutil
+import stat
+import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 from paper_radio.agents.contracts import manifest_path_for_kind
 from paper_radio.agents.jobs import find_job
 from paper_radio.agents.runner import run_job
-from paper_radio.agents.usage import record_reused_job
+from paper_radio.agents.usage import active_agent_usage, record_reused_job
 from paper_radio.core.config import PROJECT_ROOT
 from paper_radio.core.identifiers import (
     validate_artifact_paper_id,
     validate_run_date,
     validate_safe_path_segment,
 )
-from paper_radio.core.io import read_json
+from paper_radio.core.io import load_jsonl, read_json, upsert_jsonl_by_key
 from paper_radio.core.paths import resolve_project_path
+from paper_radio.discovery.announcement_batches import (
+    AnnouncementBatch,
+    resolve_announcement_batch,
+)
 from paper_radio.discovery.applied_assessment import (
     AppliedAssessmentPlan,
     AppliedPoolSummary,
@@ -42,12 +50,29 @@ from paper_radio.discovery.shortlist import (
     write_candidate_shortlist_job_manifest,
 )
 from paper_radio.discovery.source_fetch import SourceFetchError, fetch_paper_source, validate_full_text_source
+from paper_radio.episodes.audit_capsule import (
+    EpisodePublicationTransaction,
+    finalize_audit_capsule,
+    publish_staged_episode,
+    stage_audit_capsule_evidence,
+)
 from paper_radio.episodes.history import find_episode_paper_usage
 from paper_radio.episodes.manifest import create_episode_manifest, default_episode_id
-from paper_radio.episodes.planning import write_episode_job_manifests, write_review_job_manifest
+from paper_radio.episodes.planning import (
+    EpisodeJobPlan,
+    write_episode_job_manifests,
+    write_review_job_manifest,
+)
 from paper_radio.episodes.runner import run_episode, validate_reviews_ready
 from paper_radio.episodes.selection import read_episode_selection_paper_ids, write_episode_selection_job_manifest
-from paper_radio.records.papers import PaperRecord, load_paper_record, write_paper_record
+from paper_radio.memory.cards import apply_memory_update_file
+from paper_radio.records.papers import (
+    PaperRecord,
+    load_paper_record,
+    paper_json_path,
+    paper_markdown_path,
+    write_paper_record,
+)
 from paper_radio.validation.outputs import (
     OutputValidationError,
     validate_job_output,
@@ -58,10 +83,16 @@ DEFAULT_DAILY_PAGE_SIZE = DEFAULT_DISCOVERY_PAGE_SIZE
 DEFAULT_DAILY_MAX_CANDIDATES_PER_QUERY: int | None = None
 DEFAULT_DAILY_REQUEST_TIMEOUT_SECONDS = DEFAULT_DISCOVERY_REQUEST_TIMEOUT_SECONDS
 
+EpisodeAssembler = Callable[
+    [Path, Path, str, str, list[str], str],
+    tuple[EpisodeJobPlan, list[list[str]]],
+]
+
 
 @dataclass(frozen=True)
 class DailyRunReport:
     run_date: str
+    listing_date: str | None
     preset: str
     candidate_path: Path
     applied_assessment_job_ids: list[str]
@@ -91,6 +122,7 @@ class DailyRunReport:
     def to_dict(self) -> dict[str, object]:
         return {
             "run_date": self.run_date,
+            "listing_date": self.listing_date,
             "preset": self.preset,
             "candidate_path": self.candidate_path.as_posix(),
             "applied_assessment_job_ids": self.applied_assessment_job_ids,
@@ -127,9 +159,9 @@ class DailyRunReport:
         }
 
 
-def default_daily_title(run_date: str) -> str:
+def default_daily_title(listing_date: str) -> str:
     preset = load_discovery_preset(PROJECT_ROOT, DEFAULT_DISCOVERY_PRESET)
-    return preset.title_for_run_date(run_date)
+    return preset.title_for_listing_date(listing_date)
 
 
 def _remove_path(path: Path) -> None:
@@ -198,17 +230,6 @@ def _remove_candidate_batch(root: Path, path: Path, run_date: str) -> None:
     _remove_owned_leaf(date_directory, Path(candidate_name).with_suffix(".md").name, "candidate cleanup")
 
 
-def _remove_episode_artifacts(root: Path, run_date: str, episode_slug: str) -> None:
-    episode_slug = validate_safe_path_segment(episode_slug, "episode_slug")
-    date_directory = _validated_owned_date_directory(
-        root,
-        ("episodes",),
-        run_date,
-        "episode cleanup",
-    )
-    _remove_owned_leaf(date_directory, episode_slug, "episode cleanup")
-
-
 def _candidate_paper_ids(candidate_path: Path) -> list[str]:
     return [validate_artifact_paper_id(candidate["paper_id"]) for candidate in read_json(candidate_path)]
 
@@ -222,54 +243,117 @@ def _existing_candidate_paper_ids(candidate_path: Path) -> list[str]:
         return []
 
 
-def _remove_candidate_artifacts(root: Path, paper_ids: list[str]) -> None:
-    owned_relative_bases = (
+def _runtime_cleanup_directory_flags() -> int:
+    unsupported_message = (
+        "Runtime candidate descriptor-anchored cleanup is unavailable on this platform; "
+        "O_DIRECTORY, O_NOFOLLOW, and open/unlink dir_fd support are required"
+    )
+    directory_flag = getattr(os, "O_DIRECTORY", None)
+    nofollow_flag = getattr(os, "O_NOFOLLOW", None)
+    open_function = getattr(os, "open", None)
+    unlink_function = getattr(os, "unlink", None)
+    supports_dir_fd = getattr(os, "supports_dir_fd", set())
+    if not isinstance(directory_flag, int) or not isinstance(nofollow_flag, int):
+        raise RuntimeError(unsupported_message)
+    if (
+        not callable(open_function)
+        or not callable(unlink_function)
+        or not isinstance(supports_dir_fd, (set, frozenset))
+        or open_function not in supports_dir_fd
+        or unlink_function not in supports_dir_fd
+    ):
+        raise RuntimeError(unsupported_message)
+    return (
+        os.O_RDONLY
+        | directory_flag
+        | nofollow_flag
+        | getattr(os, "O_CLOEXEC", 0)
+    )
+
+
+def _remove_runtime_candidate_artifacts(root: Path, paper_ids: list[str]) -> None:
+    owned_relative_directories = (
+        Path("data"),
         Path("data/papers"),
         Path("data/papers/pdfs"),
         Path("data/papers/fulltext"),
         Path("data/reviews"),
     )
+    directory_flags = _runtime_cleanup_directory_flags()
+    opened_descriptors: list[int] = []
     try:
-        resolved_root = root.resolve()
-        resolved_bases: dict[Path, Path] = {}
-        for relative_base in owned_relative_bases:
-            owned_base = root / relative_base
-            if (
-                owned_base.is_symlink()
-                or owned_base.exists()
-                and not owned_base.is_dir()
-            ):
-                raise RuntimeError(f"Owned artifact directory is not usable: {owned_base}")
-            resolved_base = owned_base.resolve(strict=False)
-            if resolved_base != resolved_root / relative_base:
-                raise RuntimeError(f"Owned artifact directory is redirected: {owned_base}")
-            resolved_bases[owned_base] = resolved_base
-    except (OSError, RuntimeError, ValueError) as error:
-        raise RuntimeError(
-            "Candidate cleanup owned artifact directory must resolve inside the project root"
-        ) from error
-
-    for paper_id in paper_ids:
-        paper_id = validate_artifact_paper_id(paper_id)
-        for owned_base, filename in (
-            (root / "data" / "papers", f"{paper_id}.json"),
-            (root / "data" / "papers", f"{paper_id}.md"),
-            (root / "data" / "papers" / "pdfs", f"{paper_id}.pdf"),
-            (root / "data" / "papers" / "fulltext", f"{paper_id}.txt"),
-            (root / "data" / "reviews", f"{paper_id}.json"),
-        ):
-            path = owned_base / filename
+        try:
+            root_descriptor = os.open(root, directory_flags)
+        except OSError as error:
+            raise RuntimeError(
+                f"Candidate cleanup project root is not a safe directory: {root}"
+            ) from error
+        opened_descriptors.append(root_descriptor)
+        descriptors: dict[Path, int | None] = {Path(): root_descriptor}
+        for relative_directory in owned_relative_directories:
+            parent_descriptor = descriptors.get(relative_directory.parent)
+            if parent_descriptor is None:
+                descriptors[relative_directory] = None
+                continue
             try:
-                if path.is_symlink():
-                    path.unlink()
-                    continue
-                if path.resolve().parent != resolved_bases[owned_base]:
+                descriptor = os.open(
+                    relative_directory.name,
+                    directory_flags,
+                    dir_fd=parent_descriptor,
+                )
+            except FileNotFoundError:
+                descriptors[relative_directory] = None
+                continue
+            except OSError as error:
+                raise RuntimeError(
+                    "Candidate cleanup owned artifact directory is unsafe: "
+                    f"{relative_directory.as_posix()}"
+                ) from error
+            opened_descriptors.append(descriptor)
+            try:
+                if not stat.S_ISDIR(os.fstat(descriptor).st_mode):
                     raise RuntimeError(
-                        f"Candidate cleanup target escapes owned artifact directory: {path}"
+                        "Candidate cleanup owned artifact directory is not a directory: "
+                        f"{relative_directory.as_posix()}"
                     )
-            except (OSError, RuntimeError) as error:
-                raise RuntimeError(f"Cannot safely clean candidate artifact: {path}") from error
-            _remove_path(path)
+            except OSError as error:
+                raise RuntimeError(
+                    "Candidate cleanup cannot inspect owned artifact directory: "
+                    f"{relative_directory.as_posix()}"
+                ) from error
+            descriptors[relative_directory] = descriptor
+
+        for paper_id in paper_ids:
+            paper_id = validate_artifact_paper_id(paper_id)
+            for owned_directory, filename in (
+                (Path("data/papers"), f"{paper_id}.json"),
+                (Path("data/papers"), f"{paper_id}.md"),
+                (Path("data/papers/pdfs"), f"{paper_id}.pdf"),
+                (Path("data/papers/fulltext"), f"{paper_id}.txt"),
+                (Path("data/reviews"), f"{paper_id}.json"),
+            ):
+                descriptor = descriptors[owned_directory]
+                if descriptor is None:
+                    continue
+                filename = validate_safe_path_segment(
+                    filename,
+                    "runtime candidate artifact filename",
+                )
+                try:
+                    os.unlink(filename, dir_fd=descriptor)
+                except FileNotFoundError:
+                    continue
+                except OSError as error:
+                    raise RuntimeError(
+                        "Cannot safely clean runtime candidate artifact: "
+                        f"{owned_directory.as_posix()}/{filename}"
+                    ) from error
+    finally:
+        for descriptor in reversed(opened_descriptors):
+            try:
+                os.close(descriptor)
+            except OSError:
+                pass
 
 
 def _validate_applied_artifact_namespace(output_name: str) -> str:
@@ -326,6 +410,7 @@ def _ensure_candidate_batch(
     root: Path,
     run_date: str,
     candidate_date: str | None,
+    announcement_batch: AnnouncementBatch | None,
     page_size: int,
     max_candidates_per_query: int | None,
     request_timeout_seconds: float,
@@ -346,6 +431,7 @@ def _ensure_candidate_batch(
         preset,
         run_date=run_date,
         candidate_date=candidate_date,
+        announcement_batch=announcement_batch,
         page_size=page_size,
         max_candidates_per_query=max_candidates_per_query,
         request_timeout_seconds=request_timeout_seconds,
@@ -412,12 +498,14 @@ def _ensure_candidate_shortlist(
     episode_type: str,
     agent: str,
     fresh: bool,
+    identity_date: str | None = None,
 ) -> tuple[str, Path, bool, list[str]]:
     plan = write_candidate_shortlist_job_manifest(
         root,
         candidate_path,
         max_selected=DEFAULT_SHORTLIST_LIMIT,
         episode_type=episode_type,
+        identity_date=identity_date,
     )
     output_path = resolve_project_path(root, plan.output_path)
     job_run = _ensure_agent_output(
@@ -475,12 +563,14 @@ def _ensure_applied_shortlist(
     episode_type: str,
     agent: str,
     fresh: bool,
+    identity_date: str | None = None,
 ) -> tuple[str, Path, bool, list[str]]:
     plan = write_applied_shortlist_job_manifest(
         root,
         pool.pool_path,
         list(pool.assessment_paths),
         episode_type=episode_type,
+        identity_date=identity_date,
     )
     output_path = resolve_project_path(root, plan.output_path)
     job_run = _ensure_agent_output(
@@ -572,6 +662,152 @@ def _ensure_episode_selection(
     return plan.job_id, output_path, job_run, read_episode_selection_paper_ids(output_path)
 
 
+def _ensure_episode_is_unpublished(root: Path, episode_path: Path) -> None:
+    resolved_root = root.resolve()
+    final_episode = resolved_root / episode_path
+    if root.is_symlink() or final_episode.is_symlink():
+        raise RuntimeError(f"Final episode path is unsafe because it contains a symlink: {final_episode}")
+    try:
+        if final_episode.resolve(strict=False) != final_episode:
+            raise RuntimeError(f"Final episode path resolves unexpectedly: {final_episode}")
+    except OSError as error:
+        raise RuntimeError(f"Final episode path is unsafe: {final_episode}") from error
+    if final_episode.exists():
+        raise FileExistsError(
+            f"Episode is already published at {final_episode}; use explicit replacement to change it"
+        )
+
+
+def _declared_episode_input_paths(root: Path, paper_ids: list[str]) -> list[Path]:
+    declared: list[Path] = []
+    seen: set[Path] = set()
+    for paper_id in paper_ids:
+        paper = load_paper_record(root, paper_id)
+        paths = [
+            paper_json_path(root, paper_id),
+            paper_markdown_path(root, paper_id),
+            root / "data" / "reviews" / f"{paper_id}.json",
+        ]
+        for optional_path in (paper.local_pdf_path, paper.full_text_path):
+            if optional_path:
+                paths.append(resolve_project_path(root, optional_path))
+        for path in paths:
+            try:
+                relative = path.relative_to(root)
+            except ValueError as error:
+                raise RuntimeError(
+                    f"Declared episode input for {paper_id} is outside the project root: {path}"
+                ) from error
+            if relative not in seen:
+                seen.add(relative)
+                declared.append(relative)
+    return declared
+
+
+def _candidate_universe_receipt_path(candidate_path: Path) -> Path:
+    return candidate_path.with_suffix(".universe.json")
+
+
+def _stage_usage_provenance_inputs(
+    transaction: EpisodePublicationTransaction,
+    usage_log_path: Path,
+) -> None:
+    declared: list[Path] = []
+    seen: set[Path] = set()
+    for record in load_jsonl(usage_log_path):
+        manifest_path = resolve_project_path(
+            transaction.staging_root,
+            str(record["manifest_path"]),
+        )
+        job = find_job(manifest_path, str(record["job_id"]))
+        raw_paths = job.get("input_paths", [])
+        path_values = list(raw_paths) if isinstance(raw_paths, list) else []
+        path_values.append(job.get("output_path"))
+        for field in (
+            "bundle_output_path",
+            "memory_note_path",
+            "research_ideas_markdown_path",
+        ):
+            path_values.append(job.get(field))
+        for value in path_values:
+            if not isinstance(value, str) or not value:
+                continue
+            staged_path = resolve_project_path(transaction.staging_root, value)
+            try:
+                relative = staged_path.relative_to(transaction.staging_root)
+            except ValueError as error:
+                raise RuntimeError(f"Usage provenance path is outside staged project: {value}") from error
+            if staged_path.exists() or relative in seen:
+                continue
+            source_path = transaction.project_root / relative
+            if source_path.exists():
+                seen.add(relative)
+                declared.append(relative)
+    if declared:
+        transaction.copy_inputs(declared)
+
+
+def _reconcile_published_episode_state(root: Path, episode_path: Path) -> None:
+    episode = root / episode_path
+    manifest_path = episode / "manifest.json"
+    angle_path = episode / "episode_angle.json"
+    if not manifest_path.is_file() or not angle_path.is_file():
+        return
+    manifest = read_json(manifest_path)
+    angle = read_json(angle_path)
+    if not isinstance(manifest, dict) or not isinstance(angle, dict):
+        raise RuntimeError(f"Published episode state is malformed for {episode_path}")
+    episode_id = str(manifest.get("episode_id", ""))
+    if not episode_id or angle.get("episode_id") != episode_id:
+        raise RuntimeError(f"Published episode angle does not match manifest for {episode_path}")
+    upsert_jsonl_by_key(
+        root / "data" / "series" / "episode_angles.jsonl",
+        [angle],
+        key="episode_id",
+    )
+    memory_update_path = episode / "memory_update.json"
+    if memory_update_path.is_file():
+        episode_relative = episode_path.as_posix()
+        apply_memory_update_file(
+            root,
+            {
+                "episode_id": episode_id,
+                "output_path": f"{episode_relative}/memory_update.json",
+                "memory_note_path": f"{episode_relative}/memory_note.md",
+                "bundle_output_path": f"{episode_relative}/notebooklm_bundle/research_dossier.md",
+            },
+        )
+
+
+def _assemble_staged_episode(
+    staging_root: Path,
+    episode_path: Path,
+    title: str,
+    episode_type: str,
+    selected_paper_ids: list[str],
+    agent: str,
+) -> tuple[EpisodeJobPlan, list[list[str]]]:
+    create_episode_manifest(
+        root=staging_root,
+        episode_path=episode_path.as_posix(),
+        title=title,
+        episode_type=episode_type,
+        paper_ids=selected_paper_ids,
+    )
+    plan = write_episode_job_manifests(
+        staging_root,
+        episode_path.as_posix(),
+        review_source="episode_capsule",
+    )
+    commands = run_episode(
+        episode_path.as_posix(),
+        agent,
+        root=staging_root,
+        reviews_already_recorded=True,
+    )
+    return plan, commands
+
+
 def run_daily(
     root: Path = PROJECT_ROOT,
     run_date: str = "",
@@ -588,13 +824,30 @@ def run_daily(
     candidate_date: str | None = None,
     episode_paper_limit: int | None = None,
     skip_enrichment: bool = False,
+    listing_date: str | None = None,
+    episode_assembler: EpisodeAssembler | None = None,
 ) -> DailyRunReport:
     run_date = validate_run_date(run_date)
+    if listing_date is not None and candidate_date is not None:
+        raise ValueError("listing_date and candidate_date are mutually exclusive")
+    if listing_date is None and candidate_path is None:
+        raise ValueError("run_daily requires listing_date unless candidate_path is supplied")
+    if listing_date is not None and max_candidates_per_query is not None:
+        raise ValueError("max_candidates_per_query cannot be used with listing_date")
+
+    announcement_batch = None
+    if listing_date is not None:
+        listing_date = validate_run_date(listing_date)
+        schedule_path = root / "config" / "arxiv_announcement_schedule.yaml"
+        if not schedule_path.exists():
+            schedule_path = PROJECT_ROOT / "config" / "arxiv_announcement_schedule.yaml"
+        announcement_batch = resolve_announcement_batch(schedule_path, listing_date)
+    identity_date = listing_date or run_date
     preset = load_discovery_preset(root, preset_name)
     applied_artifact_namespace: str | None = None
     if preset.name == "applied":
         namespace_source = (
-            _validated_applied_candidate_namespace(root, candidate_path, run_date)
+            _validated_applied_candidate_namespace(root, candidate_path, identity_date)
             if candidate_path is not None
             else preset.output_name
         )
@@ -606,31 +859,32 @@ def run_daily(
         "episode_slug",
     )
     selected_episode_type = episode_type or preset.default_episode_type
-    selected_title = title or preset.title_for_run_date(run_date)
-    episode_path = Path("episodes") / run_date / selected_episode_slug
+    selected_title = title or preset.title_for_listing_date(identity_date)
+    episode_path = Path("episodes") / identity_date / selected_episode_slug
+    _ensure_episode_is_unpublished(root, episode_path)
     if candidate_path is not None:
         _candidate_paper_ids(resolve_project_path(root, candidate_path))
 
     if fresh:
-        _remove_episode_artifacts(root, run_date, selected_episode_slug)
         if preset.name == "applied" and candidate_path is None:
             if applied_artifact_namespace is None:
                 raise AssertionError("Applied artifact namespace was validated")
-            existing_candidate_path = candidate_path_for_preset(root, preset, run_date)
-            _remove_candidate_artifacts(
+            existing_candidate_path = candidate_path_for_preset(root, preset, identity_date)
+            _remove_runtime_candidate_artifacts(
                 root,
                 _existing_candidate_paper_ids(existing_candidate_path),
             )
             _remove_applied_triage_artifacts(
                 root,
-                run_date,
+                identity_date,
                 applied_artifact_namespace,
             )
 
     resolved_candidate_path, reused_candidate_batch = _ensure_candidate_batch(
         root=root,
-        run_date=run_date,
+        run_date=identity_date,
         candidate_date=candidate_date,
+        announcement_batch=announcement_batch,
         page_size=page_size,
         max_candidates_per_query=max_candidates_per_query,
         request_timeout_seconds=request_timeout_seconds,
@@ -642,17 +896,17 @@ def run_daily(
         applied_artifact_namespace = _validated_applied_candidate_namespace(
             root,
             resolved_candidate_path,
-            run_date,
+            identity_date,
         )
     candidate_paper_ids = _candidate_paper_ids(resolved_candidate_path)
     if fresh:
-        _remove_candidate_artifacts(root, candidate_paper_ids)
+        _remove_runtime_candidate_artifacts(root, candidate_paper_ids)
         if preset.name == "applied" and candidate_path is not None:
             if applied_artifact_namespace is None:
                 raise AssertionError("Applied artifact namespace was validated")
             _remove_applied_triage_artifacts(
                 root,
-                run_date,
+                identity_date,
                 applied_artifact_namespace,
             )
     if not candidate_paper_ids:
@@ -669,7 +923,7 @@ def run_daily(
         pool, assessment_plans, assessment_jobs_run = _ensure_applied_pool(
             root,
             resolved_candidate_path,
-            run_date,
+            identity_date,
             agent,
             fresh,
         )
@@ -687,6 +941,7 @@ def run_daily(
             selected_episode_type,
             agent,
             fresh,
+            identity_date=identity_date,
         )
     else:
         pool = None
@@ -706,6 +961,7 @@ def run_daily(
             selected_episode_type,
             agent,
             fresh,
+            identity_date=identity_date,
         )
 
     candidate_shortlist_job_id, candidate_shortlist_path, candidate_shortlist_job_run, shortlisted_paper_ids = (
@@ -732,9 +988,27 @@ def run_daily(
         else min(episode_paper_limit, len(review_candidate_paper_ids))
     )
     episode_id = default_episode_id(episode_path.as_posix())
-    episode_selection_job_id, episode_selection_path, episode_selection_job_run, selected_review_paper_ids = (
-        _ensure_episode_selection(
-            root=root,
+    publication_run_id = (
+        f"{identity_date}-{selected_episode_slug[:64]}-{uuid.uuid4().hex}"
+    )
+    publication_staging_root = root / ".paper-radio" / "staging" / publication_run_id
+    assembler = episode_assembler or _assemble_staged_episode
+    try:
+        transaction = EpisodePublicationTransaction(root, publication_run_id)
+        candidate_universe_path = _candidate_universe_receipt_path(resolved_candidate_path)
+        declared_inputs = _declared_episode_input_paths(root, review_candidate_paper_ids)
+        declared_inputs.append(candidate_universe_path.relative_to(root))
+        runtime_manifests = root / "agent_jobs" / "manifests"
+        if runtime_manifests.exists():
+            declared_inputs.append(runtime_manifests.relative_to(root))
+        transaction.copy_inputs(declared_inputs)
+        (
+            episode_selection_job_id,
+            staged_episode_selection_path,
+            episode_selection_job_run,
+            selected_review_paper_ids,
+        ) = _ensure_episode_selection(
+            root=transaction.staging_root,
             episode_path=episode_path,
             episode_id=episode_id,
             title=selected_title,
@@ -744,22 +1018,56 @@ def run_daily(
             agent=agent,
             fresh=fresh,
         )
-    )
-    if not selected_review_paper_ids:
-        raise RuntimeError(f"No papers were selected for episode for daily run {run_date}")
-
-    create_episode_manifest(
-        root=root,
-        episode_path=episode_path.as_posix(),
-        title=selected_title,
-        episode_type=selected_episode_type,
-        paper_ids=selected_review_paper_ids,
-    )
-    episode_plan = write_episode_job_manifests(root, episode_path.as_posix())
-    episode_commands = run_episode(episode_path.as_posix(), agent, root=root)
+        if not selected_review_paper_ids:
+            raise RuntimeError(f"No papers were selected for episode for daily run {run_date}")
+        stage_audit_capsule_evidence(
+            transaction.staging_root,
+            episode_path,
+            candidate_universe_path.relative_to(root),
+            review_candidate_paper_ids,
+            staged_episode_selection_path,
+        )
+        episode_plan, episode_commands = assembler(
+            transaction.staging_root,
+            episode_path,
+            selected_title,
+            selected_episode_type,
+            selected_review_paper_ids,
+            agent,
+        )
+        recorder = active_agent_usage()
+        if recorder is not None:
+            usage_summary, staged_usage_log_path = recorder.snapshot_for_project(
+                transaction.staging_root
+            )
+            _stage_usage_provenance_inputs(transaction, staged_usage_log_path)
+            finalize_audit_capsule(
+                transaction.staging_root,
+                episode_path,
+                usage_summary,
+                staged_usage_log_path,
+                agent,
+            )
+        publish_staged_episode(
+            root,
+            transaction.staged_episode(episode_path),
+            episode_path,
+        )
+        _reconcile_published_episode_state(root, episode_path)
+    except Exception as error:
+        staging_status = (
+            f"staging preserved at {publication_staging_root}"
+            if publication_staging_root.exists() or publication_staging_root.is_symlink()
+            else f"staging was not created at {publication_staging_root}"
+        )
+        raise RuntimeError(
+            f"Daily episode assembly or publication failed; {staging_status}: {error}"
+        ) from error
+    episode_selection_path = root / episode_path / staged_episode_selection_path.name
 
     return DailyRunReport(
         run_date=run_date,
+        listing_date=listing_date,
         preset=preset_name,
         candidate_path=resolved_candidate_path,
         applied_assessment_job_ids=[plan.job_id for plan in assessment_plans],

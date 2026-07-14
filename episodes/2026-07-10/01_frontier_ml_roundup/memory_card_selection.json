@@ -1,53 +1,31 @@
 {
   "citations": [
-    "data/reviews/arxiv-2607.08757.json",
-    "data/reviews/arxiv-2607.08625.json",
-    "data/reviews/arxiv-2607.08535.json",
-    "data/reviews/arxiv-2607.08349.json",
-    "data/reviews/arxiv-2607.08256.json",
-    "data/reviews/arxiv-2607.08173.json",
-    "data/reviews/arxiv-2607.08066.json",
-    "data/memory/cards/red-flag/hidden-work-accounting.md",
-    "data/memory/cards/red-flag/proxy-workflow-validation.md",
-    "data/memory/cards/topic/active-evidence-acquisition.md"
+    "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08757.json",
+    "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08077.json",
+    "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.07946.json",
+    "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08625.json",
+    "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08233.json",
+    "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08066.json",
+    "episodes/2026-07-10/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08173.json"
   ],
   "episode_id": "episode-2026-07-10-01-frontier-ml-roundup",
   "episode_type": "frontier_ml_roundup",
   "missing_inputs": [],
   "missing_lens_candidates": [
     {
-      "proposed_label": "Post-selection and multiplicity accounting",
-      "reason": "Several papers select favorable thresholds, perturbation strengths, methods, metrics, or comparisons on the evaluation data. Reviews should ask what was chosen adaptively, what correction applies, and whether a locked holdout confirms the result."
+      "proposed_label": "Proxy Metric vs Operational Outcome",
+      "reason": "Several reviews identify a gap between the measured proxy and the consequential claim: corpus loss versus access control, benchmark scores versus production engineering, synthetic triage shifts versus patient outcomes, approval rates versus executed harm, and elicited synthetic secrets versus deployment assurance."
     },
     {
-      "proposed_label": "Evaluator dependence and circularity",
-      "reason": "The judge, selector, simulator, clinician, or verifier often shares model families, training priors, or error modes with the evaluated system. This recurs in the LLM-judge, patient-simulation, and TTS-reranking papers and can manufacture apparent agreement."
+      "proposed_label": "Causal Contrast Integrity",
+      "reason": "Multiple papers change several factors at once or compare non-equivalent conditions, leaving the headline mechanism underidentified: engineered diffusion stress losses, bundled patient personae, monitor visibility plus attacker awareness, and reasoning deltas that may include secret-task updates."
     },
     {
-      "proposed_label": "Stress-test severity versus natural incidence",
-      "reason": "Multiple papers demonstrate failures after engineered entry into an adverse regime without measuring how often deployment naturally reaches that regime. Reviews should separate conditional failure severity from real-world occurrence."
+      "proposed_label": "Base-Rate and Attrition Realism",
+      "reason": "The reviews repeatedly flag evaluation designs that condition away decisive workflow frequencies, including unknown natural entry into diffusion stress regions, forced completion despite symptom-checker abandonment, and leak measurements sensitive to output length and disclosure opportunities."
     }
   ],
   "rejected_cards": [],
-  "selected_cards": [
-    {
-      "card_id": "hidden-work-accounting",
-      "card_path": "data/memory/cards/red-flag/hidden-work-accounting.md",
-      "confidence": "high",
-      "reason": "The monitoring paper scores approval decisions inside a synthetic wrapper with hardcoded actions, disclosed policies, retries, scratchpads, and text-only fact-checkers but no execution. The patient-simulation paper likewise forces a five-question completed workflow unlike the dominant real-session abandonment pattern. This lens keeps the trusted operational boundary, external state, and uncounted machinery visible."
-    },
-    {
-      "card_id": "proxy-workflow-validation",
-      "card_path": "data/memory/cards/red-flag/proxy-workflow-validation.md",
-      "confidence": "high",
-      "reason": "Several applied claims lack a hard domain arbiter: TTS selections are judged by related ASRs without human transcription, monitored actions lack expert adjudication or execution, and simulated triage lacks matched human or rule-based comparators and prospective outcomes. The lens directly tests whether benchmark success survives the real decision unit."
-    },
-    {
-      "card_id": "active-evidence-acquisition",
-      "card_path": "data/memory/cards/topic/active-evidence-acquisition.md",
-      "confidence": "high",
-      "reason": "The triage study's outcomes depend on what patients disclose during a fixed five-question interview, while realistic sessions are longer, adaptive, and frequently abandoned. Evaluating whether the clinician agent asks for the evidence needed to decide is therefore more informative than scoring urgency labels after an artificial evidence-acquisition process."
-    }
-  ],
+  "selected_cards": [],
   "title": "Frontier ML roundup for 2026-07-10"
 }

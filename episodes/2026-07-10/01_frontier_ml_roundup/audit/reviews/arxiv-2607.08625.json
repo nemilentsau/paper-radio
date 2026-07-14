@@ -1,0 +1,51 @@
+{
+  "citations": [
+    "Abstract; Results, pp. 3-6: cohort sizes, simulator evaluation, persona-conditioned triage effects, and four-model consistency.",
+    "Discussion, pp. 6-8: interpretation, calibration analysis, fairness argument, and stated limitations.",
+    "Figure 2 and legend, pp. 11-12: session attrition and LLM-annotated communication characteristics.",
+    "Figure 3 and legend, p. 13: parameter adherence, LLM-judged fidelity, and realism evaluation.",
+    "Extended Data Table 1, pp. 18-19: over-triage and under-triage rates for four models and five personae.",
+    "Methods, pp. 21-23: Verily sessions, vignette datasets, label agreement, ethics/provenance statements, and LLM annotation.",
+    "Methods, pp. 24-28: seven-node simulator, twenty parameters, LLM-judge protocols, development cycles, and held-out evaluation.",
+    "Methods, pp. 29-31: fixed five-question clinician workflow, model roles, persona definitions, metrics, and sample-size analysis."
+  ],
+  "missing_ablations": [
+    "One-factor triage ablations for emotion, goal-seeking, verbosity, recall, literacy, and English proficiency; bundled personae prevent causal attribution.",
+    "A content-locked rewrite condition in which every persona discloses exactly the same clinical propositions, isolating surface style from information availability and leading severity claims.",
+    "Simulator-provider and model ablations, including an open-weight simulator, to measure GPT-5.5-specific artifacts and model-family circularity.",
+    "Conversation-length and attrition ablations that replace the forced five patient responses with the one-turn abandonment and variable-length behavior seen in the app.",
+    "An inference-disabled condition forbidding unsupported clinical additions, followed by re-adjudication of any conversation whose disclosed facts differ from the source label."
+  ],
+  "missing_baselines": [
+    "Human clinicians triaging the same persona-conditioned transcripts, to separate LLM-specific sensitivity from ordinary clinical response to presentation.",
+    "A deployed symptom checker, rule-based triage protocol, or prior validated triage system; the only domain reference is a moderate-agreement clinician label, not a workflow comparator.",
+    "A simple single-prompt or established patient simulator, to show that the seven-node architecture improves realism or downstream validity.",
+    "Performance on real patient conversations with adjudicated urgency labels, including incomplete sessions, rather than only synthetic five-response interviews."
+  ],
+  "one_line_claim": "Holding source vignettes fixed, LLM-simulated patient personae shift four LLMs' three-level urgency decisions, especially toward over-triage for anxious framing and under-triage for dismissive framing.",
+  "overclaim_score": 7.1,
+  "paper_id": "arxiv-2607.08625",
+  "podcast_score": 8.4,
+  "positive_signals": [
+    "The motivating audit uses 2,053 recent real app conversations and reports the uncomfortable 77% abandonment rate rather than hiding it.",
+    "Final simulator evaluations use held-out samples distinct from two prompt-development cycles.",
+    "All 1,164 cases are evaluated under all five personae, controlling case mix and enabling paired estimates.",
+    "The triage effect is tested across Google, OpenAI, and Anthropic models and is directionally consistent.",
+    "The authors report clinician inter-rater agreement, confidence intervals, sample-size reasoning, model versions, dates, prompts, and code availability.",
+    "The discussion acknowledges selection bias, LLM-judge dependence, synthetic additions, limited geography, commercial-model drift, and the need for prospective real-user validation."
+  ],
+  "red_flags": [
+    "Dataset 2 provenance is internally contradictory: the Data section says its vignettes came from 21,779 de-identified real EHR encounters and structured EHR elements, while Ethics and provenance says they were manually generated, contain no real patient data, and were not derived from actual EHRs.",
+    "The real workflow is dominated by non-completion: 77% of 2,053 sessions were abandoned, usually after one patient turn, yet one-turn sessions are excluded from LLM annotation and the triage experiment guarantees five responses. This omits the deployment failure mode most likely to prevent any recommendation.",
+    "Most simulator validation uses LLM judges, and GPT/Claude model families recur as simulator, judge, and clinician. Cross-provider consistency helps but does not eliminate shared training-data or stylistic circularity; overlap with published triage protocols is untested.",
+    "The 'nearly indistinguishable' claim rests on 15 graders seeing 10 conversations each and an equivalence margin of 65% accuracy. Showing accuracy below 65% is weaker than establishing perceptual equivalence to real patients.",
+    "The paper frames persona effects as fairness and possible amplification of health disparities, but it does not validate personae against demographic or cultural groups, measure access or outcomes, or power interaction tests.",
+    "No protocol was prepared or registered, and there was no patient or public involvement despite designing archetypes for a patient-facing clinical workflow."
+  ],
+  "replication_interest": 8.6,
+  "research_score": 6.2,
+  "strongest_point": "The paired counterfactual design is clean at the case level: every vignette appears under every persona, confidence intervals use paired resampling, and the anxious-versus-dismissive direction repeats across four model families. For Gemini 3.5 Flash, the persona gap reaches 13.5 percentage points for over-triage and 4.1 points for under-triage, making the sensitivity concrete rather than anecdotal.",
+  "verdict": "A strong diagnostic stress test and excellent discussion paper, but not yet evidence that a validated patient simulator measures real-world triage fairness. The most safety-relevant failure is under-triage or total non-completion for users who minimize symptoms or disengage; that could delay emergency care, and the paper's fixed synthetic workflow does not validate it. Worth covering for its paired result, real-chat attrition finding, and unusually revealing gap between benchmark cleanliness and deployment messiness; treat the disparity claim as a hypothesis requiring prospective replication.",
+  "weakest_point": "The downstream clinical evidence is entirely simulator-mediated and does not isolate communication style. Personae jointly change emotion, goals, verbosity, recall, literacy, English proficiency, and what facts are volunteered or withheld; the simulator may also invent plausible details. Thus the conversations do not preserve identical observed clinical content, and no prospective real-user or human-clinician comparison shows that these synthetic shifts transfer to actual care-seeking or outcomes.",
+  "what_they_tested": "The paper first characterizes 2,053 Verily Me symptom-checker sessions, then evaluates a seven-node GPT-5.5-based patient simulator for parameter adherence, clinical fidelity, and realism. Its applied test presents 1,164 clinician-labelled adult vignettes under five synthetic personae to four LLM clinician agents, each conducting a fixed five-question interview and choosing self-care, non-urgent follow-up, or emergency care. The implied user is an adult smartphone user seeking unsupervised care-navigation advice; the affected real-world decision is whether and how urgently to seek care."
+}

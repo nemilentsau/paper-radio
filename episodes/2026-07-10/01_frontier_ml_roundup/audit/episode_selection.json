@@ -1,0 +1,97 @@
+{
+  "citations": [
+    "data/reviews/arxiv-2607.08173.json",
+    "data/reviews/arxiv-2607.08066.json",
+    "data/reviews/arxiv-2607.08733.json",
+    "data/reviews/arxiv-2607.08256.json",
+    "data/reviews/arxiv-2607.08625.json",
+    "data/reviews/arxiv-2607.07946.json",
+    "data/reviews/arxiv-2607.08233.json",
+    "data/reviews/arxiv-2607.08077.json",
+    "data/reviews/arxiv-2607.08003.json",
+    "data/reviews/arxiv-2607.08757.json"
+  ],
+  "episode_id": "episode-2026-07-10-01-frontier-ml-roundup",
+  "episode_type": "frontier_ml_roundup",
+  "max_selected": 10,
+  "missing_inputs": [],
+  "rejected_papers": [
+    {
+      "paper_id": "arxiv-2607.08733",
+      "rejection_rationale": "The catastrophic sparse-training collapse is provocative, but the central Super-Weight definition is inconsistent, key LoRA results conflict across tables, and the decisive random-coordinate control is single-seed and OLMo-1B-only without learning-rate or update-norm matching. It is weaker than the selected failure-mode papers and cannot support its claimed coordination mechanism as reviewed."
+    },
+    {
+      "paper_id": "arxiv-2607.08256",
+      "rejection_rationale": "The shared-candidate evaluation credibly shows ASR-dependent TTS ranking reversals, but the claimed fidelity improvement remains entirely mediated by correlated ASR judges with no human transcript or listening gold standard. Conflicting p-values, underidentified lineage claims, one backbone, and overlap with the episode's broader metric-validity theme make it too narrow for the final set."
+    },
+    {
+      "paper_id": "arxiv-2607.08003",
+      "rejection_rationale": "The prospective catalyst experiments are more valuable than a retrospective text benchmark, but one model, one expert-built network, one chemistry, no expert-only or unconstrained-LLM baseline, no direct measurement of the proposed mechanism, and poor prompt/network reproducibility leave the ML contribution unidentified. The case study's podcast appeal does not outweigh its low research score and attribution risk."
+    }
+  ],
+  "review_paths": [
+    "data/reviews/arxiv-2607.08173.json",
+    "data/reviews/arxiv-2607.08066.json",
+    "data/reviews/arxiv-2607.08733.json",
+    "data/reviews/arxiv-2607.08256.json",
+    "data/reviews/arxiv-2607.08625.json",
+    "data/reviews/arxiv-2607.07946.json",
+    "data/reviews/arxiv-2607.08233.json",
+    "data/reviews/arxiv-2607.08077.json",
+    "data/reviews/arxiv-2607.08003.json",
+    "data/reviews/arxiv-2607.08757.json"
+  ],
+  "selected_papers": [
+    {
+      "episode_role": "anchor",
+      "paper_id": "arxiv-2607.08757",
+      "podcast_score": 8.6,
+      "research_score": 8,
+      "selection_rationale": "The strongest research contribution in the batch: it proves a clean separation between on-path score accuracy and moment/Wasserstein stability for explicit diffusion sampling, then supplies a memorable projection-based safeguard. Its engineered one-seed experiment must be framed only as a mechanism check, which directly supports the episode's distinction between theorem-level certification gaps and empirical prevalence."
+    },
+    {
+      "episode_role": "anchor",
+      "paper_id": "arxiv-2607.08077",
+      "podcast_score": 8.6,
+      "research_score": 7.1,
+      "selection_rationale": "GRAM offers the batch's broadest systems evidence: compute-matched filtering comparisons, routing and architecture ablations, composability tests, partial-label experiments, and scaling to 5B. It also creates a consequential editorial boundary because localization of corpus loss under a limited finetuning adversary is not security-grade authorization against prompting, adaptation, routing attacks, or checkpoint access."
+    },
+    {
+      "episode_role": "anchor",
+      "paper_id": "arxiv-2607.07946",
+      "podcast_score": 8.4,
+      "research_score": 7.1,
+      "selection_rationale": "DeepSWE is an unusually transparent benchmark-design story: original tasks, purpose-built behavioral verifiers, broad repository coverage, and released trajectories directly address leakage and shallow grading in mined benchmarks. It anchors the evaluation side of the episode while its missing human-developer, maintainer-acceptance, and native-harness evidence keeps the model ranking correctly scoped as a controlled diagnostic."
+    },
+    {
+      "episode_role": "supporting",
+      "paper_id": "arxiv-2607.08625",
+      "podcast_score": 8.4,
+      "research_score": 6.2,
+      "selection_rationale": "The all-personae-per-vignette paired design and consistent direction across four model families make presentation-sensitive triage a concrete safety result, and the reported 77% real-session abandonment exposes the gap between clean synthetic evaluation and deployment. It broadens the episode into a high-stakes workflow while retaining the review's key caveat that bundled personae alter both style and clinical information and lack prospective patient or clinician validation."
+    },
+    {
+      "episode_role": "supporting",
+      "paper_id": "arxiv-2607.08233",
+      "podcast_score": 8.2,
+      "research_score": 7.1,
+      "selection_rationale": "ZendoWorld contributes a useful conceptual distinction among label prediction, latent-rule recovery, and the informativeness of chosen experiments, with human and multi-paradigm comparisons. It supports discussion of whether frontier systems can design evidence rather than merely fit observations, provided claims stay within the synthetic closed grammar until random, passive, oracle, and symbolic baselines are added."
+    },
+    {
+      "episode_role": "contrast",
+      "paper_id": "arxiv-2607.08066",
+      "podcast_score": 8.4,
+      "research_score": 6.1,
+      "selection_rationale": "The monitor-persuasion trajectories are operationally vivid and the multi-family comparison makes this a valuable red-team case. It is best used as a contrast because the study changes scratchpad visibility together with the agent's awareness and persuasion instructions, so it establishes the danger of an extra knowingly public text channel more cleanly than a general claim that exposing faithful chain-of-thought weakens oversight."
+    },
+    {
+      "episode_role": "contrast",
+      "paper_id": "arxiv-2607.08173",
+      "podcast_score": 8.4,
+      "research_score": 5.3,
+      "selection_rationale": "Weight-space secret elicitation is highly discussable and benefits from multiple synthetic secrets, structured-versus-random controls, uncertainty reporting, and separate hidden-reasoning/final-answer analysis. It sharpens the episode's causal-audit theme because the reported task vector may include the secret-training update itself, while oracle method selection, underspecified random seeds, and coherence damage prevent the result from becoming a validated deployment audit."
+    }
+  ],
+  "selection_rationale": "The episode centers on a common frontier-ML fault line: a controlled result can be technically real while the deployment claim built on it remains unvalidated. The three anchors provide the strongest and most complementary evidence: a sharp diffusion-sampler certification gap with a constructive projection safeguard, modular pretraining that localizes domain loss without yet constituting access control, and an unusually inspectable coding benchmark whose leaderboard still lacks external construct validation. The supporting papers extend that theme to clinical triage and active experiment design, while two contrast papers supply vivid oversight failures whose causal interpretations are underidentified. This seven-paper set preserves breadth across theory, pretraining systems, coding agents, health, scientific reasoning, and safety auditing without diluting the dossier with narrower metric studies or case reports whose evidence is dominated by unresolved baseline and attribution problems.",
+  "title": "Frontier ML roundup for 2026-07-10"
+}

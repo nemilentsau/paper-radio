@@ -1,0 +1,39 @@
+{
+  "citations": [
+    "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08706.json",
+    "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08010.json",
+    "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.07879.json",
+    "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08147.json",
+    "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.07844.json",
+    "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08518.json",
+    "episodes/2026-07-10/02_applied_domain_ml_roundup/audit/reviews/arxiv-2607.08274.json",
+    "data/memory/cards/red-flag/mechanism-prevalence-gap.md"
+  ],
+  "episode_id": "episode-2026-07-10-02-applied-domain-ml-roundup",
+  "episode_type": "applied_domain_ml_roundup",
+  "missing_inputs": [],
+  "missing_lens_candidates": [
+    {
+      "proposed_label": "Surrogate success versus workflow benefit",
+      "reason": "A reusable lens is needed for results that improve or reproduce an intermediate metric without validating the consequential domain decision: utilization rather than clinical appropriateness, SOP-label agreement rather than operational safety, attack interaction rather than consequential harm, phonon-label enrichment rather than materials discovery, and interface engagement rather than crime-linkage accuracy."
+    },
+    {
+      "proposed_label": "Bundled comparison versus causal attribution",
+      "reason": "Several headline explanations are not identified because multiple components change together: chatbot access bundles preparation and directional advice, Prismata combines labeling, pruning, parsing, and gating, DeepPlan compares heterogeneous RL and IL systems while changing training and reward alignment, and PhononScore combines several objectives and pretraining stages. A durable lens should require factorial ablations or matched controls before attributing gains to one mechanism or paradigm."
+    },
+    {
+      "proposed_label": "Evaluation independence and selection leakage",
+      "reason": "The reviews repeatedly flag evaluation sets that remain coupled to construction, supervision, or favorable selection: weather tests inside the training era, warehouse labels derived from the same SOP logic, DeepPlan thresholds tuned on the headline collection, crime cases selected for a visible known link, and possible generator or prototype overlap in materials screening. A reusable lens should ask whether the split, calibration, and sampling unit are genuinely independent of model and benchmark development."
+    }
+  ],
+  "rejected_cards": [],
+  "selected_cards": [
+    {
+      "card_id": "mechanism-prevalence-gap",
+      "card_path": "data/memory/cards/red-flag/mechanism-prevalence-gap.md",
+      "confidence": "high",
+      "reason": "This lens directly applies to several conditional or engineered evaluations in the episode. Prismata demonstrates defense behavior under planted pop-up attack families without estimating ordinary live-web exposure, DeepPlan injects uncalibrated Gaussian and OU actuation disturbances without showing how often deployed vehicles enter those regimes, and the crime-linkage study conditions every task on a known link already appearing in the visible top 20. The card helps preserve the value of these stress tests and usability observations while preventing post-entry results from being narrated as evidence about natural frequency or deployment risk."
+    }
+  ],
+  "title": "Applied-domain ML roundup for 2026-07-10"
+}

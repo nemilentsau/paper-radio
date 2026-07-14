@@ -1,0 +1,318 @@
+[
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.08706",
+    "authors": [
+      "Yuyu Chen",
+      "Hongbin Li",
+      "Lingsheng Meng",
+      "Xinyao Qiu",
+      "Qingxu Yang"
+    ],
+    "categories": [
+      "econ.GN"
+    ],
+    "full_text_sha256": "e1d819fe4030b31b564fbd60dbbefd4baaedef0931e20d757deb2abaa5f5dc15",
+    "paper_id": "arxiv-2607.08706",
+    "pdf_sha256": "26959454dc9df3a1567bf67cb6e006dba156c3be528a55c434e170982fa4c50d",
+    "pdf_url": "https://arxiv.org/pdf/2607.08706",
+    "review_path": "reviews/arxiv-2607.08706.json",
+    "review_status": "reused",
+    "source": "arxiv",
+    "source_id": "2607.08706",
+    "source_query_memberships": [
+      "social_policy_human_systems"
+    ],
+    "source_version_id": "2607.08706@sha256:26959454dc9df3a1567bf67cb6e006dba156c3be528a55c434e170982fa4c50d",
+    "submitted_at": "2026-07-09T17:14:20Z",
+    "title": "Directional AI Advice: Experimental Evidence from Healthcare",
+    "updated_at": "2026-07-09T17:14:20Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.08003",
+    "authors": [
+      "Sutanay Choudhury",
+      "Anwesha Banerjee",
+      "Udishnu Sanyal",
+      "Jorin Dawidowicz",
+      "Chiezugolum Ijeoma Odilinye",
+      "Jesun Firoz",
+      "Liney Arnadottir",
+      "Simone Raugei",
+      "Johannes Lercher",
+      "Arnab Dutta"
+    ],
+    "categories": [
+      "physics.chem-ph",
+      "cs.AI"
+    ],
+    "full_text_sha256": "ecaf3f9a618faab58d694351c4315d2b3188c690f45e5762170555fcf9094676",
+    "paper_id": "arxiv-2607.08003",
+    "pdf_sha256": "425706856c25d573f7323a88f8296045e21cb3dd617435d8a964ed2813e5cb3a",
+    "pdf_url": "https://arxiv.org/pdf/2607.08003",
+    "review_path": "reviews/arxiv-2607.08003.json",
+    "review_status": "reused",
+    "source": "arxiv",
+    "source_id": "2607.08003",
+    "source_query_memberships": [
+      "chemistry_materials",
+      "scientific_discovery"
+    ],
+    "source_version_id": "2607.08003@sha256:425706856c25d573f7323a88f8296045e21cb3dd617435d8a964ed2813e5cb3a",
+    "submitted_at": "2026-07-09T00:11:40Z",
+    "title": "Reaction-network reasoning with frontier models for experimentally confirmed catalyst-selectivity hypotheses",
+    "updated_at": "2026-07-09T00:11:40Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.08010",
+    "authors": [
+      "Kalle Kujanpää",
+      "Ning Liu",
+      "Shahnawaz Alam",
+      "Yeshwanth Reddy Sura",
+      "Tianyu Yang",
+      "Kristina Klinkner",
+      "Shervin Malmasi"
+    ],
+    "categories": [
+      "cs.CL",
+      "cs.LG",
+      "cs.SE"
+    ],
+    "full_text_sha256": "447d2b5d47bd7c2d5bfada3b2ed80981d2a24d99a91f46e06195a0fecdfc1fd4",
+    "paper_id": "arxiv-2607.08010",
+    "pdf_sha256": "37dd899cd8e26a8e97d1697e96cc269bd9339a9295d746debbac74bfbb596d8b",
+    "pdf_url": "https://arxiv.org/pdf/2607.08010",
+    "review_path": "reviews/arxiv-2607.08010.json",
+    "review_status": "reused",
+    "source": "arxiv",
+    "source_id": "2607.08010",
+    "source_query_memberships": [
+      "security_software_operations"
+    ],
+    "source_version_id": "2607.08010@sha256:37dd899cd8e26a8e97d1697e96cc269bd9339a9295d746debbac74bfbb596d8b",
+    "submitted_at": "2026-07-09T00:27:13Z",
+    "title": "Tool-Making and Self-Evolving LLM Agents in Low-Latency Systems",
+    "updated_at": "2026-07-09T00:27:13Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.07879",
+    "authors": [
+      "Peter Lean",
+      "Ewan Pinnington",
+      "Patrick Laloyaux",
+      "Mihai Alexe",
+      "Eulalie Boucher",
+      "Simon Lang",
+      "Tomas Kral",
+      "Paul Poli",
+      "Hans Hersbach",
+      "Niels Bormann",
+      "Matthew Chantry",
+      "Anthony McNally"
+    ],
+    "categories": [
+      "physics.ao-ph"
+    ],
+    "full_text_sha256": "c142ae2582ac4ef627f3cf99b896d08bb973fc4599ee06820089b09c84e02b4c",
+    "paper_id": "arxiv-2607.07879",
+    "pdf_sha256": "46bc58d155ddefdc7375c0318d597c1866592c871cfa38f451f6e37009f2ecf0",
+    "pdf_url": "https://arxiv.org/pdf/2607.07879",
+    "review_path": "reviews/arxiv-2607.07879.json",
+    "review_status": "reused",
+    "source": "arxiv",
+    "source_id": "2607.07879",
+    "source_query_memberships": [
+      "earth_climate_weather"
+    ],
+    "source_version_id": "2607.07879@sha256:46bc58d155ddefdc7375c0318d597c1866592c871cfa38f451f6e37009f2ecf0",
+    "submitted_at": "2026-07-08T19:30:17Z",
+    "title": "Global reanalysis from observations alone with machine learning",
+    "updated_at": "2026-07-08T19:30:17Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.08274",
+    "authors": [
+      "Jessica Woodhams",
+      "Amy Burrell",
+      "Wanyin Li",
+      "Fahim Ahmed",
+      "Matthew Tonkin",
+      "Jan Lemeire",
+      "Arkady Konovalov",
+      "Steven Frisson",
+      "Mark Webb",
+      "Sarah Galambos",
+      "Vesna Nowack",
+      "Dalal Alrajeh"
+    ],
+    "categories": [
+      "cs.HC",
+      "cs.SE"
+    ],
+    "full_text_sha256": "7165a51026ac13de2f55e0cbdd945b6c0e5c37e4e11458dee1dd8f4eb30cddcb",
+    "paper_id": "arxiv-2607.08274",
+    "pdf_sha256": "734ae36ede709d977a5266dde75b8c5e478295df5bdf4084ed1b0871da7e1804",
+    "pdf_url": "https://arxiv.org/pdf/2607.08274",
+    "review_path": "reviews/arxiv-2607.08274.json",
+    "review_status": "reused",
+    "source": "arxiv",
+    "source_id": "2607.08274",
+    "source_query_memberships": [
+      "security_software_operations",
+      "social_policy_human_systems"
+    ],
+    "source_version_id": "2607.08274@sha256:734ae36ede709d977a5266dde75b8c5e478295df5bdf4084ed1b0871da7e1804",
+    "submitted_at": "2026-07-09T09:17:25Z",
+    "title": "How Analysts Use AI in High-Stakes Crime Linkage: An Industrial Study",
+    "updated_at": "2026-07-09T09:17:25Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.08147",
+    "authors": [
+      "Corban Villa",
+      "Alp Eren Ozdarendeli",
+      "Sijun Tan",
+      "Raluca Ada Popa"
+    ],
+    "categories": [
+      "cs.CR",
+      "cs.AI"
+    ],
+    "full_text_sha256": "08ae44e99b255b9fcfe52ae7119fa81fd8c1f8dafbc7ce980eb27d876287b4ac",
+    "paper_id": "arxiv-2607.08147",
+    "pdf_sha256": "10612beadc515de9565242cdf5c9e97a034195073d1f81ac763418d73829bbce",
+    "pdf_url": "https://arxiv.org/pdf/2607.08147",
+    "review_path": "reviews/arxiv-2607.08147.json",
+    "review_status": "reused",
+    "source": "arxiv",
+    "source_id": "2607.08147",
+    "source_query_memberships": [
+      "security_software_operations"
+    ],
+    "source_version_id": "2607.08147@sha256:10612beadc515de9565242cdf5c9e97a034195073d1f81ac763418d73829bbce",
+    "submitted_at": "2026-07-09T06:37:52Z",
+    "title": "Prismata: Confining Cross-Site Prompt Injection in Web Agents",
+    "updated_at": "2026-07-09T06:37:52Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.07844",
+    "authors": [
+      "Alessandro Canevaro",
+      "Hang Yu",
+      "Julian Schmidt",
+      "Peizheng Li",
+      "Silvan Lindner",
+      "Wilhelm Stork",
+      "Georg Martius",
+      "Julian Jordan"
+    ],
+    "categories": [
+      "cs.RO",
+      "cs.AI",
+      "cs.LG"
+    ],
+    "full_text_sha256": "5937a898925dc5282add02ff379f120cb473429f7eb6aad97c7cb43da04a6277",
+    "paper_id": "arxiv-2607.07844",
+    "pdf_sha256": "e4e45e77302e470acecad1dafe505f3fc6cec0383a884bfefc2e8e5c8b333df9",
+    "pdf_url": "https://arxiv.org/pdf/2607.07844",
+    "review_path": "reviews/arxiv-2607.07844.json",
+    "review_status": "reused",
+    "source": "arxiv",
+    "source_id": "2607.07844",
+    "source_query_memberships": [
+      "robotics_autonomy"
+    ],
+    "source_version_id": "2607.07844@sha256:e4e45e77302e470acecad1dafe505f3fc6cec0383a884bfefc2e8e5c8b333df9",
+    "submitted_at": "2026-07-08T18:23:48Z",
+    "title": "Shift & Drift: A Zero-Shot Benchmark for Generalizable and Robust Autonomous Driving Motion Planning",
+    "updated_at": "2026-07-08T18:23:48Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.08346",
+    "authors": [
+      "Rian Dolphin",
+      "Joe Dursun",
+      "Jarrett Blankenship",
+      "Katie Adams",
+      "Quinton Pike"
+    ],
+    "categories": [
+      "cs.CL",
+      "q-fin.GN"
+    ],
+    "full_text_sha256": "1d1c2bb605130f861be82d4c40c66cf453a424ee7507952a20897367ca4c4fb0",
+    "paper_id": "arxiv-2607.08346",
+    "pdf_sha256": "b7ba244b2be6f55e6248b4e7d3e2265fe07333079f60964af35c5cf9e8025f54",
+    "pdf_url": "https://arxiv.org/pdf/2607.08346",
+    "review_path": "reviews/arxiv-2607.08346.json",
+    "review_status": "reused",
+    "source": "arxiv",
+    "source_id": "2607.08346",
+    "source_query_memberships": [
+      "finance_modeling"
+    ],
+    "source_version_id": "2607.08346@sha256:b7ba244b2be6f55e6248b4e7d3e2265fe07333079f60964af35c5cf9e8025f54",
+    "submitted_at": "2026-07-09T10:50:51Z",
+    "title": "Grounded Event Extraction from SEC 8-K Filings with a Fine-Grained Taxonomy",
+    "updated_at": "2026-07-09T10:50:51Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.08518",
+    "authors": [
+      "Xiao-Qi Han",
+      "Ze-Feng Gao",
+      "Zhong-Yi Lu"
+    ],
+    "categories": [
+      "cond-mat.mtrl-sci"
+    ],
+    "full_text_sha256": "eb17f7f9aa14d6475d6bdfcb5a35220773de954e2a95ec1a50c940fde93c3ffe",
+    "paper_id": "arxiv-2607.08518",
+    "pdf_sha256": "757c32db4da765f80ddc6dffee92b55c0a89cca30b4d2e20043b62d999130bb0",
+    "pdf_url": "https://arxiv.org/pdf/2607.08518",
+    "review_path": "reviews/arxiv-2607.08518.json",
+    "review_status": "reused",
+    "source": "arxiv",
+    "source_id": "2607.08518",
+    "source_query_memberships": [
+      "chemistry_materials",
+      "scientific_discovery"
+    ],
+    "source_version_id": "2607.08518@sha256:757c32db4da765f80ddc6dffee92b55c0a89cca30b4d2e20043b62d999130bb0",
+    "submitted_at": "2026-07-09T14:12:50Z",
+    "title": "PhononScore: a phonon-aware scoring function for dynamical stability",
+    "updated_at": "2026-07-09T14:12:50Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.08084",
+    "authors": [
+      "Matt Y. Cheung",
+      "Ashok Veeraraghavan",
+      "Guha Balakrishnan"
+    ],
+    "categories": [
+      "eess.IV",
+      "cs.CV",
+      "cs.LG",
+      "physics.med-ph",
+      "stat.AP"
+    ],
+    "full_text_sha256": "b9d784f587133ef7042435e4a2bf60a3d2ff3545cd493d4a61439ba374cee68d",
+    "paper_id": "arxiv-2607.08084",
+    "pdf_sha256": "826628115eb9ab4177c50b3effdce766edde739ab743793681f10bcbc8202caf",
+    "pdf_url": "https://arxiv.org/pdf/2607.08084",
+    "review_path": "reviews/arxiv-2607.08084.json",
+    "review_status": "reused",
+    "source": "arxiv",
+    "source_id": "2607.08084",
+    "source_query_memberships": [
+      "clinical_translational",
+      "remote_sensing_geospatial",
+      "social_policy_human_systems"
+    ],
+    "source_version_id": "2607.08084@sha256:826628115eb9ab4177c50b3effdce766edde739ab743793681f10bcbc8202caf",
+    "submitted_at": "2026-07-09T03:32:58Z",
+    "title": "ConRad: Efficient Conformal Prediction for Radiomics",
+    "updated_at": "2026-07-09T03:32:58Z"
+  }
+]
