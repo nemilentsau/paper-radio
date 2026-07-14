@@ -1,6 +1,7 @@
 # Applied-Domain Discovery and Triage Design
 
 Date: 2026-07-11
+Status: Implemented and verified
 
 ## Decision
 
@@ -109,9 +110,11 @@ on the candidate. AI/ML categories remain available in the paper's ordinary
 arXiv category metadata as evidence, but they are neither required nor treated
 as proof of substantive AI use.
 
-Explicit `--candidate-date` behavior remains exact-date-only. Default date
-fallback behavior remains unchanged. Production runs continue to reject tiny
-candidate universes before any agent job.
+Current production resolves an exact announcement interval from
+`--listing-date`. The later announcement-batch design supersedes this design's
+original default-date fallback. `--candidate-date` is now diagnostic-only, and
+production runs continue to reject tiny candidate universes before any agent
+job.
 
 ### 2. Applied candidate assessment
 
@@ -234,12 +237,12 @@ do not change.
 Generated artifacts remain untracked and schema-shaped:
 
 ```text
-data/candidates/<run-date>/arxiv_applied_domain.json
-data/triage/applied-assessments/<run-date>/arxiv_applied_domain/<lane>-<chunk>.json
-data/triage/applied-pools/<run-date>/arxiv_applied_domain.json
-data/triage/shortlists/<run-date>/arxiv_applied_domain.json
+data/candidates/<listing-date>/arxiv_applied_domain.json
+data/triage/applied-assessments/<listing-date>/arxiv_applied_domain/<lane>-<chunk>.json
+data/triage/applied-pools/<listing-date>/arxiv_applied_domain.json
+data/triage/shortlists/<listing-date>/arxiv_applied_domain.json
 data/reviews/<paper-id>.json
-episodes/<run-date>/02_applied_domain_ml_roundup/
+episodes/<listing-date>/02_applied_domain_ml_roundup/
 ```
 
 The implementation adds two agent job kinds:
@@ -252,9 +255,9 @@ Their schema paths are derived from `paper_radio.agents.contracts`, never from
 manifest rows. Prompts embed only the declared inputs. All Codex calls use the
 shared clean-home launcher and canonical isolation flags.
 
-Assessment artifact names and job IDs are deterministic from run date, source,
-primary domain lane, and chunk index. Valid completed assessment jobs are
-reused unless `--fresh` is requested.
+Assessment artifact names and job IDs are deterministic from listing-date
+identity, source, primary domain lane, and chunk index. Valid completed
+assessment jobs are reused unless `--fresh` is requested.
 
 ## Validation, Failure Handling, and Resumption
 
@@ -271,9 +274,9 @@ reused unless `--fresh` is requested.
 - The hold selection limit and domain-diversity rule are validated rather than
   trusted only to prompt prose.
 - A failed job leaves valid prior artifacts intact for resumption.
-- `--fresh` removes the run-date candidate batch and all candidate-derived
-  assessment, pool, shortlist, source, review, and episode artifacts using the
-  existing ownership rules.
+- `--fresh` removes owned ignored candidate-derived assessment, pool, shortlist,
+  source, review, and staging artifacts using the existing ownership rules. It
+  never deletes or replaces a published episode.
 - Frontier runs never generate applied assessment or applied shortlist jobs.
 
 ## Testing Strategy
@@ -308,22 +311,12 @@ uv run pyright
 uv run python -m unittest discover -s tests -v
 ```
 
-## Production Canary
+## Verification Outcome
 
-After implementation and local verification, run exactly one applied episode
-against the latest publicly available exact submitted-date window. For the
-current development date, that is the July 9 paper window:
-
-```bash
-uv run python -m paper_radio.cli daily-run \
-  --run-date 2026-07-11 \
-  --candidate-date 2026-07-09 \
-  --preset applied \
-  --agent codex \
-  --fresh
-```
-
-The canary must not use candidate-universe caps. Monitor and record:
+The implemented lane was exercised without candidate-universe caps and now has
+a published July 10 episode with a validated audit capsule. Current production
+commands live in [`docs/applied-domain-plan.md`](../../applied-domain-plan.md)
+rather than in this historical design record. Production monitoring covers:
 
 - full candidate count and submitted-date lineage;
 - assessment job and candidate counts;

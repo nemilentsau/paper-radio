@@ -29,6 +29,10 @@ The current local pipeline already proves the core shape:
 6. Hand NotebookLM a dossier plus selected anchor sources.
 7. Write per-episode memory notes.
 8. Select and update durable memory cards when a reusable pattern recurs.
+9. Discover a complete arXiv announcement batch and preserve its candidate
+   universe in the published episode audit capsule.
+10. For applied runs, assess every domain candidate from its complete abstract
+    before enrichment and full-paper review.
 
 The 2026-05-19 run showed the key lesson: the dossier is the product. NotebookLM should remain the final audio renderer, while Paper Radio owns the judgment, memory, source selection, and critique.
 
@@ -132,9 +136,12 @@ Do not let lab blogs dominate. They are often important, but they are not neutra
 
 ### 4. Domain Application Papers
 
-This is the most interesting expansion, and it should be handled as a separate "applied frontier" lane rather than mixed blindly into the ML feed.
-
-This should be the next expansion before Hugging Face trends, lab blogs, or multi-source portfolio selection. The first version can stay arXiv-only and reuse the existing pipeline: pull candidates with a non-AI domain category plus an AI/ML category, shortlist cheaply for LLM/foundation-model use, then review only the selected episode set.
+This expansion is implemented as a separate applied lane rather than mixed
+blindly into the frontier feed. It discovers a complete announcement batch from
+ten non-AI domain query groups, assesses every complete abstract for substantive
+AI use, enriches only the `advance`/`hold` pool, and spends full-review budget on
+a validated applied shortlist. An AI/ML arXiv cross-list is evidence, not an
+admission rule.
 
 Target domains:
 
@@ -184,7 +191,8 @@ This keeps the system from becoming a random firehose.
 
 ## Avoiding Bias While Staying Cheap
 
-The current "pull 10 recent arXiv papers" approach is fast, but biased:
+The current complete-announcement discovery plus one-pass shortlist is still
+biased:
 
 - recency bias
 - category bias
@@ -408,7 +416,7 @@ Daily episode mix:
 - one comparison or applied-frontier segment
 - one meta/follow-up segment if needed
 
-## Proposed Daily Pipeline
+## Target Multi-Source Pipeline
 
 ### Stage 1: Discovery
 
@@ -500,15 +508,18 @@ Do not upload raw review JSON unless debugging. The dossier should synthesize th
 
 ### Next Small Step
 
-Memory-aware daily runs are now in place. The next small step is an applied-domain ML lane that still uses the current production flow after candidate selection.
+Memory-aware frontier and applied runs are in place. The next small step is to
+collect the Phase 1 enrichment shadow window and inspect the retrospective
+triage report before changing the production review funnel.
 
-1. Define an `applied_domain_ml_roundup` episode type.
-2. Add domain-category arXiv query presets with Boolean `AND` between non-AI domain categories and AI/ML categories.
-3. Let the candidate shortlist decide applied ML relevance from title, abstract, categories, and source metadata.
-4. Add domain-use-case criteria to shortlist/review prompts.
-5. Run one explicit applied-domain episode before adding more source systems.
+1. Measure affiliation, venue, and Hugging Face enrichment coverage and errors.
+2. Compare those signals with shortlist membership and completed-review yield.
+3. Price the one-paper science-check experiment from captured usage.
+4. Design the Phase 2 metadata evidence, promotion lanes, and rejected-paper
+   audit from those measurements.
 
-This gives broader coverage while keeping the deep-review budget fixed.
+This improves review coverage without expanding the deep-review budget or
+promoting institution and popularity signals into quality judgments.
 
 ### Then Add Source Expansion
 
@@ -545,14 +556,17 @@ Implemented:
 
 Goal: find practical LLM/foundation-model applications outside core ML without adding a whole multi-source platform yet.
 
-Work:
+Status: implemented.
 
-- define domain presets and tags
-- implement arXiv domain category queries with non-AI domain category AND AI/ML category groups
-- add candidate-shortlist criteria for LLM/foundation-model relevance
-- add applied-domain review criteria
-- test one ten-preset portfolio run, narrowing only when needed
-- keep review count around 10 papers
+Implemented:
+
+- ten domain-only discovery lanes over a complete announcement batch
+- complete-abstract `advance`/`hold`/`drop` assessment for every candidate
+- qualified-pool enrichment after the relevance decision
+- applied shortlist validation with hold and diversity controls
+- isolated full-paper review and review-backed episode selection
+- durable candidate-universe, review, selection, and run evidence in each
+  published episode capsule
 
 ### Milestone 3: Wider Candidate Funnel
 
@@ -612,13 +626,17 @@ NotebookLM is good at producing listenable conversation from sources. Paper Radi
 
 ## Near-Term Decision
 
-The memory-first decision is now resolved. The next product decision is which expansion lane comes first.
+The memory and applied-lane decisions are resolved. The next product decision is
+whether measured enrichment and science-check evidence justify a multi-lane
+review funnel.
 
-Current recommendation: **applied-domain arXiv lane first, then HF/lab/multi-source expansion.**
+Current recommendation: **finish the Phase 1 shadow measurement, design and run
+the Phase 2 review-funnel experiment, then widen source discovery.**
 
-Reason: applied-domain arXiv lets us test the new editorial direction while reusing the current machinery. HF and lab blogs add useful salience, but also add popularity and prestige bias. Domain-use-case papers force us to build better selection and review criteria without yet building a broad source-ingestion platform.
-
-After applied-domain runs work, add HF and lab blogs. Then add broader domain indexes and portfolio quotas.
+Reason: Hugging Face and lab sources add useful salience but also add popularity
+and prestige bias. The current arXiv universe is already large enough to test
+whether explicit evidence aggregation, promotion lanes, and rejected-paper
+audits improve review coverage before adding more intake sources.
 
 ## Success Criteria
 

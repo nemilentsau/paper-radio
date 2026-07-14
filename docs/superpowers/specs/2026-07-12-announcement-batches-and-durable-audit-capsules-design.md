@@ -1,6 +1,7 @@
 # Announcement Batches and Durable Audit Capsules Design
 
 Date: 2026-07-12
+Status: Implemented and verified
 
 ## Decision
 

@@ -46,8 +46,9 @@ problems:
    paper artifact itself (HTML author block, page-1 PDF fallback).
 2. Add two cheap signals: venue acceptance from the arXiv comment field, and
    Hugging Face daily-papers appearance.
-3. Persist all triage signals as durable per-candidate evidence records
-   (stage 1 of `docs/triage-improvement-plan.md`).
+3. Persist all triage signals as durable per-candidate evidence records,
+   following the evidence boundary in
+   `docs/paper-relevance-filtering-strategy.md`.
 4. Add a deterministic retrospective report that measures shortlist recall
    and precision proxies, so the precision-vs-recall question is answered
    with data after a few weeks of runs.
@@ -193,8 +194,9 @@ priors, HF appearance labeled as a popularity signal, not a quality signal.
 
 ### 5. Evidence records
 
-Enrichment writes `data/triage/evidence/<run-date>/<source>.json`
-(generated artifact, not committed):
+Enrichment writes `data/triage/evidence/<batch-identity-date>/<source>.json`
+(generated artifact, not committed). For production, the batch identity date is
+the arXiv listing date; the record retains the historical `run_date` field name:
 
 ```json
 {

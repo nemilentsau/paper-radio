@@ -1,5 +1,9 @@
 # Frontier Candidate-Order Robustness Experiment Design
 
+**Date:** 2026-07-12
+**Status:** Completed; retained result is
+[`inconclusive`](../../../reports/experiments/2026-07-12-frontier-order-robustness-v3/comparison.md)
+
 ## Purpose
 
 Test whether Paper Radio recovers materially the same frontier episode when the
@@ -38,7 +42,7 @@ weekend weekly missed-paper review. That is a separate follow-up design.
 The target historical production run is:
 
 - submitted date: `2026-07-09`;
-- production run date: `2026-07-10`;
+- historical batch identity date: `2026-07-10`;
 - candidate batch: `data/candidates/2026-07-10/arxiv.json`;
 - candidate count: 201;
 - original episode: `episodes/2026-07-10/01_frontier_ml_roundup`;

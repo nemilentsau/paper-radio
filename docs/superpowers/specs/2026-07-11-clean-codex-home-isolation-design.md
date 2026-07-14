@@ -2,7 +2,7 @@
 
 **Date:** 2026-07-11
 **Branch:** `codex/clean-codex-home-isolation`
-**Status:** Approved for implementation planning
+**Status:** Implemented and verified
 
 ## Problem
 

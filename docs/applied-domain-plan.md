@@ -58,9 +58,11 @@ lane in `candidate_queries`. `--page-size` controls arXiv request pagination;
 it does not change the semantic candidate universe. Candidate, shortlist,
 review, or episode limits must never be used as discovery caps.
 
-With `--candidate-date`, the date is exact and does not fall back to earlier
-days. Without it, the existing D-1/D-2/D-3 fallback policy still applies after
-each date window is fully exhausted.
+Production resolves one exact submitted-at interval from the arXiv
+`--listing-date` and never falls back to another announcement batch.
+`--candidate-date` remains available only on `candidate-preset` for an explicit
+diagnostic submitted-date window; it does not define production or episode
+identity.
 
 ## Stage 2: Assess Every Complete Abstract
 
@@ -180,12 +182,12 @@ source material, critique, and citations rather than dialogue or host banter.
 Applied runs create these local, schema-shaped artifacts:
 
 ```text
-data/candidates/<run-date>/arxiv_applied_domain.json
-data/triage/applied-assessments/<run-date>/arxiv_applied_domain/<lane>-<chunk>.json
-data/triage/applied-pools/<run-date>/arxiv_applied_domain.json
-data/triage/shortlists/<run-date>/arxiv_applied_domain.json
+data/candidates/<listing-date>/arxiv_applied_domain.json
+data/triage/applied-assessments/<listing-date>/arxiv_applied_domain/<lane>-<chunk>.json
+data/triage/applied-pools/<listing-date>/arxiv_applied_domain.json
+data/triage/shortlists/<listing-date>/arxiv_applied_domain.json
 data/reviews/<paper-id>.json
-episodes/<run-date>/02_applied_domain_ml_roundup/
+episodes/<listing-date>/02_applied_domain_ml_roundup/
 ```
 
 Assessment job IDs, chunk paths, pool paths, and shortlist paths are
@@ -194,21 +196,26 @@ Pool reconstruction preserves enrichment when its base candidate and
 assessment lineage is unchanged. A failed job leaves prior valid artifacts
 available for resumption.
 
-`--fresh` removes only owned artifacts derived from that applied run date:
+`--fresh` removes only owned ignored artifacts derived from that listing-date
+namespace:
 candidate batch, assessment outputs, pool, shortlist, staged sources, reviews,
-and episode artifacts. Generated candidate batches, triage records, reviews,
-job manifests, PDFs, full text, and `script.json` remain untracked.
+and staging state. It never deletes or replaces an already-published episode.
+Generated candidate batches, triage records, runtime reviews, job manifests,
+PDFs, full text, and `script.json` remain untracked.
 
 ## Production Command
 
 Use `daily-run`; do not assemble an episode through low-level `run-job` calls.
-For the July 9, 2026 exact submitted-date window:
+For the arXiv listing dated July 10, 2026:
 
 ```bash
 uv run python -m paper_radio.cli daily-run \
-  --run-date 2026-07-11 \
-  --candidate-date 2026-07-09 \
+  --run-date 2026-07-14 \
+  --listing-date 2026-07-10 \
   --preset applied \
+  --episode-slug 02_applied_domain_ml_roundup \
+  --title "Applied-domain ML roundup for 2026-07-10" \
+  --episode-type applied_domain_ml_roundup \
   --agent codex \
   --fresh
 ```
