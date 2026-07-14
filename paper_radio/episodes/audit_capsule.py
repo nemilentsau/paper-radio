@@ -85,11 +85,8 @@ _DOSSIER_REQUIRED_DOWNSTREAM_PATHS = (
 )
 _FULL_ONLY_DOWNSTREAM_PATHS = ("research_ideas.json", "research_ideas.md")
 _REQUIRED_DOWNSTREAM_PATHS = (*_DOSSIER_REQUIRED_DOWNSTREAM_PATHS, *_FULL_ONLY_DOWNSTREAM_PATHS)
-_OPTIONAL_DOWNSTREAM_PATHS = (
-    "script.json",
-    "memory_card_selection.json",
-    "memory_update.json",
-)
+_DURABLE_OPTIONAL_DOWNSTREAM_PATHS = ("memory_card_selection.json",)
+_TRANSIENT_OPTIONAL_DOWNSTREAM_PATHS = ("script.json", "memory_update.json")
 _EPISODE_IDENTITY_JOB_KINDS = {
     "review",
     "episode_selection",
@@ -109,12 +106,8 @@ _OPERATIONAL_JOB_ID_PREFIXES = {
     "applied_candidate_shortlist": "applied-candidate-shortlist-",
 }
 _EPISODE_IDENTITY_FIELDS = {"episode_id", "paper_id", "paper_ids", "review_paths"}
-_STRUCTURED_REFERENCE_PATHS = (
-    "episode_angle.json",
-    "research_ideas.json",
-    "memory_update.json",
-    "script.json",
-)
+_DURABLE_STRUCTURED_REFERENCE_PATHS = ("episode_angle.json", "research_ideas.json")
+_TRANSIENT_STRUCTURED_REFERENCE_PATHS = ("memory_update.json", "script.json")
 _PAPER_REFERENCE_KEYS = {"paper_id", "paper_ids", "supporting_papers", "seed_papers"}
 
 
@@ -1043,9 +1036,12 @@ def _collect_paper_references(value: object, key: str | None = None) -> set[str]
     return references
 
 
-def _optional_path_errors(project_root: Path, episode: Path) -> list[str]:
+def _optional_path_errors(project_root: Path, episode: Path, *, include_transient: bool) -> list[str]:
     errors: list[str] = []
-    for relative in _OPTIONAL_DOWNSTREAM_PATHS:
+    relative_paths = _DURABLE_OPTIONAL_DOWNSTREAM_PATHS
+    if include_transient:
+        relative_paths += _TRANSIENT_OPTIONAL_DOWNSTREAM_PATHS
+    for relative in relative_paths:
         path = episode / relative
         try:
             _check_no_symlinks(project_root, path, relative)
@@ -1057,10 +1053,19 @@ def _optional_path_errors(project_root: Path, episode: Path) -> list[str]:
     return errors
 
 
-def _downstream_reference_errors(project_root: Path, episode: Path, reviewed_ids: list[str]) -> list[str]:
+def _downstream_reference_errors(
+    project_root: Path,
+    episode: Path,
+    reviewed_ids: list[str],
+    *,
+    include_transient: bool,
+) -> list[str]:
     errors: list[str] = []
     allowed = set(reviewed_ids)
-    for relative in _STRUCTURED_REFERENCE_PATHS:
+    relative_paths = _DURABLE_STRUCTURED_REFERENCE_PATHS
+    if include_transient:
+        relative_paths += _TRANSIENT_STRUCTURED_REFERENCE_PATHS
+    for relative in relative_paths:
         path = episode / relative
         try:
             _check_no_symlinks(project_root, path, relative)
@@ -1693,8 +1698,8 @@ def validate_audit_capsule(project_root: Path, episode_path: Path) -> list[str]:
     manifest_errors, manifest = _manifest_errors(episode, selection, reviewed_ids)
     errors.extend(manifest_errors)
     project = Path(os.path.abspath(project_root))
-    errors.extend(_optional_path_errors(project, episode))
-    errors.extend(_downstream_reference_errors(project, episode, reviewed_ids))
+    errors.extend(_optional_path_errors(project, episode, include_transient=False))
+    errors.extend(_downstream_reference_errors(project, episode, reviewed_ids, include_transient=False))
     if isinstance(receipt, Mapping) and isinstance(receipt.get("jobs"), list) and isinstance(snapshots, list):
         review_status_by_id = {
             str(job.get("job_id", "")).removeprefix("review-"): job.get("status")
@@ -2503,8 +2508,8 @@ def finalize_audit_capsule(
     manifest_errors, manifest = _manifest_errors(episode, selection, reviewed_ids)
     pre_errors.extend(manifest_errors)
     project = Path(os.path.abspath(project_root))
-    pre_errors.extend(_optional_path_errors(project, episode))
-    pre_errors.extend(_downstream_reference_errors(project, episode, reviewed_ids))
+    pre_errors.extend(_optional_path_errors(project, episode, include_transient=True))
+    pre_errors.extend(_downstream_reference_errors(project, episode, reviewed_ids, include_transient=True))
     if pre_errors or manifest is None:
         raise AuditCapsuleError("Audit capsule cannot be finalized:\n- " + "\n- ".join(pre_errors))
     usage_path = _safe_project_path(project_root, usage_log_path, "usage log path")

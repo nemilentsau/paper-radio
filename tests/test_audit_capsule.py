@@ -1916,15 +1916,17 @@ class AuditCapsuleTest(unittest.TestCase):
                 usage_path,
                 "codex",
             )
-            optional = fixture.episode / "memory_update.json"
-            outside = fixture.root.parent / f"{fixture.root.name}-outside-memory-update.json"
+            optional = fixture.episode / "memory_card_selection.json"
+            outside = fixture.root.parent / f"{fixture.root.name}-outside-memory-card-selection.json"
             outside.write_bytes(optional.read_bytes())
             optional.unlink()
             optional.symlink_to(outside)
 
             errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
 
-            self.assertTrue(any("memory_update.json" in error and "symlink" in error for error in errors))
+            self.assertTrue(
+                any("memory_card_selection.json" in error and "symlink" in error for error in errors)
+            )
 
             reviews = paths.reviews_dir
             outside_reviews = fixture.root.parent / f"{fixture.root.name}-outside-reviews"
@@ -2016,6 +2018,29 @@ class AuditCapsuleTest(unittest.TestCase):
             fixture.selection_path.write_bytes(fixture.selection_path.read_bytes() + b"\n")
             runtime_review = fixture.root / "data" / "reviews" / f"{fixture.reviewed_ids[0]}.json"
             runtime_review.write_text('{"later":"review"}\n', encoding="utf-8")
+
+            self.assertEqual(
+                validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root)),
+                [],
+            )
+
+    def test_historical_validation_ignores_stale_transient_episode_outputs(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fixture = AuditCapsuleFixture(Path(tmp))
+            fixture.stage()
+            fixture.write_downstream()
+            summary, usage_path = fixture.usage()
+            finalize_audit_capsule(
+                fixture.root,
+                fixture.episode.relative_to(fixture.root),
+                summary,
+                usage_path,
+                "codex",
+            )
+            (fixture.episode / "script.json").write_text(
+                json.dumps({"supporting_papers": ["arxiv-later-run"]}) + "\n",
+                encoding="utf-8",
+            )
 
             self.assertEqual(
                 validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root)),
@@ -2374,7 +2399,7 @@ class AuditCapsuleTest(unittest.TestCase):
                 self.assertFalse(paths.run_receipt.exists())
 
     def test_manifest_selection_order_and_structured_downstream_references_are_validated(self) -> None:
-        cases = ("manifest-order", "angle-reference")
+        cases = ("manifest-order", "angle-reference", "script-reference")
         for case in cases:
             with self.subTest(case=case), tempfile.TemporaryDirectory() as tmp:
                 fixture = AuditCapsuleFixture(Path(tmp))
@@ -2387,12 +2412,19 @@ class AuditCapsuleTest(unittest.TestCase):
                     manifest["paper_ids"] = list(reversed(fixture.reviewed_ids))
                     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
                     message = "manifest paper_ids"
-                else:
+                elif case == "angle-reference":
                     angle_path = fixture.episode / "episode_angle.json"
                     angle = json.loads(angle_path.read_text(encoding="utf-8"))
                     angle["supporting_papers"] = ["arxiv-outside-reviewed-set"]
                     angle_path.write_text(json.dumps(angle), encoding="utf-8")
                     message = "outside reviewed set"
+                else:
+                    script_path = fixture.episode / "script.json"
+                    script_path.write_text(
+                        json.dumps({"supporting_papers": ["arxiv-outside-reviewed-set"]}),
+                        encoding="utf-8",
+                    )
+                    message = "script.json references papers outside reviewed set"
                 with self.assertRaisesRegex(AuditCapsuleError, message):
                     finalize_audit_capsule(
                         fixture.root,
@@ -3293,7 +3325,12 @@ class AuditCapsuleTest(unittest.TestCase):
                 self.assertIsInstance(errors, list)
                 self.assertTrue(errors)
 
-        for mutation in ("directory", "malformed-json"):
+        optional_mutations = (
+            ("durable-directory", "memory_card_selection.json", True),
+            ("transient-directory", "script.json", False),
+            ("transient-malformed-json", "script.json", False),
+        )
+        for mutation, relative, should_error in optional_mutations:
             with self.subTest(optional=mutation), tempfile.TemporaryDirectory() as tmp:
                 fixture = AuditCapsuleFixture(Path(tmp))
                 fixture.stage()
@@ -3306,16 +3343,19 @@ class AuditCapsuleTest(unittest.TestCase):
                     usage_path,
                     "codex",
                 )
-                optional = fixture.episode / "script.json"
+                optional = fixture.episode / relative
                 optional.unlink()
-                if mutation == "directory":
+                if mutation.endswith("directory"):
                     optional.mkdir()
                 else:
                     optional.write_text("{malformed", encoding="utf-8")
 
                 errors = validate_audit_capsule(fixture.root, fixture.episode.relative_to(fixture.root))
                 self.assertIsInstance(errors, list)
-                self.assertTrue(any("script.json" in error for error in errors), errors)
+                if should_error:
+                    self.assertTrue(any(relative in error for error in errors), errors)
+                else:
+                    self.assertEqual(errors, [])
 
 
 if __name__ == "__main__":
