@@ -72,6 +72,40 @@ ANGLE = {
 }
 
 
+def lineage_job(prior_episode_ids: tuple[str, ...] = ()) -> dict[str, object]:
+    return {
+        "episode_id": "episode-2026-05-12-01",
+        "title": "PEFT papers with stale baselines",
+        "episode_type": "paper_roundup",
+        "paper_ids": ["arxiv-2604.01694"],
+        "review_paths": ["data/reviews/arxiv-2604.01694.json"],
+        "input_paths": [
+            "data/reviews/arxiv-2604.01694.json",
+            "data/series/episode_angles.jsonl",
+        ],
+        "angle_history": [
+            {
+                "episode_id": episode_id,
+                "brief_summary": "Prior episode summary retained for dossier framing.",
+            }
+            for episode_id in prior_episode_ids
+        ],
+    }
+
+
+def lineage_output(prior_episode_ids: list[str]) -> dict[str, object]:
+    return {
+        "episode_id": "episode-2026-05-12-01",
+        "title": "PEFT papers with stale baselines",
+        "episode_type": "paper_roundup",
+        "episode_angle": {**ANGLE, "prior_episode_ids": prior_episode_ids},
+        "research_dossier_markdown": SUBSTANTIVE_DOSSIER,
+        "recommended_upload_sources": [],
+        "citations": ["data/reviews/arxiv-2604.01694.json"],
+        "missing_inputs": [],
+    }
+
+
 class NotebookLMHandoffTest(unittest.TestCase):
     def test_render_handoff_uses_llm_recommended_upload_sources(self):
         job = {
@@ -229,7 +263,89 @@ class NotebookLMHandoffTest(unittest.TestCase):
             "review_paths": ["data/reviews/cs-0123.json"],
         }
 
-        validate_source_dossier_record(job, output, root=Path("."))
+        with tempfile.TemporaryDirectory() as tmp:
+            validate_source_dossier_record(job, output, root=Path(tmp))
+
+    def test_source_dossier_accepts_empty_prior_episode_ids_without_history(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            validate_source_dossier_record(lineage_job(), lineage_output([]), root=Path(tmp))
+
+    def test_source_dossier_requires_prior_episode_id_when_history_exists(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            with self.assertRaisesRegex(
+                OutputValidationError,
+                "prior_episode_ids must reference supplied history",
+            ):
+                validate_source_dossier_record(
+                    lineage_job(("episode-2026-05-10-01",)),
+                    lineage_output([]),
+                    root=root,
+                )
+
+    def test_source_dossier_uses_snapshotted_history_when_live_index_is_corrupt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            angle_index = root / "data" / "series" / "episode_angles.jsonl"
+            angle_index.parent.mkdir(parents=True)
+            angle_index.write_text("{not valid json\n", encoding="utf-8")
+
+            with self.assertRaisesRegex(
+                OutputValidationError,
+                "prior_episode_ids must reference supplied history",
+            ):
+                validate_source_dossier_record(
+                    lineage_job(("episode-2026-05-10-01",)),
+                    lineage_output([]),
+                    root=root,
+                )
+
+    def test_source_dossier_rejects_blank_prior_episode_id_without_history(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaisesRegex(OutputValidationError, "prior_episode_ids has blank item"):
+                validate_source_dossier_record(
+                    lineage_job(),
+                    lineage_output(["   "]),
+                    root=Path(tmp),
+                )
+
+    def test_source_dossier_rejects_malformed_angle_history_snapshot(self):
+        malformed_snapshots: tuple[object, ...] = (
+            "not-a-list",
+            ["not-an-object"],
+            [{}],
+            [{"episode_id": "   "}],
+            [{"episode_id": 42}],
+        )
+        for snapshot in malformed_snapshots:
+            with self.subTest(snapshot=snapshot), tempfile.TemporaryDirectory() as tmp:
+                job = lineage_job()
+                job["angle_history"] = snapshot
+                with self.assertRaisesRegex(OutputValidationError, "angle_history"):
+                    validate_source_dossier_record(job, lineage_output([]), root=Path(tmp))
+
+    def test_source_dossier_rejects_unknown_prior_episode_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            with self.assertRaisesRegex(OutputValidationError, "unknown prior episode_ids"):
+                validate_source_dossier_record(
+                    lineage_job(("episode-2026-05-10-01",)),
+                    lineage_output(["episode-unknown"]),
+                    root=root,
+                )
+
+    def test_source_dossier_accepts_known_prior_episode_id(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            prior_episode_id = "episode-2026-05-10-01"
+
+            validate_source_dossier_record(
+                lineage_job((prior_episode_id,)),
+                lineage_output([prior_episode_id]),
+                root=root,
+            )
 
 
 if __name__ == "__main__":

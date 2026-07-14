@@ -1,5 +1,5 @@
 import json
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -12,6 +12,23 @@ SERIES_ANGLE_INDEX_PATH = "data/series/episode_angles.jsonl"
 ANGLE_REUSE_DECISIONS = ("reuse", "extend", "rotate", "hybrid")
 MAX_ANGLE_HISTORY_CHARS = 6000
 ANGLE_HISTORY_LIMIT = 12
+
+
+def angle_history_rows(job: Mapping[str, object]) -> list[Mapping[str, Any]]:
+    if "angle_history" not in job:
+        return []
+    raw_history = job.get("angle_history")
+    if not isinstance(raw_history, list):
+        raise ValueError("angle_history must be a list")
+    rows: list[Mapping[str, Any]] = []
+    for row in raw_history:
+        if not isinstance(row, Mapping):
+            raise ValueError("angle_history must contain only objects")
+        episode_id = row.get("episode_id")
+        if not isinstance(episode_id, str) or not episode_id.strip():
+            raise ValueError("angle_history rows must have a nonblank string episode_id")
+        rows.append(row)
+    return rows
 
 
 def episode_angle_path(root: Path, job: Mapping[str, object]) -> Path:
@@ -105,7 +122,13 @@ def build_angle_history_context(
 ) -> str:
     if root is None:
         return "No project root was provided, so no prior episode angle history was retrieved."
-    rows = load_recent_episode_angles(root, job)
+    return render_angle_history_context(load_recent_episode_angles(root, job), max_chars=max_chars)
+
+
+def render_angle_history_context(
+    rows: Sequence[Mapping[str, Any]],
+    max_chars: int = MAX_ANGLE_HISTORY_CHARS,
+) -> str:
     if not rows:
         return (
             "No compact episode angle history exists yet. Use recent dossier excerpts from memory context if present, "
