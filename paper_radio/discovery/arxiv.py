@@ -215,10 +215,13 @@ def _text(entry: ElementTree.Element, tag: str) -> str:
     return " ".join(value.split())
 
 
-def _entry_source_id(entry: ElementTree.Element) -> str:
+def _entry_versioned_source_id(entry: ElementTree.Element) -> str:
     entry_id = _text(entry, "id")
-    source_id = entry_id.rsplit("/", 1)[-1]
-    return normalize_arxiv_source_id(source_id)
+    return entry_id.rsplit("/", 1)[-1]
+
+
+def _entry_source_id(entry: ElementTree.Element) -> str:
+    return normalize_arxiv_source_id(_entry_versioned_source_id(entry))
 
 
 def _entry_abs_url(source_id: str) -> str:
@@ -247,6 +250,7 @@ def parse_arxiv_atom(xml_text: str, source_type: str) -> list[PaperRecord]:
     root = ElementTree.fromstring(xml_text)
     papers: list[PaperRecord] = []
     for entry in root.findall("atom:entry", ATOM_NS):
+        versioned_source_id = _entry_versioned_source_id(entry)
         source_id = _entry_source_id(entry)
         paper_id = normalize_arxiv_paper_id(source_id)
         authors = tuple(
@@ -271,7 +275,7 @@ def parse_arxiv_atom(xml_text: str, source_type: str) -> list[PaperRecord]:
                 published_at=_text(entry, "published"),
                 updated_at=_text(entry, "updated"),
                 categories=categories,
-                pdf_url=_entry_pdf_url(source_id),
+                pdf_url=_entry_pdf_url(versioned_source_id),
                 abs_url=_entry_abs_url(source_id),
                 source_types=(source_type,),
                 status="candidate",
