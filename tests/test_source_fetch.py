@@ -9,6 +9,7 @@ from paper_radio.discovery.source_fetch import (
     fetch_paper_source,
     paper_full_text_path,
     paper_pdf_path,
+    resolve_latest_arxiv_pdf_url,
 )
 from paper_radio.records.papers import PaperRecord, load_paper_record, write_paper_record
 
@@ -32,6 +33,27 @@ def make_paper() -> PaperRecord:
 
 
 class SourceFetchTest(unittest.TestCase):
+    def test_resolve_latest_arxiv_pdf_url_returns_exact_atom_version(self):
+        atom_xml = """<?xml version="1.0" encoding="UTF-8"?>
+        <feed xmlns="http://www.w3.org/2005/Atom">
+          <entry>
+            <id>http://arxiv.org/abs/2605.10933v3</id>
+            <updated>2026-05-14T00:00:00Z</updated>
+            <published>2026-05-11T17:58:28Z</published>
+            <title>Latest version</title>
+            <summary>Latest abstract.</summary>
+            <author><name>Chenyang Song</name></author>
+            <category term="cs.LG" />
+          </entry>
+        </feed>
+        """
+
+        with patch("paper_radio.discovery.source_fetch.fetch_text", return_value=atom_xml) as fetch_text:
+            resolved_url = resolve_latest_arxiv_pdf_url(make_paper())
+
+        self.assertEqual(resolved_url, "https://arxiv.org/pdf/2605.10933v3")
+        self.assertIn("id_list=2605.10933", fetch_text.call_args.args[0])
+
     def test_fetch_paper_source_writes_pdf_full_text_and_updates_record(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -134,6 +156,37 @@ class SourceFetchTest(unittest.TestCase):
             self.assertEqual(result.pdf_path.read_bytes(), b"%PDF-1.7 mirrored latest version")
             self.assertEqual(load_paper_record(root, "arxiv-2605.10933").pdf_url, mirror_url)
 
+    def test_metadata_failure_uses_only_unversioned_export_alias(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_paper_record(root, make_paper())
+            mirror_url = "https://export.arxiv.org/pdf/2605.10933"
+            attempted_urls: list[str] = []
+
+            def fetch(url: str) -> bytes:
+                attempted_urls.append(url)
+                if url == mirror_url:
+                    return b"%PDF-1.7 latest alias mirror"
+                raise OSError("canonical alias failed")
+
+            with patch(
+                "paper_radio.discovery.source_fetch.resolve_latest_arxiv_pdf_url",
+                side_effect=SourceFetchError("metadata unavailable"),
+            ):
+                fetch_paper_source(
+                    root,
+                    "arxiv-2605.10933",
+                    fetch_pdf_bytes=fetch,
+                    extract_pdf_text=lambda path: "mirrored latest-alias text " * 100,
+                )
+
+            self.assertEqual(
+                attempted_urls,
+                ["https://arxiv.org/pdf/2605.10933", mirror_url],
+            )
+            self.assertFalse(any("v1" in url or "v2" in url for url in attempted_urls))
+            self.assertEqual(load_paper_record(root, "arxiv-2605.10933").pdf_url, mirror_url)
+
     def test_fetch_paper_source_raises_and_leaves_no_full_text_when_pdf_download_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -156,6 +209,7 @@ class SourceFetchTest(unittest.TestCase):
                     )
 
             self.assertFalse(paper_full_text_path(root, "arxiv-2605.10933").exists())
+            self.assertFalse(paper_pdf_path(root, "arxiv-2605.10933").exists())
 
 
 if __name__ == "__main__":
