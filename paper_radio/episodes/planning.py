@@ -15,7 +15,7 @@ from paper_radio.core.io import read_json, upsert_jsonl_by_key
 from paper_radio.core.paths import project_relative
 from paper_radio.discovery.source_fetch import validate_full_text_source
 from paper_radio.episodes.angles import load_recent_episode_angles
-from paper_radio.memory.cards import ensure_memory_scaffold, memory_cards_dir
+from paper_radio.memory.cards import ensure_memory_scaffold, memory_card_paths
 from paper_radio.records.papers import load_paper_record, paper_markdown_relpath
 
 
@@ -92,10 +92,7 @@ def write_review_job_manifest(root: Path, paper_ids: list[str], paper_paths: dic
 
 
 def _candidate_card_paths(root: Path) -> list[str]:
-    cards_dir = memory_cards_dir(root)
-    if not cards_dir.exists():
-        return []
-    return [path.relative_to(root).as_posix() for path in sorted(cards_dir.glob("*/*.md"))[:50]]
+    return [path.as_posix() for path in memory_card_paths(root)[:50]]
 
 
 def _memory_card_selection_job(

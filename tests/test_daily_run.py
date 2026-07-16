@@ -998,6 +998,8 @@ class DailyRunTest(unittest.TestCase):
             [Path, Path, str, str, list[str], str],
             tuple[EpisodeJobPlan, list[list[str]]],
         ],
+        *,
+        before_publication: Callable[[Path], None] | None = None,
     ) -> DailyRunReport:
         listing_date = "2026-07-10"
         episode_slug = "01_frontier_ml_roundup"
@@ -1013,6 +1015,8 @@ class DailyRunTest(unittest.TestCase):
             encoding="utf-8",
         )
         candidate_path = self.write_candidates(root, listing_date, paper_ids)
+        if before_publication is not None:
+            before_publication(root)
 
         def fake_run_job(manifest_path: Path, job_id: str, agent: str, *, root: Path):
             if job_id == "candidate-shortlist-2026-07-10-arxiv":
@@ -1058,6 +1062,89 @@ class DailyRunTest(unittest.TestCase):
                 skip_enrichment=True,
                 episode_assembler=episode_assembler,
             )
+
+    def test_next_episode_stages_untracked_published_memory_card(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            card_relative = Path("data/memory/cards/red-flag/from-prior-episode.md")
+            private_relative = Path("data/memory/private-notes.md")
+            observed_card_paths: list[str] = []
+            private_exists = True
+
+            def publish_prior_memory_state(project_root: Path) -> None:
+                card = project_root / card_relative
+                card.parent.mkdir(parents=True, exist_ok=True)
+                card.write_text(
+                    """---
+id: from-prior-episode
+type: red-flag
+tags: [\"prior-episode\"]
+aliases: [\"prior card\"]
+evidence: [\"episode-prior\"]
+updated_at: 2026-07-15
+one_line: Use this durable lens in the next episode.
+use_when: [\"A later episode needs the prior published lens.\"]
+do_not_use_when: [\"The prior lens is unrelated.\"]
+review_questions: [\"Was the prior published card available?\"]
+---
+
+# From prior episode
+
+## Reusable lens
+
+This card represents durable editorial state published by the immediately preceding episode. The next
+production transaction must include it even before an operator stages or commits the new file.
+
+## Changelog
+
+Created by the prior episode.
+""",
+                    encoding="utf-8",
+                )
+                private = project_root / private_relative
+                private.parent.mkdir(parents=True, exist_ok=True)
+                private.write_text("local private note\n", encoding="utf-8")
+
+            def inspect_staged_memory_inputs(
+                staging_root: Path,
+                episode_path: Path,
+                title: str,
+                episode_type: str,
+                selected_ids: list[str],
+                agent: str,
+            ) -> tuple[EpisodeJobPlan, list[list[str]]]:
+                nonlocal private_exists
+                daily_module.create_episode_manifest(
+                    root=staging_root,
+                    episode_path=episode_path.as_posix(),
+                    title=title,
+                    episode_type=episode_type,
+                    paper_ids=selected_ids,
+                )
+                plan = daily_module.write_episode_job_manifests(
+                    staging_root,
+                    episode_path.as_posix(),
+                    review_source="episode_capsule",
+                )
+                self.assertIsNotNone(plan.memory_card_selection_job_id)
+                assert plan.memory_card_selection_job_id is not None
+                job = find_job(
+                    manifest_path_for_kind(staging_root, "memory_card_selection"),
+                    plan.memory_card_selection_job_id,
+                )
+                observed_card_paths.extend(str(path) for path in job["candidate_card_paths"])
+                private_exists = (staging_root / private_relative).exists()
+                raise RuntimeError("staging inspection complete")
+
+            with self.assertRaisesRegex(RuntimeError, "staging inspection complete"):
+                self.run_transactional_daily_fixture(
+                    root,
+                    inspect_staged_memory_inputs,
+                    before_publication=publish_prior_memory_state,
+                )
+
+            self.assertIn(card_relative.as_posix(), observed_card_paths)
+            self.assertFalse(private_exists)
 
     def test_run_daily_publishes_only_after_real_staged_capsule_validation(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
