@@ -14,14 +14,15 @@ memory promotion created a near-duplicate card.
 
 ## Contract
 
-- Every current regular Markdown file matching `data/memory/cards/*/*.md` is a declared production input,
-  whether or not Git tracks it.
+- Every current regular Markdown file matching `data/memory/cards/*/*.md` is explicitly copied into publication
+  staging, whether or not Git tracks it.
 - Publication staging copies those card files before episode jobs are planned, so memory-card selection and
   promotion enumerate the same current durable card collection as the real project root.
 - The existing Git-tracked default seed remains unchanged for `config`, `data/memory`, and `data/series`.
   Untracked files outside the controlled memory-card layout remain excluded.
 - Symlink, directory, and path-safety checks continue to run through `EpisodePublicationTransaction.copy_inputs`.
-- Job manifests and the audit run receipt continue to hash the exact card files actually shown to agents.
+- Episode planning retains the existing 50-card candidate cap. Job manifests and the audit run receipt continue
+  to hash the exact capped card set actually shown to agents.
 - Card enumeration has one implementation shared by episode planning and daily-run staging.
 
 ## Data Flow
@@ -30,7 +31,8 @@ memory promotion created a near-duplicate card.
 2. It creates the publication transaction and copies the existing tracked default seed.
 3. It enumerates current card files in the real root and explicitly copies them into staging.
 4. Episode planning runs inside staging and builds `candidate_card_paths` from that same enumerator.
-5. Memory selection and promotion receive every current card path as a declared, hashed input.
+5. Memory selection and promotion receive the existing capped candidate set as declared, hashed inputs. Because
+   planning reads the fully staged card collection, Git tracking no longer changes which cards are eligible.
 6. After validation and atomic episode publication, any new memory update is reconciled into the real root as
    before. The next run can see it immediately without requiring Git staging.
 
