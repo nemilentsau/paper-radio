@@ -95,4 +95,3 @@ Commit only the design, plan, source, and tests on `codex/arxiv-latest-pdf-fallb
 Run the uncapped 2026-07-14 Frontier `daily-run` again without `--fresh`. Verify that it reuses the enriched
 565-paper batch and validated 10-paper shortlist, fetches the exact latest paper source, completes all reviews,
 selects the episode portfolio without a hardcoded count, and publishes a validating audit capsule.
-

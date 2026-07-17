@@ -36,4 +36,3 @@ existing enriched candidate batch and validated shortlist after the fix reaches 
 - A failed legacy alias resolves and fetches the exact latest version, then persists that URL.
 - A failed exact canonical URL retries the official export mirror for the same version.
 - Total download failure leaves no full-text artifact.
-
