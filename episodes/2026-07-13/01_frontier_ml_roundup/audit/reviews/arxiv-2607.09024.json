@@ -1,0 +1,50 @@
+{
+  "citations": [
+    "Paper §3.2-3.3: feed-forward t=0 conversion, RGB latent outputs, Rothko raymaps, and separate learned-token/MLP sparse outputs.",
+    "Paper §3.4 and §4.1: 7,500 synthetic human videos; additional TartanAir, Virtual KITTI, MVS Synth, and real referring-segmentation datasets; 81 frames at 480x832 and 256 v6e TPUs.",
+    "Paper Table 1 and §4.4: benchmark comparisons across normals, depth, camera pose, matting, referring segmentation, and human keypoints, including specialist versus generalist rows.",
+    "Paper Table 2 and §4.5: WAN/V-JEPA/VideoMAE depth comparison, two WAN sizes, downstream-frame accounting, and the claim that the generative objective is essential.",
+    "Paper §4.2: 1.3B and 14B inference cost, 8-13.6 FPS, and 15.3-42.8 GB model memory plus text encoder and VAE.",
+    "Paper §4.5: mixed joint-training results and severe degradation of 3D human keypoint estimation.",
+    "Paper Figure 10 and §4.6: qualitative multiple-instance and unseen-category demonstrations; sim-to-real and emergent-behavior claims.",
+    "Paper §5: claims of a universal world model and a path toward unified generalist vision intelligence."
+  ],
+  "missing_ablations": [
+    "Remove or replace language prompts with learned task IDs, and test unseen natural-language instructions; current prompts may be mere task selectors rather than evidence of instruction following.",
+    "Single-frame, temporally shuffled, and shortened-video controls to test whether temporal pretraining actually supplies the claimed 4D or physical priors.",
+    "Ablate t=0 conditioning, velocity negation, final-layer features, RGB/latent output coding, task-specific losses, and the Rothko raymap representation.",
+    "Quantify each synthetic/real dataset contribution, task-mixture ratios, and negative transfer from learned sparse tokens; the paper itself reports that joint training severely degrades 3D keypoints and harms some dense tasks.",
+    "Report multiple seeds and a real scaling study across more than two model sizes and several controlled data budgets; the current evidence is only described as preliminary."
+  ],
+  "missing_baselines": [
+    "A pretraining-matched control using the same DiT architecture, data, parameter count, and compute with masked, predictive, contrastive, and non-text-conditioned objectives.",
+    "An equally sized unified multitask baseline with the same post-training data, representations, prompts/task IDs, decoder, and training budget but without WAN generative pretraining.",
+    "A controlled image-generator baseline and stronger prior diffusion-perception/generalist systems under identical data and resolution, to separate video priors from generic diffusion and scale effects.",
+    "A practical accuracy/latency comparison to deploying the relevant specialist models, especially because the 14B model runs at only 8 FPS and requires 42.8 GB plus the text encoder and VAE."
+  ],
+  "one_line_claim": "A WAN 2.1 video-diffusion backbone can be converted into a one-pass, prompt-selected perception model that is competitive across several geometry, segmentation, and human-pose benchmarks.",
+  "overclaim_score": 8.7,
+  "paper_id": "arxiv-2607.09024",
+  "podcast_score": 8.4,
+  "positive_signals": [
+    "Evaluation spans several output types and established datasets rather than relying only on curated demonstrations.",
+    "The authors disclose mixed multitask behavior and explicitly acknowledge severe degradation for sparse 3D keypoints instead of hiding negative transfer.",
+    "WAN 2.1 is an open-weight starting point, and the paper provides core resolution, clip length, optimizer, batch size, step count, hardware, runtime, and memory details.",
+    "The feed-forward conversion is practically meaningful: it removes 50-step diffusion and yields 8-13.6 FPS for 81-frame clips on a v6e TPU.",
+    "Mostly synthetic post-training followed by evaluation on real benchmarks is a credible sim-to-real result for the tested tasks, even if it does not establish that the pretrained model had no relevant real exposure."
+  ],
+  "red_flags": [
+    "The abstract and conclusion elevate benchmark transfer into a claim about a foundational path to general visual intelligence and a universal world model, without testing novel tasks, in-context adaptation, planning, causality, or physical prediction.",
+    "The claimed 7x-500x data efficiency counts downstream fine-tuning frames but omits WAN's large, undisclosed pretraining corpus and compute; it is not an end-to-end data-efficiency comparison.",
+    "The paper says the generative objective is essential even though its backbone comparison is heavily confounded and the 14B WAN is 14-23x larger than the 0.6B-1B alternatives.",
+    "The model is not fully unified as advertised: dense tasks use VAE latents, sparse tasks add learned tokens and an MLP, and losses are applied in different spaces; joint training also loses the reported 3D-keypoint result.",
+    "The strongest unseen-category and multiple-instance claims are qualitative. Because WAN's pretraining data are unspecified, animals, robots, real footage, and even benchmark content are not established as unseen; excluding benchmark training sets only during post-training does not eliminate pretraining leakage.",
+    "Reproduction-critical choices are omitted, including gradient clipping/dropping thresholds, depth-mapping alpha, dataset mixture ratios, prompt templates, and detailed preprocessing; the 256-TPU training setup is also costly."
+  ],
+  "replication_interest": 8.1,
+  "research_score": 6.2,
+  "strongest_point": "The empirical breadth is genuinely useful: one pretrained backbone is exercised under standard metrics on many held-out benchmarks, with both specialist and joint-training results, explicit throughput/memory numbers, and a same-downstream-data comparison against two video representation learners.",
+  "verdict": "A strong and provocative transfer-engineering result wrapped in a much broader causal and general-intelligence story than the experiments support. Worth covering for the contrast between impressive multitask benchmark performance and unresolved confounds around scale, pretraining data, temporal priors, leakage, and what \"general-purpose\" means; treat it as evidence that WAN features are reusable, not that video generation has been shown to be vision's next-token objective.",
+  "weakest_point": "The central causal claim is not isolated: WAN differs from V-JEPA and VideoMAE in parameter count, architecture, text conditioning, pretraining data, objective, and pretraining compute, so Table 2 cannot show that video generation itself is the essential ingredient; it only shows that these particular released checkpoints transfer differently.",
+  "what_they_tested": "GenCeption fine-tunes 1.3B and 14B WAN 2.1 backbones on 81-frame, 480x832 clips, mostly from 7,500 synthetic human videos plus synthetic geometry datasets; referring segmentation also uses real MeViS, Ref-COCO, and YouTube-VOS data. Dense outputs are encoded as RGB-like latents, while sparse keypoints use learned tokens and an MLP. The authors evaluate normals, relative depth, camera pose, foreground matting, referring video segmentation, and 3D human keypoints on real and synthetic benchmarks, compare task-specific and joint models with specialist systems, and compare depth fine-tuning from WAN, V-JEPA, VideoMAE V2, and partial/random initialization."
+}

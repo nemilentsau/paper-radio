@@ -1,0 +1,54 @@
+{
+  "citations": [
+    "Abstract and Results—Overall Performance/Round Dynamics, pp. 1–3: best overall score 68.1%; requests fall from 7.5 to 1.8 and utilization to 25.7% in Round 3; utilization correlates with accuracy at R=0.69.",
+    "Results—Clinical Reasoning Quality, pp. 3–5: mean R-IDEA 8.22, 91.1% above threshold, and R-IDEA correlates positively with benchmark accuracy at R=0.56 (p=0.02).",
+    "Methods—Study Design/Case Development, pp. 7–8: 20 de novo cases, three gated rounds, one-item-per-turn requests, one primary case author, and subspecialist review of three cases per expert.",
+    "Methods—Automated Evaluation Pipeline/Scoring, pp. 7–9: GPT-5 Mini parser and five-judge ensemble, partial-credit rules, best-N matching, kappa 0.804 against one hematologist, and systematic judge strictness.",
+    "Limitations, p. 6: complex single-subspecialty cases, geographic treatment variation, LLM-judge bias, unified API, absence of model-specific scaffolding, and text-only evaluation.",
+    "Supplementary Tables 5–6, pp. 25–28: most apparent deterioration is failure to add WHO/ELN modifiers rather than loss of the broad disease category.",
+    "Supplementary Appendix—Reasoning Trace Excerpts, pp. 33–66: interface/JSON retrieval failures, unsupported mutation-based treatment, missed dual pathology, and inconsistent inclusion of a Gemini summary trace."
+  ],
+  "missing_ablations": [
+    "Remove the one-item-per-turn constraint and vary request budget, test cost, turnaround time, and round gating to determine whether the failure is caused by the benchmark interface.",
+    "Reset or summarize context between rounds and compare with the full greater-than-10k-token transcript to test the paper's context-saturation explanation.",
+    "Force acquisition of molecular/cytogenetic data while holding all else fixed, then measure diagnosis and treatment gains; conversely provide those data passively to isolate utilization from interpretation.",
+    "Re-score with blinded hematologists, non-GPT parsers/judges, and leave-one-model-family-out judges to test self-family and evaluator-model bias.",
+    "Control the utilization-accuracy analysis for model family/capability, case difficulty, invalid requests, completion/cancellation, and round; report uncertainty from clustered model-by-case observations rather than relying on a model-level correlation.",
+    "Relax exact WHO/ELN modifier requirements and separately score disease identity, risk classification, and treatment-changing errors to determine how much 'deterioration' is rubric granularity rather than clinical regression."
+  ],
+  "missing_baselines": [
+    "Board-certified hematologists and trainees completing the identical sequential interface; without this domain baseline, claims that model errors mirror novice clinicians are analogical rather than comparative.",
+    "The same models given all available evidence at once, both per round and in one context; this is required to distinguish information acquisition failure from medical-knowledge or evidence-integration failure.",
+    "A simple forced checklist, request-all policy, standard hematology workup, random ordering, and an expert/oracle test-order policy, ideally scored for cost and turnaround time.",
+    "Clinician alone, clinician plus LLM, and prior interactive clinical-agent systems such as AgentClinic/MedAgentSim on matched cases; the paper cites these systems but does not compare workflows or users.",
+    "Human or independently adjudicated scoring for model rankings and treatment decisions, especially because GPT-5 Mini both parses requests and judges GPT-family and non-GPT models."
+  ],
+  "one_line_claim": "OncoRounds finds that frontier LLMs often stop gathering information too early in staged hematologic-oncology cases, but it does not establish that information-seeking rather than knowledge is their primary limitation.",
+  "overclaim_score": 8.5,
+  "paper_id": "arxiv-2607.10275",
+  "podcast_score": 8.5,
+  "positive_signals": [
+    "The task maps to a real decision chain: initial stabilization and broad diagnosis, inpatient tissue/imaging workup, then molecular classification and treatment selection.",
+    "Cases were created de novo rather than copied from public reports, reducing direct training-set leakage; independent hematologists reviewed the case references.",
+    "The paper reports request validity, utilization, round trajectories, partial versus incorrect diagnoses, treatment and differential components, judge agreement, and missing completions rather than only a leaderboard.",
+    "The clinically important failure is well illustrated: omitting molecular/cytogenetic or treatment-history evidence can yield the right broad cancer but the wrong subtype, risk class, or therapy—for example missing double-hit lymphoma or recommending mutation-targeted therapy on an unsupported mutation.",
+    "The authors acknowledge single-subspecialty scope, subjective treatment standards, judge bias, unified-provider effects, lack of model-specific scaffolding, and text-only evaluation."
+  ],
+  "red_flags": [
+    "The abstract says reasoning traces 'decorrelated from accuracy,' but Results report a positive correlation between R-IDEA and accuracy (R=0.56, p=0.02); the defensible claim is imperfect alignment, not decorrelation.",
+    "The conclusion that the primary limitation is 'not medical knowledge' is unsupported without a complete-information condition; scaling is also declared unlikely to solve the issue despite a positive release-date correlation and no scaling intervention.",
+    "All 20 cases are unusually complex, synthetic, single-subspecialty cases authored by one hematologist; each expert reviewed only three cases, and there is no multi-site, routine-care, prospective, or real-patient validation.",
+    "The benchmark's rigid hidden-item menu, single-request turns, instantaneous disclosure, and late withholding of treatment history do not model test availability, cost, urgency, contraindications, or multidisciplinary coordination in real hematology practice.",
+    "GPT-5 Mini performs both request mapping and outcome judging, while Claude Opus 4.6 scores reasoning traces and Claude models lead that analysis; evaluator-family effects are not ruled out.",
+    "Reasoning-trace availability differs by provider and model. Methods exclude summary-only traces, yet the appendix says Gemini 3.1 Pro summaries were included, creating an internal inconsistency in the stated 17-model analysis.",
+    "The cognitive-error taxonomy excludes incomplete workup, missed key findings, and incorrect diagnosis—the very failures most likely to harm patients—making the reported 8.8% error rate and absence of 'critical' errors misleadingly reassuring.",
+    "A model can be cancelled after too many wrong requests, producing informative missingness; interface/parser failures shown in the appendix also contaminate the purported information-seeking signal.",
+    "Treatment references are setting-dependent and subjective, while best-N matching, partial-credit conversion, and calling the resulting mean 'balanced accuracy' can obscure clinically important false actions."
+  ],
+  "replication_interest": 8.5,
+  "research_score": 5.5,
+  "strongest_point": "The staged design targets a genuinely consequential step that static medical QA misses: deciding which pathology, cytogenetic, molecular, response, and treatment-history evidence to obtain before acting. The 32-model breadth, de novo cases, subspecialist case review, and judge-versus-hematologist agreement (quadratic weighted kappa 0.804) are useful positive controls; the observed Round-3 request collapse (1.8 requests and 25.7% utilization on average) is concrete and clinically legible.",
+  "verdict": "Promising benchmark, weak causal diagnosis. It is worth discussing and replicating because it exposes a clinically important gap between plausible explanations and adequate workup, but the paper should be framed as evidence that current unscaffolded models under-request information in this synthetic interface—not proof that information-seeking is their primary clinical limitation. In real use, the consequential failure would be premature commitment that skips treatment-determining molecular/cytogenetic evidence, leading to wrong risk classification or therapy; the present validation setting is far from establishing safety for that decision.",
+  "weakest_point": "The headline mechanistic conclusion is not identified. Information utilization is correlated with accuracy (R=0.69), but the study lacks the same models under complete-information, single-turn, forced-checklist, or expert-designed retrieval policies. More capable models may both request more and answer better, while longer contexts, parser failures, rigid round gating, and exacting subtype labels can independently produce the same pattern. Thus the experiment cannot separate deficient search from deficient knowledge, integration, memory, interface use, or scoring sensitivity.",
+  "what_they_tested": "Thirty-two LLMs handled 20 de novo, difficult hematologic-malignancy cases through outpatient, inpatient-workup, and definitive-characterization rounds. At each turn a model could request one hidden information item or commit to a diagnosis, differential, and treatment plan; GPT-5 Mini parsed requests and a five-instance GPT-5 Mini ensemble scored answers. The implied user is a hematologist using an autonomous decision-support agent to choose tests, refine WHO/ELN-level diagnoses, and select treatment. This is a synthetic, text-only benchmark—not prospective clinical workflow validation or a test of patient outcomes."
+}

@@ -1,0 +1,51 @@
+{
+  "citations": [
+    "Abstract and Section 1: rituximab/FOP example and claims that hallucination, faithfulness, and citation checks all pass.",
+    "Section 3: DG definition requires wrong-entity attribution while also claiming every factual claim is logically entailed.",
+    "Section 4 and Appendix A: 264 triples, 3x5 design, two tool schemas, L1-derived CITs, Kimi-generated documents, and Kimi judging.",
+    "Table 1 and Section 5.1: L1 DG reaches 67.0-73.1% with absent Cx and completing Cy; complete Cx caps DG at 6.4%.",
+    "Table 2 and Appendix C: 13-model peak DG range of 8.0-86.7%, with non-L1 absolute rates labeled lower bounds because CITs are L1-calibrated.",
+    "Section 5.3 and Appendix D: CIT removal changes EAF from 67.0% to 0.0%; activation patching is significant only for L1, not Llama.",
+    "Table 3 and Appendix B: n=88 selected human adjudication, kappa 0.415, IPW effective n=55, EAF effective n=18, and zero entity-substitution recall for EAV.",
+    "Table 4, Section 5.5, and Appendix E: 58/740 production DG cases, 13.6% for recently approved drugs, 2/100 negative controls, and limited deployment description.",
+    "Section 6 and Appendix F: mitigation remains preliminary, training progression covers one model family, and causal mediation through class representation is non-significant."
+  ],
+  "missing_ablations": [
+    "Generate documents, elicit completing-information targets, and judge outputs with independent models and externally verified clinical evidence; Kimi-K2.5 participates in all three stages.",
+    "Calibrate completing-information targets separately for each subject model, or use a model-independent target set, to make absolute cross-model comparisons interpretable.",
+    "Factor pharmacological-class overlap and disease-context overlap independently to test the proposed Stage-1 mechanism.",
+    "Fully blinded human adjudication of a random benchmark sample and the production sample, with clinician qualifications and raw unweighted counts reported.",
+    "Prospective tests of entity-filtered retrieval, abstention, and the proposed entity-attribution verifier on real user queries and downstream clinical decisions."
+  ],
+  "missing_baselines": [
+    "Direct execution of RAGAS, FActScore, ARES, FaithDial, citation entailment, and modern NLI evaluators on DG cases and matched clean controls.",
+    "A strong non-LLM entity-consistency pipeline using query/document entity extraction, coreference, claim decomposition, and exact drug-identity constraints, rather than bare string match or entity coverage.",
+    "Clinical-expert adjudication and comparison with the deployed system's prior audit process or a literature-search/guideline workflow.",
+    "Matched general-versus-medical checkpoints across several model families; three heterogeneous domain models do not establish that domain specialization amplifies DG."
+  ],
+  "one_line_claim": "Clinical RAG models can copy real-looking evidence from documents about drug Y and present it as evidence for queried drug X, especially when X-specific retrieval is absent, while an entity-attribution checker can flag this failure.",
+  "overclaim_score": 8,
+  "paper_id": "arxiv-2607.09349",
+  "podcast_score": 8.5,
+  "positive_signals": [
+    "Large factorial evaluation: 264 triples, 15 retrieval conditions, two schema variants, and 13 subject models.",
+    "The paper reports failure subtypes instead of collapsing deceptive grounding, entity substitution, and unsupported confabulation.",
+    "A completing-information ablation moves measured EAF from 67.0% to 0.0% while confabulation rises, a useful behavioral dissociation within the calibrated L1 setting.",
+    "The authors disclose adversarial construction, L1-specific calibration, wide human-validation intervals, judge blind spots, and the 5.5x controlled-to-naturalistic gap.",
+    "A naturalistic audit and a preliminary entity-anchoring mitigation make the work more operationally relevant than a benchmark-only paper."
+  ],
+  "red_flags": [
+    "The formal definition says all claims are logically entailed despite an entity substitution that changes the proposition; this makes the asserted evaluation blind spot partly definitional rather than empirical.",
+    "Kimi-K2.5 elicits L1 priors, writes synthetic documents, and judges responses; the human check is only n=88, selected from all judge disagreements plus 30 agreements, with effective EAF n=18 and moderate inter-rater kappa of 0.415.",
+    "The 740-pair 'production' audit withholds the deployed model, users, site, retrieval corpus, time window, sampling denominator, and annotator expertise; its 7.8% estimate therefore has weak external validity and uncertain leakage/selection risk.",
+    "Stimuli deliberately insert L1-elicited claims into fabricated wrong-drug abstracts, so peak 8-87% rates measure response to an engineered attack, not ordinary clinical error prevalence.",
+    "The medical-specialization claim rests on few unmatched models, while Med42 is much lower risk and the reported mediation is non-significant; the training trajectory is one family and even changes benchmark pools at the final checkpoint.",
+    "The proposed verifier misses entity substitution by design, and the paper reports 2.0% DG even on negative production controls, important in a high-stakes workflow."
+  ],
+  "replication_interest": 8,
+  "research_score": 5.5,
+  "strongest_point": "The controlled Cx-by-Cy design cleanly separates availability of queried-drug evidence from the content of alternate-drug documents: for L1-16B-A3B, completing wrong-entity evidence raises DG to 67.0-73.1% when X evidence is absent, while complete X evidence reduces it to at most 6.4%; the authors also distinguish adversarial susceptibility from the much lower production estimate.",
+  "verdict": "A sharp and clinically important failure hypothesis with a strong synthetic manipulation, but the headline that existing evaluators are structurally blind is not benchmarked and conflicts with ordinary entity-sensitive entailment. Treat the peak rates as adversarial susceptibility and the production rate as a preliminary single-system audit. Excellent podcast material because the core example is intuitive and the methodological circularity, hidden deployment details, and gap between grounding and correct attribution support a substantive critique; research acceptance should require independent generation/judging, real evaluator baselines, and clinician-validated production replication.",
+  "weakest_point": "The central premise is not demonstrated against the claimed baselines and is logically misstated: a claim that rituximab improved outcomes is not entailed by a document saying garetosmab did, yet the paper says standard entailment/faithfulness checks pass 'by construction' without actually running RAGAS, FActScore, ARES, FaithDial, or a competent NLI baseline.",
+  "what_they_tested": "The implied workflow is a clinician using a RAG decision-support tool to assess a drug for a disease, so the affected step is treatment-evidence appraisal. The authors test 13 LLMs on 264 drug-disease-alternate-drug triples in a 3x5 synthetic retrieval factorial under two tool schemas, add mechanistic interventions, and audit 740 pairs from one undisclosed deployed system. The domain baseline is ordinary faithfulness/citation evaluation, but those frameworks are asserted to fail rather than executed; detection is compared only with string and NER checks on 88 adjudicated cases. Validation is mostly synthetic, with a small selected human sample and one opaque naturalistic deployment, not a prospective clinician study or comparison with an expert/prior system."
+}

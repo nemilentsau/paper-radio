@@ -1,0 +1,298 @@
+[
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.09532",
+    "authors": [
+      "Andrej Bogdanov",
+      "Alon Rosen",
+      "Neekon Vafa"
+    ],
+    "categories": [
+      "cs.LG",
+      "cs.CR",
+      "stat.ML"
+    ],
+    "full_text_sha256": "de5bbeb562c6a3fe4334f062b5dabd779d584ea782702fde35a2c40c8cac1b79",
+    "paper_id": "arxiv-2607.09532",
+    "pdf_sha256": "ad9b92ce20d8bfd11847b4858950355b4154a0860efbbd6f78493633e5fd56ce",
+    "pdf_url": "https://arxiv.org/pdf/2607.09532",
+    "review_path": "reviews/arxiv-2607.09532.json",
+    "review_status": "reused",
+    "source": "arxiv",
+    "source_id": "2607.09532",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.09532@sha256:ad9b92ce20d8bfd11847b4858950355b4154a0860efbbd6f78493633e5fd56ce",
+    "submitted_at": "2026-07-10T15:37:32Z",
+    "title": "Statistically Undetectable Backdoors in Deep Neural Networks",
+    "updated_at": "2026-07-10T15:37:32Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.09492",
+    "authors": [
+      "Jiayu Yao",
+      "Yiwei Wang",
+      "Anmeng Zhang",
+      "Zhe Sun",
+      "Songsong Wang",
+      "Lingrui Mei",
+      "Yuyao Ge",
+      "Shenghua Liu"
+    ],
+    "categories": [
+      "cs.AI"
+    ],
+    "full_text_sha256": "a60210c25fb663be080b10b53ec13633424b58935d05697b3f2bb402a129a40f",
+    "paper_id": "arxiv-2607.09492",
+    "pdf_sha256": "a0917d85f08ac02e138dac6b7f2ed981c556c781fb9f635331fe148cbf85beb0",
+    "pdf_url": "https://arxiv.org/pdf/2607.09492",
+    "review_path": "reviews/arxiv-2607.09492.json",
+    "review_status": "reused",
+    "source": "arxiv",
+    "source_id": "2607.09492",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.09492@sha256:a0917d85f08ac02e138dac6b7f2ed981c556c781fb9f635331fe148cbf85beb0",
+    "submitted_at": "2026-07-10T15:06:48Z",
+    "title": "Multimodal Reward Hacking in Reinforcement Learning",
+    "updated_at": "2026-07-10T15:06:48Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.09053",
+    "authors": [
+      "Abhinav Rao",
+      "Liancheng Gong",
+      "Bin Hu",
+      "Atharva Naik"
+    ],
+    "categories": [
+      "cs.CL"
+    ],
+    "full_text_sha256": "e0dd496c5d5a772246b1140ec5a630f248b98a42863a24a94426085eb219f34e",
+    "paper_id": "arxiv-2607.09053",
+    "pdf_sha256": "d918d36dc7066e413e818a09cd5299d6bf8319949fc68e72193a118d84b98528",
+    "pdf_url": "https://arxiv.org/pdf/2607.09053",
+    "review_path": "reviews/arxiv-2607.09053.json",
+    "review_status": "reused",
+    "source": "arxiv",
+    "source_id": "2607.09053",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.09053@sha256:d918d36dc7066e413e818a09cd5299d6bf8319949fc68e72193a118d84b98528",
+    "submitted_at": "2026-07-10T02:50:21Z",
+    "title": "An Emergent Mirage: Is Emergent Misalignment and Realignment Indeed a Robust Phenomenon?",
+    "updated_at": "2026-07-10T02:50:21Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.09349",
+    "authors": [
+      "Cedric Caruzzo",
+      "Donggeun Yoo",
+      "Tae Soo Kim"
+    ],
+    "categories": [
+      "cs.CL",
+      "cs.AI",
+      "cs.LG"
+    ],
+    "full_text_sha256": "7e502ab84169cf0031a92d01964d095fa07280933435ad60d79342f60d615604",
+    "paper_id": "arxiv-2607.09349",
+    "pdf_sha256": "1946b73cf1d393a32d56dcd292cff4f30be62e8f1cedb002c6e3307805c599e1",
+    "pdf_url": "https://arxiv.org/pdf/2607.09349",
+    "review_path": "reviews/arxiv-2607.09349.json",
+    "review_status": "reused",
+    "source": "arxiv",
+    "source_id": "2607.09349",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.09349@sha256:1946b73cf1d393a32d56dcd292cff4f30be62e8f1cedb002c6e3307805c599e1",
+    "submitted_at": "2026-07-10T12:29:10Z",
+    "title": "Deceptive Grounding: Entity Attribution Failure in Clinical Retrieval-Augmented Generation",
+    "updated_at": "2026-07-10T12:29:10Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.09510",
+    "authors": [
+      "Xiangxin Zhao",
+      "Han Li",
+      "Shuaiting Li",
+      "Tianyi Zhao",
+      "Earl T. Barr",
+      "Federica Sarro",
+      "He Ye"
+    ],
+    "categories": [
+      "cs.SE",
+      "cs.AI"
+    ],
+    "full_text_sha256": "ac064fc64811fd7503055ab8782c2c5e481f4560accaa78357d05de351c90cd2",
+    "paper_id": "arxiv-2607.09510",
+    "pdf_sha256": "5d45c4f70d9a8c03eb374a36a59f6e5a662dad7c323b0bf6536e65e95d911f03",
+    "pdf_url": "https://arxiv.org/pdf/2607.09510",
+    "review_path": "reviews/arxiv-2607.09510.json",
+    "review_status": "executed",
+    "source": "arxiv",
+    "source_id": "2607.09510",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.09510@sha256:5d45c4f70d9a8c03eb374a36a59f6e5a662dad7c323b0bf6536e65e95d911f03",
+    "submitted_at": "2026-07-10T15:25:56Z",
+    "title": "Failure as a Process: An Anatomy of CLI Coding Agent Trajectories",
+    "updated_at": "2026-07-10T15:25:56Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.09024",
+    "authors": [
+      "Letian Wang",
+      "Chuhan Zhang",
+      "Rishabh Kabra",
+      "Jasper Uijlings",
+      "Steven Waslander",
+      "Andrew Zisserman",
+      "Joao Carreira",
+      "Kaiming He",
+      "Misha Andriluka",
+      "Eduard Gabriel Bazavan",
+      "Andrei Zanfir",
+      "Cristian Sminchisescu"
+    ],
+    "categories": [
+      "cs.CV",
+      "cs.AI"
+    ],
+    "full_text_sha256": "6dde3d99f5cc072a981c68901b4ac9a7ff52839379ae1f5b4e1b3d8946f92a57",
+    "paper_id": "arxiv-2607.09024",
+    "pdf_sha256": "26bd3358e5d33da3f221c3dce11878af6635d478bc9d5986d5f7535542218dac",
+    "pdf_url": "https://arxiv.org/pdf/2607.09024",
+    "review_path": "reviews/arxiv-2607.09024.json",
+    "review_status": "executed",
+    "source": "arxiv",
+    "source_id": "2607.09024",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.09024@sha256:26bd3358e5d33da3f221c3dce11878af6635d478bc9d5986d5f7535542218dac",
+    "submitted_at": "2026-07-10T01:09:06Z",
+    "title": "Video Generation Models are General-Purpose Vision Learners",
+    "updated_at": "2026-07-10T01:09:06Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.09520",
+    "authors": [
+      "Junfei Zhan",
+      "Haoxun Shen",
+      "Mingang Guo",
+      "Zixuan Huang",
+      "Tengjiao He"
+    ],
+    "categories": [
+      "cs.CV",
+      "cs.AI"
+    ],
+    "full_text_sha256": "6a68e4faf845261d4f85b5483da97c970cabc7edfebc44550b6fb1319fd3439c",
+    "paper_id": "arxiv-2607.09520",
+    "pdf_sha256": "5e0310f1fd40ad79e2383c3dea66af5c174df8d318b1228863934ca102296e90",
+    "pdf_url": "https://arxiv.org/pdf/2607.09520",
+    "review_path": "reviews/arxiv-2607.09520.json",
+    "review_status": "executed",
+    "source": "arxiv",
+    "source_id": "2607.09520",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.09520@sha256:5e0310f1fd40ad79e2383c3dea66af5c174df8d318b1228863934ca102296e90",
+    "submitted_at": "2026-07-10T15:31:06Z",
+    "title": "Seeing is Free, Speaking is Not: Uncovering the True Energy Bottleneck in Edge VLM Inference",
+    "updated_at": "2026-07-10T15:31:06Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.09073",
+    "authors": [
+      "Carl Hvarfner",
+      "Sam Daulton",
+      "Max Balandat",
+      "Eytan Bakshy"
+    ],
+    "categories": [
+      "cs.LG"
+    ],
+    "full_text_sha256": "f73f3f73e03a3dbb36ec6353b30b96afa52bdb14ef09d8867203f48530a847b4",
+    "paper_id": "arxiv-2607.09073",
+    "pdf_sha256": "1a678d7a5ed63b16c73ccd614e9ea05fd66f12a7bc7521500337548e2f333d60",
+    "pdf_url": "https://arxiv.org/pdf/2607.09073",
+    "review_path": "reviews/arxiv-2607.09073.json",
+    "review_status": "executed",
+    "source": "arxiv",
+    "source_id": "2607.09073",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.09073@sha256:1a678d7a5ed63b16c73ccd614e9ea05fd66f12a7bc7521500337548e2f333d60",
+    "submitted_at": "2026-07-10T03:38:36Z",
+    "title": "Pitfalls and Remedies for Multi-Task Bayesian Optimization",
+    "updated_at": "2026-07-10T03:38:36Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.09108",
+    "authors": [
+      "Jaeuk Kim",
+      "Sanghoon Yoo"
+    ],
+    "categories": [
+      "cs.LG"
+    ],
+    "full_text_sha256": "619c0b0235f1d6dc3d302f5e2e35dd9d1259017a92b11ffe5842b3fad2681250",
+    "paper_id": "arxiv-2607.09108",
+    "pdf_sha256": "ac1122ae0649e82a93418aeff8f70a823512ec5cf8e85f6d102f8e7ce488569e",
+    "pdf_url": "https://arxiv.org/pdf/2607.09108",
+    "review_path": "reviews/arxiv-2607.09108.json",
+    "review_status": "executed",
+    "source": "arxiv",
+    "source_id": "2607.09108",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.09108@sha256:ac1122ae0649e82a93418aeff8f70a823512ec5cf8e85f6d102f8e7ce488569e",
+    "submitted_at": "2026-07-10T05:45:20Z",
+    "title": "Quantum Circuits in Diffusion Models: A Fair-Comparison Study and a Mechanistic Analysis of Angle-Embedding Failures",
+    "updated_at": "2026-07-10T05:45:20Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.08877",
+    "authors": [
+      "Michael Murray",
+      "Daphne Chen",
+      "Simran Bagaria",
+      "Dean Fortier",
+      "Tess Hellebrekers",
+      "Galen Mullins",
+      "Harshavardhan Gajarla",
+      "Oier Mees",
+      "Maya Cakmak",
+      "Andrey Kolobov"
+    ],
+    "categories": [
+      "cs.RO",
+      "cs.LG"
+    ],
+    "full_text_sha256": "12e73eeaea30bea3ea4aa5c950e026d1e2f94ba5a1cb0c343734e1f8ce7cb5ad",
+    "paper_id": "arxiv-2607.08877",
+    "pdf_sha256": "0f7fc3c1792ef4645ef866526736a83a5e2cf4f55be513158bb2e165c62df1dd",
+    "pdf_url": "https://arxiv.org/pdf/2607.08877",
+    "review_path": "reviews/arxiv-2607.08877.json",
+    "review_status": "executed",
+    "source": "arxiv",
+    "source_id": "2607.08877",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.08877@sha256:0f7fc3c1792ef4645ef866526736a83a5e2cf4f55be513158bb2e165c62df1dd",
+    "submitted_at": "2026-07-09T19:07:33Z",
+    "title": "FlowDAgger: Human-in-the-Loop Adaptation of Generative Robot Policies in Latent Space",
+    "updated_at": "2026-07-09T19:07:33Z"
+  }
+]

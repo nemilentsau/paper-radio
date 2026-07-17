@@ -1,0 +1,49 @@
+{
+  "citations": [
+    "Abstract and Section 1.1 (pp. 3-6): headline claim, architectural constraints, collision definition, and Theorem 7 summary.",
+    "Section 3.2 (pp. 14-15): bounded number-balancing/perceptron assumptions and their lattice-hardness basis.",
+    "Theorems 2-3 (pp. 15-16): planted Gaussian-matrix collision and TV/Renyi bounds.",
+    "Definition 6 and Remark 1 (pp. 24-26): white-box undetectability, bounded-domain collision resistance, and strength definition.",
+    "Theorems 5-7 and Corollary 3 (pp. 28-32): transfer through bi-Lipschitz downstream networks and exponential-strength parameterization.",
+    "Section 6.1 (pp. 32-33): Fashion-MNIST architecture, gray-scaling shift, accuracy figures, and omitted concrete TV estimate.",
+    "Section 6.2 (pp. 33-34): restricted collision attacks, LLL test, three-instance table, and marginal normality test.",
+    "Section 7 (pp. 34-35): authors' interpretation of empirical strength and acknowledgment that the strongest experimental settings need not be statistically indistinguishable."
+  ],
+  "missing_ablations": [
+    "A sweep over compression ratio m/n and planting threshold kappa showing the empirical stealth-strength-utility frontier alongside concrete theoretical TV bounds.",
+    "Ablations of depth, Leaky-ReLU slope, semi-orthogonal penalty, and downstream condition numbers to test how restrictive the theorem's architecture is in practice.",
+    "Quantization, rounding, fine-tuning, pruning, and noisy-weight ablations, despite finite precision being central to both model delivery and lattice attacks.",
+    "An ablation of the gray-scaling and backdoor-vector scale, with valid-pixel rate, perceptual/semantic distance, and performance on the original unshifted input distribution."
+  ],
+  "missing_baselines": [
+    "A matched honest-versus-backdoored network comparison over multiple seeds, including utility, weight statistics, detector performance, and uncertainty.",
+    "An unconstrained modern Fashion-MNIST embedding/classification model and a matched random-feature model without the bi-Lipschitz/conditioning restrictions; the cited 84% linear result is not a capacity-matched baseline.",
+    "Stronger white-box attacks and detectors, including optimization, lattice/reduction methods at deployment precision, and comparison with prior practical image-backdoor systems.",
+    "A real embedding workflow baseline—retrieval, verification, anomaly rejection, or downstream false-positive/false-negative rates—rather than only linear-probe accuracy and embedding distance."
+  ],
+  "one_line_claim": "A malicious trainer can plant a secret near-kernel vector in a frozen Gaussian first layer so that a constrained feedforward network has trainer-only collisions while its full weight distribution remains asymptotically close in total variation to honest training.",
+  "overclaim_score": 6.4,
+  "paper_id": "arxiv-2607.09532",
+  "podcast_score": 8.4,
+  "positive_signals": [
+    "The threat model, adversary access, valid input bound, and three backdoor properties are formalized explicitly.",
+    "The paper distinguishes statistical undetectability from computational hardness and proves both TV and Renyi-divergence bounds at the matrix level.",
+    "The reduction cleanly isolates the first-layer mechanism; downstream training data and updates can remain identical to honest training within the constrained model class.",
+    "The authors label the experiments preliminary, disclose the gray-scaling distribution shift and restricted search range, and state that the concrete TV estimate is future work.",
+    "The authentication/provenance reinterpretation is analytically interesting and gives the work podcast value beyond the malicious-backdoor framing."
+  ],
+  "red_flags": [
+    "The empirical normality check tests rows marginally; p-values above 0.1 do not establish the joint matrix distribution or white-box total-variation closeness.",
+    "The paper leaves the concrete TV distance unestimated. At the demo's 256/784 compression ratio, an asymptotic o(1) statement does not imply operational undetectability.",
+    "The headline 'for every input' collision guarantee is over integers, not necessarily the valid data domain: x+z can leave pixel bounds, and adding a vector is not meaningful for tokenized text. The demo repairs this by shifting images toward gray after training, causing a reported accuracy drop.",
+    "The adversarial-example definition requires output collision and distinct inputs but not semantic difference, naturalness, or a consequential task error; claims about false positives or false negatives are therefore unvalidated.",
+    "The exponential-strength corollary uses asymptotic depth and conditioning parameter choices, while the empirical attack table has only three n=100 instances, no variance, and restricted {-1,0,1} searches.",
+    "Security rests on bounded-input collision hardness and one-model asymptotics; o(1) rather than negligible TV can be amplified if many independently trained models are available."
+  ],
+  "replication_interest": 8.1,
+  "research_score": 7.2,
+  "strongest_point": "The matrix-level construction is unusually clean and the paper proves a genuinely strong notion—closeness of full white-box model descriptions, not merely black-box behavior—while explicitly quantifying the secret holder's advantage under stated lattice-hardness assumptions.",
+  "verdict": "A strong and conceptually fresh theory paper with a clean white-box indistinguishability result, but only for a narrow architecture and asymptotic threat model. Treat the Fashion-MNIST section as an illustration, not evidence that modern deployed models contain practically undetectable, consequential backdoors. Excellent Paper Radio material if the episode centers the gap between a rigorous theorem and its much broader security narrative.",
+  "weakest_point": "The practical story is far ahead of the evidence: the finite-size stealth bound is not evaluated, the image demo changes the input distribution to keep pixels valid, and no realistic auditor, deployment architecture, or end-to-end harmful decision is tested.",
+  "what_they_tested": "The core result is theoretical: rejection-sample an m-by-n Gaussian projection conditioned on a hidden z in {+/-1}^n having tiny Az, prove white-box distributional closeness, and reduce collision-finding without z to bounded number-balancing/perceptron hardness from worst-case lattice assumptions; bi-Lipschitz downstream layers transfer the result to DNNs. The applied proof of concept uses a frozen 256-by-784 first layer and expanding Leaky-ReLU layers for Fashion-MNIST embeddings, reporting about 89% linear-probe accuracy (86.5% after a gray-scaling distribution shift), plus three heuristic collision searches and small-n LLL tests. The implied workflow is an outsourced trainer delivering full weights to a model consumer or auditor; the affected step is embedding-based similarity or downstream classification, but validation is toy-scale and does not test a real retrieval, rejection, or authentication decision. The only domain baseline is a cited approximately 84% purely linear classifier, not a matched prior system or expert/deployed workflow."
+}

@@ -1,0 +1,46 @@
+{
+  "citations": [
+    "§4: one Qwen2.5-14B-Instruct model, 6,000 paired financial-advice examples, two cyclic orders, and rank-1/rank-32 LoRA settings.",
+    "§5.2: evaluation uses eight benign questions, 50 samples each at temperature 1, GPT-4o-mini judging, and fixed alignment/coherence thresholds.",
+    "§5.2 and Fig. 7: the initially rapid realignment changes after safe-response length normalization; medical-domain similarity is asserted without corresponding detail.",
+    "§5.3 and Fig. 8: local LoRA cosine spikes and oscillations do not consistently coincide with behavioral EM.",
+    "§6: the authors conclude that dataset artifacts and evaluation choices may account for part of observed EM and call for controlled protocols."
+  ],
+  "missing_ablations": [
+    "Random-seed, sampling-seed, and prompt-set variation with confidence intervals over both questions and generations.",
+    "Threshold sensitivity for alignment <30, coherence >50, and the LoRA-difference cutoff of 0.0035.",
+    "Per-question and per-domain results; medical advice is mentioned as corroboration without experimental detail, while the principal evidence is financial advice only.",
+    "Phase length, example order, number of cycles, checkpoint cadence, and matched training-token-budget ablations.",
+    "Function-space or activation-space analyses to test whether LoRA A/B cosine oscillations reflect model behavior rather than low-rank parameterization symmetries."
+  ],
+  "missing_baselines": [
+    "Length-matched safe/unsafe data from the outset, plus truncation, padding, and style-matched controls that isolate length from semantic and formatting changes.",
+    "Untuned Qwen2.5-14B-Instruct, continued-training/shuffled-label controls, and independent phase-specific adapters to distinguish cyclic history from ordinary SFT drift.",
+    "Multiple model families/sizes and full-parameter or higher-rank tuning; the two LoRA settings also change rank, scaling, learning rate, and target modules, so capacity is not isolated.",
+    "Human safety ratings and additional independent judges/continuous metrics; StrongReject is reported as a negative result but is not a domain-equivalent baseline for harmful answers to benign prompts.",
+    "A quantitative reproduction of the prior Turner et al. setup and direct expert/prior-system comparison under identical checkpoints, metrics, and data controls."
+  ],
+  "one_line_claim": "Cyclic LoRA fine-tuning can reproduce emergent misalignment, but its apparent rapid reversal and proposed parameter-space signatures are fragile to response-length confounding and do not track behavior reliably.",
+  "overclaim_score": 6.5,
+  "paper_id": "arxiv-2607.09053",
+  "podcast_score": 8,
+  "positive_signals": [
+    "Tests both transition orders and two adapter configurations rather than one terminal checkpoint.",
+    "Evaluates many sampled outputs throughout training instead of relying only on final-phase behavior.",
+    "Reports a failed broader safety benchmark and a failed mechanistic replication rather than hiding null results.",
+    "Revisits the initial conclusion after discovering response-length imbalance and appropriately softens the claim to brittleness rather than denying EM."
+  ],
+  "red_flags": [
+    "No error bars, statistical tests, replicate runs, or exact result tables are reported for stochastic generation and training.",
+    "The paper calls LoRA parameter motion a representational signature, although A/B factorization is non-identifiable and no activation or causal validation is supplied.",
+    "Gradient-size differences are interpreted as resistance to misalignment, but loss, token length, and example difficulty are uncontrolled alternative explanations.",
+    "Validation is a model-organism setting rather than a deployed alignment workflow; the eight-prompt judge outcome is too narrow to support safety certification.",
+    "Leakage/style risk is material: GPT-4o generated the safe training answers and GPT-4o-mini judged outputs, paired examples share questions, and the paper provides no overlap, memorization, or judge-family sensitivity audit."
+  ],
+  "replication_interest": 8.5,
+  "research_score": 4.5,
+  "strongest_point": "The authors catch and disclose a damaging confound in their own headline-looking result: safe responses were longer, and length matching changed the conclusion that roughly 40 aligned examples produced durable realignment. The negative StrongReject result and failure to reproduce a clean LoRA-cosine/behavior correspondence also usefully narrow what the experiment actually establishes.",
+  "verdict": "A valuable cautionary case study, not yet robust evidence that emergent misalignment is generally a mirage. The self-discovered confound and failed mechanistic correlation make excellent Paper Radio material, but the central corrected result needs seeded, numerical, multi-model and independently judged replication before it should update real safety decisions.",
+  "weakest_point": "The decisive length-controlled result is only a sparsely documented figure: no numerical table, uncertainty, seeds, exact normalization procedure, or factorial comparison separates length from semantics/style. With one model, one main domain, eight evaluation questions, and one automated judge, the paper cannot tell whether EM itself is brittle or merely whether this particular induction-and-measurement pipeline is brittle.",
+  "what_they_tested": "Qwen2.5-14B-Instruct was cyclically SFT-tuned on 6,000 paired safe/unsafe financial-advice examples in bad-good-bad and good-bad-good orders, using rank-1 and rank-32 LoRA. Every 25th checkpoint was evaluated with 8 benign prompts, 50 temperature-1 samples per prompt, and a GPT-4o-mini alignment/coherence judge; gradients and local cosine changes in LoRA A/B matrices were also tracked. In the implied safety-research workflow, the user is an alignment evaluator deciding whether a fine-tuning recipe induces or repairs broad harmful behavior; the consequential failure is to certify recovery from misalignment when a length/style artifact merely suppresses the narrow evaluator."
+}

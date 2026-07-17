@@ -1,0 +1,47 @@
+{
+  "citations": [
+    "Sections 3.9-3.10 and Tables 5-6: decomposition definition and controlled matched-greedy results.",
+    "Sections 3.4-3.8: synthetic prompt pool, workload cells, throughput definition, and sample-size regimes.",
+    "Tables 8-10 and Sections 4.4-4.5: TP scaling and measured 8B/70B routing comparisons.",
+    "Tables 12-14 and Section 4.6: reproduced FP16 OOM cliff, INT4 capacity sweep, and bespoke utility score.",
+    "Appendices C and E, Tables 16-19: profiler evidence and NVLink-versus-PCIe controls.",
+    "Section 5.6: stated limitations on hardware, models, sampling, prompt pool, thermal control, runtime coverage, and unresolved factorial confounds."
+  ],
+  "missing_ablations": [
+    "A factorial separation of batch-ceiling, scheduler, sampling mode, attention/KV implementation, and other runtime kernels; the 1.90x 'runtime' arm still bundles all of these.",
+    "Marlin kernel versus weight-format/memory effects within one runtime; the reported kernel-plus-quantization factor cannot separate them.",
+    "Clock pinning, thermal control, run-order randomization, and isolation from host contention across the paper's multiple benchmark eras.",
+    "TP and replica sweeps across prompt length, arrival rate, batch policy, single-request latency, and a four-GPU shared-switch fabric.",
+    "Quality and failure analysis under INT4, including whether output changes alter stopping behavior and real request work."
+  ],
+  "missing_baselines": [
+    "A competitive serving runtime on the same hardware, such as SGLang, TensorRT-LLM, TGI, or an MLPerf-style implementation; documented installation failures do not substitute for a measured prior-system comparison.",
+    "Latency-SLO/goodput and cost or energy baselines, not only aggregate token throughput.",
+    "Quantization-quality baselines for the exact GPTQ checkpoint versus FP16 on task and generation-quality metrics.",
+    "Realistic serving traces or public prompt distributions such as ShareGPT/LMSys, including longer and variable prompts and arrivals."
+  ],
+  "one_line_claim": "On one four-A5000 host, a matched vLLM-FP16 intermediate suggests that runtime changes explain most of vLLM-Marlin's controlled wide-batch speedup, while the better four-GPU layout depends on model size and workload.",
+  "overclaim_score": 4.2,
+  "paper_id": "arxiv-2607.11368",
+  "podcast_score": 8,
+  "positive_signals": [
+    "The controlled c=64 comparison matches greedy decoding and effective batch size and reports three-run variability.",
+    "The kernel-plus-quantization arm is repeated on Mistral-7B and Qwen2.5-7B, with at most 1.46% factor drift at the tested cell.",
+    "The 8B TP and multi-instance sweeps use five runs, and the 70B layout comparison is measured together in one session rather than extrapolated.",
+    "The authors expose confounds, distinguish operational from controlled results, retain noisy runs, and repeatedly limit generalization to the tested hardware.",
+    "Profiler, direct-latency, OOM-reproduction, and link controls probe mechanisms rather than relying only on throughput ratios."
+  ],
+  "red_flags": [
+    "The headline operational 10.62x comparison is n=1 and confounds an HF batch ceiling of eight with vLLM concurrency 64 and different sampling; the cleaner controlled number is only 2.58x.",
+    "No classical train/test leakage applies to this systems benchmark, but workload-selection and tuning leakage are plausible: one hand-curated ten-prompt pool, one machine, evolving benchmark hygiene, and two single-GPU baseline eras.",
+    "The bespoke throughput-times-concurrency utility score double-counts load and grows nearly mechanically after throughput saturates; despite caveats, its 44.30x figure is easy to misread as performance.",
+    "Several mechanistic explanations remain hypotheses: only selected profiler points are traced, the interconnect microbenchmark is one run per size, and the all-four-GPU shared-fabric case is untested.",
+    "The paper recommends INT4 subject to a 'quality budget' but performs no quality evaluation of its own."
+  ],
+  "replication_interest": 8.3,
+  "research_score": 6.4,
+  "strongest_point": "The matched FP16 intermediate is a useful, transparent control, and the authors correctly call its product decomposition an identity rather than causal attribution. Repeated controlled runs, same-session 70B comparisons, direct per-token timing, profiling, and an NVLink-versus-PCIe microbenchmark make this substantially stronger than a one-number stack benchmark.",
+  "verdict": "Useful and unusually self-critical systems case study with a genuinely good intermediate-baseline lesson, but not enough external validity for broad serving guidance. For real use, the material failure mode is choosing INT4 or a routing layout that wins synthetic throughput yet violates quality or tail-latency SLOs, or hits an OOM/routing crossover under realistic prompt and arrival distributions. Worth discussing and replicating on modern shared-fabric GPUs with strong runtimes and SLO-based workloads; research verdict: promising evidence, not a definitive benchmark.",
+  "weakest_point": "The deployment recommendation is inferred from aggregate throughput on a tiny synthetic, closed-loop workload with fixed output lengths; it never measures realistic arrivals, time-to-first-token, tail inter-token latency, SLO goodput, energy/cost, or INT4 quality. Those omissions directly affect the implied operator's routing and quantization decision, so the study is a hardware-conditioned case report rather than production validation.",
+  "what_they_tested": "A serving engineer's workflow: choose HF/SwiftServe versus vLLM, FP16 versus GPTQ-Marlin INT4, and TP=4 versus replicated instances for Llama-3.1-8B and quantized Llama-70B. The affected steps are capacity planning and request routing. Validation used one host with four 24-GiB RTX A5000s in two NVLink pairs, seven fixed-concurrency/fixed-output cells over ten synthetic approximately 12-token prompts, mostly 3-5 repeats, plus profiler and interconnect controls. The main controlled result at c=64 was 2.58x overall (1.90x runtime arm, 1.36x kernel-plus-quantization arm); TP=4 gave only 1.37-1.58x over one GPU; and two TP=2 70B instances beat TP=4 by about 7% on average."
+}

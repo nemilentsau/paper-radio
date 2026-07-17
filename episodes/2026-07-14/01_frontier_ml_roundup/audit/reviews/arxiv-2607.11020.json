@@ -1,0 +1,52 @@
+{
+  "citations": [
+    "§2–2.2, pp. 3–4: five question types, floor/fact-in-prompt anchors, certification gate, dual grading, and GPT-5.4-mini judge.",
+    "§4.1, p. 8: after 20 writes, study facts retain 46% versus 1% for bare-statement facts; distillation runs partially degenerate.",
+    "§4.3 and Appendix B.3, pp. 9–10, 27–28: the 100-write extension is descriptive, post-scope-change, has no uncertainty bands, and its 77.3% ceiling misses the >80% gate.",
+    "§5.1, p. 11: behaviorally forgotten facts retain 57–67% drift-corrected statement-likelihood lift; the probe reads only statement likelihood.",
+    "§5.2, p. 12: both-written two-fact questions score 32% versus 91% with both facts in context, based on 14 pairs and 47 questions.",
+    "§5.3, p. 13: forgotten study facts recover to 77–80% when supplied in context, while the paper notes this does not read the stored copy.",
+    "§7.1–7.2, pp. 17–18: diverse recitation reduces the entailment gap from 27.4 to 5.4 points; incoming study writes improve retention by 37.6 points, with no detectable stored-method effect.",
+    "§7.2, p. 18: under bare-statement streams, even the fact-in-prompt reference falls 45.5 points, leaving broad generation pathology as an alternative explanation.",
+    "§9.2, p. 20: stated limits include one model family, synthetic facts, small crossed/access samples, and a statement-likelihood-only storage probe.",
+    "Appendix A.3, pp. 25–26: dependencies are pinned, but the exact base-model revision was not recorded.",
+    "Appendix A.6, p. 26: the 60-item endpoint audit found 53/60 judge agreement."
+  ],
+  "missing_ablations": [
+    "A semantic storage probe that distinguishes preserved factual structure from elevated likelihood of the trained sentence or entity–predicate string.",
+    "Token-, example-, and compute-matched breadth ablations; several headline comparisons match optimizer steps while generation and throughput differ.",
+    "A clean retention study in which later-write conditions are matched for general capability and fact-in-context performance, isolating access interference from global degeneration.",
+    "Larger joint-use and crossed-interference samples: the two-fact test has 14 pairs, the first cross has five stored facts, and the larger cross has 24."
+  ],
+  "missing_baselines": [
+    "A rehearsal/replay continual-learning baseline using earlier facts during each new write.",
+    "Direct sequential comparisons with established editing or addressed-memory systems such as ROME/MEMIT, GRACE, WISE, or explicit key–value memory.",
+    "A retrieval-augmented external-memory baseline under the same token budget, latency, and five-type evaluation; fact-in-prompt is a ceiling, not a systems comparison.",
+    "Replication on a second base-model family and at a scale where the retention and access claims—not only the single-write entailment gap—can be checked."
+  ],
+  "one_line_claim": "Broad, varied supervision makes newly written facts more usable and durable than bare-statement fine-tuning, but later writes still make earlier facts behaviorally unreachable even when a measurable trace remains in the weights.",
+  "overclaim_score": 5.5,
+  "paper_id": "arxiv-2607.11020",
+  "podcast_score": 8.8,
+  "positive_signals": [
+    "Certified floor/ceiling evaluation, dual strict/lenient grading, paired uncertainty, and explicit audits address several common synthetic-evaluation failures.",
+    "Factorial and crossed experiments separate training-data breadth, objective, update method, stored-write method, and incoming-write method.",
+    "The paper reports failed hypotheses, censored runs, post-hoc analyses, protocol failures, and intervention nulls unusually candidly.",
+    "The frozen-teacher comparison is practically useful: it preserves general capability while showing that capability preservation and fact retention are distinct.",
+    "Code, datasets, training conditions, and run records are linked."
+  ],
+  "red_flags": [
+    "All retention evidence is centered on Qwen3-4B; the 8B replication covers only the single-write entailment gap.",
+    "‘Storage survives’ is inferred from statement log-probability lift, which can preserve surface familiarity without proving that the usable semantic object remains intact.",
+    "Bare-statement streams also severely damage fact-in-context performance, so overwrite effects are not cleanly isolated from broad model degeneration.",
+    "The 100-write extension was reduced after partial results existed, uses post-hoc endpoints, lacks uncertainty bands, and misses the paper’s own ceiling certification gate.",
+    "Generated data and proprietary model judging remain a dependency; a 60-item endpoint audit found seven judge errors.",
+    "The exact base-model revision was not recorded."
+  ],
+  "replication_interest": 9,
+  "research_score": 8.2,
+  "strongest_point": "The controlled factorization and crossed-interference experiments turn a loose catastrophic-forgetting story into testable components: diverse recitation shrinks the entailment gap from 27.4 to 5.4 points, while changing the incoming write—not the stored-write method—improves retention by 37.6 points.",
+  "verdict": "Strong and podcast-worthy, with unusually careful controls and transparent nulls; treat ‘question-keyed access failure’ as a compelling hypothesis rather than a settled mechanism, and keep the practical conclusion scoped to synthetic facts, Qwen3-4B, and the tested write schedules.",
+  "weakest_point": "The central mechanistic claim is underidentified: retained statement likelihood plus contextual rescue shows that later models still respond to the string, but does not establish that semantic knowledge remains stored yet merely inaccessible; global degeneration under damaging write streams offers a competing explanation for part of the behavior.",
+  "what_they_tested": "Qwen3-4B (mostly rank-16 LoRA, with full-FT and rank/model-scale checks) was taught invented facts by bare-statement SFT, broader study data, or offline/online context distillation, then evaluated on five held-out question types immediately and after 20–100 sequential writes against untrained and fact-in-prompt anchors. Additional probes measured statement likelihood, two-fact composition, contextual recovery, capability loss, KL drift, frozen-teacher distillation, crossed interference, and local mitigation attempts."
+}

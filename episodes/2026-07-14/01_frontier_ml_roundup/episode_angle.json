@@ -1,0 +1,37 @@
+{
+  "episode_id": "episode-2026-07-14-01-frontier-ml-roundup",
+  "title": "Frontier ML roundup for 2026-07-14",
+  "episode_type": "frontier_ml_roundup",
+  "episode_path": "episodes/2026-07-14/01_frontier_ml_roundup",
+  "dossier_path": "episodes/2026-07-14/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md",
+  "lead_angle": "The dividing line in this batch is whether a paper intervenes on its suspected mechanism or merely names that mechanism from an association.",
+  "brief_summary": "These ten papers repeatedly move from a measured pattern to a named mechanism: inaccessible knowledge, administrative-cutoff leakage, supervision-induced depth inversion, verifier-driven selection, metric gameability, runtime advantage, sparsification benefits, deficient information seeking, memory-induced sycophancy, or tone-mediated engagement. The most credible results intervene on the proposed cause while holding plausible alternatives fixed. Where that intervention is absent, the observation may remain important, but the mechanism is not identified. The episode uses the strongest controlled studies as a standard for evaluating the more ambitious causal stories.",
+  "secondary_angles": [
+    "A controlled intervention can strengthen a causal claim while leaving its scope narrow, as shown by task-, model-, or benchmark-specific failures to replicate the mechanism.",
+    "Matched intermediate baselines often change the story more than another headline comparison: fact-in-context anchors, extended outcome ascertainment, FP16 runtime controls, and complete-information conditions matter.",
+    "Null results and failed preregistered gates are valuable when they narrow the claim instead of being replaced by a post-hoc mechanism.",
+    "A real workflow, field setting, or production-like stack improves ecological relevance but does not identify why an effect occurred or whether consequential decisions improved.",
+    "Benchmark selection, threshold tuning, checkpoint selection, and agent-selected writes can become post-treatment variables that make mechanisms look cleaner than they are.",
+    "Mechanism, prevalence, and downstream harm are separate questions; several papers establish one while speaking as though they established all three."
+  ],
+  "angle_reuse_decision": "hybrid",
+  "prior_episode_ids": [
+    "episode-2026-07-13-01-frontier-ml-roundup",
+    "episode-2026-07-10-02-applied-domain-ml-roundup"
+  ],
+  "selection_rationale": "The prior episode emphasized missing counterfactuals behind strong labels, while the applied-domain episode emphasized the gap between workflow influence and better decisions. Both remain relevant, but this batch offers a sharper synthesis: nearly every paper advances a mechanistic explanation, and several contain unusually revealing interventions or conspicuous missing interventions. This frame preserves the real findings without treating synthetic prevalence, proxy utility, or causal attribution as interchangeable. It is more specific to the current batch than using either the general mechanism–prevalence gap or proxy-to-workflow ladder alone.",
+  "supporting_papers": [
+    "arxiv-2607.11020",
+    "arxiv-2607.10203",
+    "arxiv-2607.10466",
+    "arxiv-2607.10526",
+    "arxiv-2607.11749",
+    "arxiv-2607.11997"
+  ],
+  "what_to_vary_next_time": [
+    "Prioritize studies that randomize or suppress the proposed mediator, state transition, training component, or workflow action directly.",
+    "Look for successful cross-model, cross-task, or cross-site replication after a mechanism has been isolated in one setting.",
+    "When interventions are strong, shift attention from identification to effect size, operational cost, and realistic prevalence.",
+    "Revisit proxy-to-workflow evidence when papers measure independently adjudicated decision quality, safety, cost, or welfare rather than another model-derived score."
+  ]
+}

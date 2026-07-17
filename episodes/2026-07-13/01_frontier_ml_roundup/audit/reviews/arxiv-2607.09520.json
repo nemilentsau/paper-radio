@@ -1,0 +1,47 @@
+{
+  "citations": [
+    "§3.1–3.3 and Figures 3–4: average-power measurements and 100 ms instrumentation.",
+    "Table 2: fitted 11–39× decode/prefill marginal latency ratios.",
+    "Table 3: Jetson phase timings, including the 896² dynamic-token counterexample and prompt comparison.",
+    "Tables 4–5 and §5.2: energy decomposition, pruning upper bound, and output-control savings.",
+    "Figure 5, Equation 13, and Table 6: predictor fit and leave-one-resolution-out validation.",
+    "§5.4 and §7: deployment guidance and acknowledged batch-one limitation."
+  ],
+  "missing_ablations": [
+    "Phase-resolved power traces or idle-power subtraction to justify multiplying both phase times by one inference-average power value.",
+    "Matched precision, runtime settings, and architecture controls; Q8 InternVL3-1B is compared with mostly Q4 models, confounding the five-point size–power trend.",
+    "Leave-one-model/family/device-out validation and a held-out image split for the universal predictor.",
+    "Output-quality and downstream-task curves versus max_tokens, prompt wording, resolution, and pruning rate.",
+    "Batch size, concurrent serving, generation length, KV-cache growth, clock/power mode, and non-NVIDIA hardware sweeps."
+  ],
+  "missing_baselines": [
+    "Direct energy/quality measurements for actual visual-token methods such as FastV, PyramidDrop, or VisionZip; the paper substitutes a fixed-decoding upper bound.",
+    "Accuracy- or task-success-matched output controls, including concise prompting, max-token truncation, and speculative/early-exit decoding.",
+    "Energy-aware deployment alternatives such as quantization, DVFS/power modes, batching/concurrency, and an existing profiler or scheduler.",
+    "A real embodied or mobile workflow baseline reporting task success, latency deadlines, and battery life under repeated queries."
+  ],
+  "one_line_claim": "On batch-one llama.cpp inference, autoregressive output length usually dominates VLM energy, so output budgets can save more energy than reducing visual tokens.",
+  "overclaim_score": 7.8,
+  "paper_id": "arxiv-2607.09520",
+  "podcast_score": 7.6,
+  "positive_signals": [
+    "Reports joules and watts rather than relying only on FLOPs.",
+    "Uses two devices, fixed and dynamic visual-token architectures, deterministic decoding, and locked clocks.",
+    "Separates prefill and decode and gives fitted coefficients, phase times, energy tables, and an explicit batch-one limitation.",
+    "The practical warning that verbosity can dominate battery cost is useful and readily testable."
+  ],
+  "red_flags": [
+    "The title and conclusion overgeneralize: Qwen2.5-VL at 896² spends 54% of energy in prefill, contradicting an unconditional 'seeing is free' framing.",
+    "The pruning bound assumes fixed decoding behavior, although pruning can change output length and quality; removing all visual tokens is not a meaningful operating point.",
+    "Average power invariance across whole requests does not establish equal instantaneous power in vision encoding, prefill, and decode; laptop total-system power and Jetson VDD_IN are also non-equivalent measurements sampled at 100 ms.",
+    "Object count is a narrow proxy for visual complexity, the 40-image tier construction is small, and no causal or uncertainty analysis supports the claimed content effect.",
+    "Leakage risk is high for the energy model: performance is reported on the same model families/configuration space used to fit it, and the per-model predictor is apparently evaluated on the 1,680 fitted-run pool.",
+    "The 7B/8B generalization claim rests mainly on Table 5, without the protocol detail and full measurements provided for the five core models."
+  ],
+  "replication_interest": 7.2,
+  "research_score": 5.4,
+  "strongest_point": "The same qualitative prefill/decode split is measured across two NVIDIA platforms and several architectures, and Table 3 exposes the important boundary condition: dynamic-token Qwen2.5-VL becomes prefill-dominated at 896² while short outputs nearly eliminate decode.",
+  "verdict": "Promising systems measurement with a memorable, useful hypothesis, but not yet evidence for a universal VLM energy law or a safe embodied-AI policy. Worth discussing and replicating with phase-resolved power, held-out models/devices, real pruning, and quality-matched task evaluation; treat the current deployment claims as batch-one llama.cpp observations.",
+  "weakest_point": "The deployment recommendation is not decision-valid: output truncation is evaluated for energy but never for answer quality or downstream action success, and the predictor requires realized output length rather than predicting it before inference. Its claimed model generality is also tested in-sample across the same five models; leave-one-resolution-out is not leave-one-model-out.",
+  "what_they_tested": "Five 1B–4B quantized VLMs were profiled with greedy decoding on an RTX 3070 laptop and Jetson Orin NX across four resolutions; 40 COCO images binned by object count and two prompts varied content and response length. They fit latency/energy regressions to 1,680 runs and report limited 7B/8B checks. The implied user is an edge/robotics deployer choosing max_tokens, resolution, or token strategy for battery budgeting. The affected workflow is inference configuration before a perception/action query, but validation is only offline COCO description/one-word QA—not a continuous embodied task, battery-runtime study, or action-quality evaluation. No domain expert or deployed prior system is compared."
+}

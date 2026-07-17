@@ -1,0 +1,33 @@
+{
+  "episode_id": "episode-2026-07-13-01-frontier-ml-roundup",
+  "title": "Frontier ML roundup for 2026-07-13",
+  "episode_type": "frontier_ml_roundup",
+  "paper_ids": [
+    "arxiv-2607.09532",
+    "arxiv-2607.09510",
+    "arxiv-2607.08877",
+    "arxiv-2607.09492",
+    "arxiv-2607.09349",
+    "arxiv-2607.09024",
+    "arxiv-2607.09053"
+  ],
+  "paper_titles": {
+    "arxiv-2607.09532": "Statistically Undetectable Backdoors in Deep Neural Networks",
+    "arxiv-2607.09510": "Failure as a Process: An Anatomy of CLI Coding Agent Trajectories",
+    "arxiv-2607.08877": "FlowDAgger: Human-in-the-Loop Adaptation of Generative Robot Policies in Latent Space",
+    "arxiv-2607.09492": "Multimodal Reward Hacking in Reinforcement Learning",
+    "arxiv-2607.09349": "Deceptive Grounding: Entity Attribution Failure in Clinical Retrieval-Augmented Generation",
+    "arxiv-2607.09024": "Video Generation Models are General-Purpose Vision Learners",
+    "arxiv-2607.09053": "An Emergent Mirage: Is Emergent Misalignment and Realignment Indeed a Robust Phenomenon?"
+  },
+  "paper_paths": {
+    "arxiv-2607.09532": "data/papers/arxiv-2607.09532.md",
+    "arxiv-2607.09510": "data/papers/arxiv-2607.09510.md",
+    "arxiv-2607.08877": "data/papers/arxiv-2607.08877.md",
+    "arxiv-2607.09492": "data/papers/arxiv-2607.09492.md",
+    "arxiv-2607.09349": "data/papers/arxiv-2607.09349.md",
+    "arxiv-2607.09024": "data/papers/arxiv-2607.09024.md",
+    "arxiv-2607.09053": "data/papers/arxiv-2607.09053.md"
+  },
+  "script_job_id": "episode-2026-07-13-01-frontier-ml-roundup-dossier"
+}

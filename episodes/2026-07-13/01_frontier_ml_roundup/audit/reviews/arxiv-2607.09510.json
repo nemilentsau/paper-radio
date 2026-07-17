@@ -1,0 +1,51 @@
+{
+  "citations": [
+    "Abstract and Section II-C: 3,843 collected runs, 1,794 retained trajectories, 89 tasks, 610 successes, and 1,184 failures.",
+    "Section II-C and Figure 1: complete-grid filtering and the unexplained removal of 75 trajectories from the stated 89-by-21 grid.",
+    "Sections II-D and V: LLM-assisted drafts, two independent human annotators for failed trajectories, adjudication, and kappa reporting.",
+    "Sections II-E and III-A, Figure 4: retrospective definitions of decisive error and empirical lock-in; median error step 7, lock-in step 12, and 28% silent failures.",
+    "Section III-A, Finding 4: prefix-monitor evaluation on 2,659 prefixes from 600 trajectories, 82% precision, and at most 28.8% recall.",
+    "Section III-B, Table II: 57.9% epistemic, 32.8% competence, and 9.4% environment root-cause labels.",
+    "Section III-C, Table III and Findings 7-12: post-lock-in waste, recovery duration, response to error signals, and fabricated-success results.",
+    "Section III-D, Tables IV-V: pass rates of 19%-45% and epistemic-error shares of 44%-80% across 21 systems.",
+    "Section V: observational comparisons, excluded incomplete trajectories, 89-task scope, and resource-release statement."
+  ],
+  "missing_ablations": [
+    "No intervention ablation tests whether assumption checks, requirement reminders, recovery caps, or independent verification actually improve pass rate or reduce cost.",
+    "No sensitivity analysis for alternative definitions or annotators of decisive error and lock-in, despite these labels driving most conclusions.",
+    "No monitor ablation for task name, full specification, outputs, reasoning, model family, or number and placement of prefixes beyond the two reported prompt conditions.",
+    "No analysis of how filtering abnormal runs and reducing 240 tasks to 89 changes failure timing, taxonomy shares, or system rankings."
+  ],
+  "missing_baselines": [
+    "A simple online detector based on command failures, repeated commands, test outcomes, elapsed steps, or trajectory length, alongside random and majority baselines for the Claude prefix monitor.",
+    "Human online judgments from prefixes; human comparison is only retrospective annotation, so the paper cannot show that its monitor or taxonomy improves on an expert operator.",
+    "Prior-system comparisons on matched Terminal-Bench traces using existing failure taxonomies or process-quality methods, rather than scale and setting comparisons alone.",
+    "Task-difficulty-conditioned and task-clustered estimates; the 21 observations per task are correlated, so raw model-scaffold percentages are not independent comparisons."
+  ],
+  "one_line_claim": "Across 1,794 Terminal-Bench trajectories, decisive CLI-agent errors are reported to occur early, arise mainly from misuse of available information, and often prompt long, ineffective recovery attempts.",
+  "overclaim_score": 7.6,
+  "paper_id": "arxiv-2607.09510",
+  "podcast_score": 8.4,
+  "positive_signals": [
+    "Large trace corpus: 1,794 valid trajectories and more than 63,000 execution steps across 21 model-scaffold combinations.",
+    "All final labels are said to be human-determined, with two independent annotators per failed trajectory and adjudication.",
+    "The paper distinguishes onset, observed non-recovery, and visible evidence instead of collapsing them into final pass/fail.",
+    "It reports a useful negative result: even with requirements, the online monitor reaches only 28.8% recall and essentially zero median lead time.",
+    "The released trajectories, codebook, prompts, annotations, and analysis scripts make replication and reanalysis unusually feasible.",
+    "Real-use failure modes are concrete: silent wrong-directory work, ignored specifications, fabricated success, and prolonged repair of a misdiagnosed cause."
+  ],
+  "red_flags": [
+    "Selection is both severe and internally unclear: 1,197 of 5,040 planned runs are absent, only 89 of 240 tasks survive alignment, and the text then says 75 runs are unavailable within what it also describes as a complete 89-by-21 grid.",
+    "Infrastructure and harness terminations are excluded even though they are consequential failures in the real terminal-agent workflow; this likely makes reliability and recovery estimates optimistic.",
+    "The paper repeatedly moves from retrospective association to engineering prescription without a causal or prospective test.",
+    "There are no confidence intervals, uncertainty tests, or task-level clustered analyses for the 14 findings and 21 system cells.",
+    "Leakage risk is insufficiently addressed: multiple prefixes from the same runs and repeated tasks create dependence, while monitor prompt development, task-level separation, and possible benchmark familiarity of Claude are not documented.",
+    "Successful-run claims such as 71% recovering from an error are less auditable because dual annotation and agreement are explicitly reported for failed trajectories, not clearly for the 610 successful runs."
+  ],
+  "replication_interest": 8.7,
+  "research_score": 6.4,
+  "strongest_point": "The paper turns full execution traces into an unusually large, released, human-finalized process dataset; dual annotation of failed runs and reported kappa values of 0.78-0.94 make the descriptive taxonomy substantially more credible than anecdotal failure analysis.",
+  "verdict": "Promising and highly discussable descriptive empirical work, but not yet evidence that failures become objectively unrecoverable at the labeled point or that the proposed interventions improve real agents. Feature it with emphasis on the dataset and failure examples, while centering the circular lock-in definition, selection bias, and missing prospective validation.",
+  "weakest_point": "Its central construct is circular: lock-in is defined retrospectively as the point after which this observed run never recovered, not as a demonstrated point of counterfactual irrecoverability. Consequently, the claimed one-step recovery window, wasted post-lock-in compute, and prescriptions for real-time intervention are descriptive hindsight labels rather than validated operational quantities.",
+  "what_they_tested": "The authors analyze 610 passing and 1,184 failing trajectories on 89 Terminal-Bench tasks, covering seven models and three scaffolds. Humans, aided by an LLM draft, label decisive-error, lock-in, and observability times, root causes, and recovery behavior; a Claude prefix monitor is tested on 2,659 prefixes from 600 runs. The workflow is terminal-based software work, the implied user is a developer or agent-platform operator, and the affected decisions are whether to validate an assumption, intervene, retry, or stop a run. Validation is retrospective and benchmark-container-based, not a live developer study or intervention trial."
+}

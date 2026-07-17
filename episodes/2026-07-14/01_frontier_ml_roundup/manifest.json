@@ -1,0 +1,42 @@
+{
+  "episode_id": "episode-2026-07-14-01-frontier-ml-roundup",
+  "title": "Frontier ML roundup for 2026-07-14",
+  "episode_type": "frontier_ml_roundup",
+  "paper_ids": [
+    "arxiv-2607.11020",
+    "arxiv-2607.10466",
+    "arxiv-2607.10203",
+    "arxiv-2607.11022",
+    "arxiv-2607.11969",
+    "arxiv-2607.11368",
+    "arxiv-2607.11997",
+    "arxiv-2607.10275",
+    "arxiv-2607.10526",
+    "arxiv-2607.11749"
+  ],
+  "paper_titles": {
+    "arxiv-2607.11020": "Can a Language Model Learn Facts Continually in Its Weights?",
+    "arxiv-2607.10466": "Pitfalls of Administrative Censoring in Survival Models with Time-Indexed Inputs",
+    "arxiv-2607.10203": "Adaptive Compute in Latent World Models: When Depth Helps, Hurts, or Doesn't Matter",
+    "arxiv-2607.11022": "When the Reward Suite Is Leaky: A Preregistered Causal Contrast of Natural Verifier False Positives in RLVR",
+    "arxiv-2607.11969": "Did We Actually Fix It? An Independent Adversarial Stress-Test of Post-Point-Adjustment Evaluation Metrics for Time-Series Anomaly Detection",
+    "arxiv-2607.11368": "Decomposing Runtime, Kernel, and Quantization Speedups via a Matched FP16 Intermediate: A Hardware-Conditioned Case Study on Four NVIDIA RTX A5000 GPUs",
+    "arxiv-2607.11997": "Are we Merging the Right Models? Impact of Expert Training Duration on Model Merging for LLMs",
+    "arxiv-2607.10275": "Information-seeking failures of large language models in agentic clinical reasoning",
+    "arxiv-2607.10526": "Agents Don't Just Agree, They Remember: Benchmarking Persistent Sycophancy in Stateful Personal Agents",
+    "arxiv-2607.11749": "Playful AI in Professional Email: A Field Experiment on Tone and Recipient Engagement"
+  },
+  "paper_paths": {
+    "arxiv-2607.11020": "data/papers/arxiv-2607.11020.md",
+    "arxiv-2607.10466": "data/papers/arxiv-2607.10466.md",
+    "arxiv-2607.10203": "data/papers/arxiv-2607.10203.md",
+    "arxiv-2607.11022": "data/papers/arxiv-2607.11022.md",
+    "arxiv-2607.11969": "data/papers/arxiv-2607.11969.md",
+    "arxiv-2607.11368": "data/papers/arxiv-2607.11368.md",
+    "arxiv-2607.11997": "data/papers/arxiv-2607.11997.md",
+    "arxiv-2607.10275": "data/papers/arxiv-2607.10275.md",
+    "arxiv-2607.10526": "data/papers/arxiv-2607.10526.md",
+    "arxiv-2607.11749": "data/papers/arxiv-2607.11749.md"
+  },
+  "script_job_id": "episode-2026-07-14-01-frontier-ml-roundup-dossier"
+}
