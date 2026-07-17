@@ -1,0 +1,49 @@
+{
+  "citations": [
+    "Section 4.1, Proposition 1; Appendix C, Eqs. (5)-(7)",
+    "Section 4.2, Propositions 2-3; Appendices D-E, Eqs. (9)-(12)",
+    "Section 5 and Appendix A, method-configuration descriptions",
+    "Figures 3-5 and 10-13; Table 1",
+    "Appendix A.2-A.4, surrogate construction and benchmark budgets",
+    "Section 6, Limitations"
+  ],
+  "missing_ablations": [
+    "A full factorial separation of empirical per-task standardization, learned per-task means, learned per-task scales, and the sign constraint; the named ICM configurations conflate these choices.",
+    "Direct measurement of Proposition 1 against oracle and empirical affine parameters, including a demonstration that resolves Appendix C's exact cancellation.",
+    "Direct real-objective HPO runs to test whether surrogate ranking, regret, and failures survive outside a GP-generated evaluation environment.",
+    "A sufficiently powered co-location study: Table 1 uses only 10 seeds, and optimization gains are inconclusive; random versus decision-aware overlap and equal-cost/coverage controls are needed.",
+    "Systematic sweeps over source budget, task correlation, noise, number of sources, dimension, and kernel misspecification to validate the claimed finite-budget regimes."
+  ],
+  "missing_baselines": [
+    "An oracle using the known affine map or true per-task mean, scale, and correlation; the paper calls this an achievable ceiling but does not run it.",
+    "A simple two-stage baseline that estimates a paired affine map and then pools source and target data, especially for the co-located setting.",
+    "A conservative transfer-selection/gating baseline that defaults to target-only BO when source utility is uncertain.",
+    "A direct real-task or production incumbent comparison; the applied studies optimize fitted surrogates and provide no expert-policy comparison."
+  ],
+  "one_line_claim": "Standard multi-task GP Bayesian optimization mislearns task correlations at small budgets, while learned per-task affine parameters, non-negative task correlations, and partially co-located designs can reduce negative transfer.",
+  "overclaim_score": 8.8,
+  "paper_id": "arxiv-2607.09073",
+  "podcast_score": 8.6,
+  "positive_signals": [
+    "Uses target-only GP BO as a prominent baseline rather than assuming transfer is beneficial.",
+    "Tests several prior transfer approaches—RGPE, ABLR, QuantileBO—and multiple ICM parameterizations.",
+    "Most optimization comparisons use 99 seeds and report uncertainty bands.",
+    "Separates correlation-recovery diagnostics from downstream best-observed optimization performance.",
+    "The limitations section concedes that the remedies do not solve harder instances and that real-world evaluation is limited.",
+    "Reports an inconvenient result: co-location sharpens inferred correlation but does not consistently improve BO."
+  ],
+  "red_flags": [
+    "Appendix C contradicts Proposition 1: Eq. 6 gives recovered correlation exactly equal to the truth after rescaling, while Eq. 7 introduces an unexplained first-order term and invokes the mean estimate without a calculation.",
+    "Proposition 2 mixes statistical regimes: Appendix D derives information N(1+rho^2)/(1-rho^2)^2 and claims equality, then states Pearson variance (1-rho^2)^2/N, which is not that bound; Cramer-Rao language also needs regularity/unbiasedness qualifications.",
+    "Proposition 3 is a sketch, not a proof: a packing argument is treated as an effective-rank bound, and the assertion that all remaining full-rank kernel modes contribute only O(1) is unsupported.",
+    "The ICM (Shared) specification is inconsistent: Section 5 describes a free task covariance, whereas Appendix A says it is non-negativity constrained, obscuring which intervention produced the result.",
+    "The strongest applied evidence is circular or semi-synthetic: LCBench sources are affine transforms of the target surrogate, while ifeval is an MTGP sample path generated after joint fitting across fidelities.",
+    "Code is promised only upon acceptance, numerical effect-size tables are largely absent, and rank plots make practical gains hard to audit."
+  ],
+  "replication_interest": 9.1,
+  "research_score": 3.2,
+  "strongest_point": "The paper asks a sharp, operationally important question in a deliberately easy setting where transfer should work, includes a target-only baseline, uses 99 seeds for most BO curves, and openly reports that co-location improves correlation estimation without consistently improving optimization.",
+  "verdict": "High-value critique topic, low-confidence research result. The easy-case benchmark and negative-transfer phenomenon deserve attention, but the headline structural explanation rests on internally inconsistent derivations and mostly surrogate-generated evidence. Replicate the phenomenon with corrected theory, an oracle affine baseline, clean factorial ablations, and direct real-objective runs before adopting the remedies as general BOTL guidance.",
+  "weakest_point": "The central theory is not credible as written: Appendix C's own covariance rescaling cancels exactly in the normalized correlation (Eq. 6), then Eq. 7 asserts a first-order random error without deriving it; this directly undermines Proposition 1 and the claimed standardization mechanism.",
+  "what_they_tested": "The implied user is an AutoML or experimental-optimization practitioner reusing past tasks to choose the next expensive target configuration and ultimately the best target setting. The paper compares target-only GP BO with three ICM variants, RGPE, ABLR, and usually QuantileBO on positive-affine synthetic functions, affine-source LCBench surrogates, pd1 surrogates, and an ifeval/Qwen data-mixture surrogate; it also tests random source-target co-location. This covers the sequential decision workflow, but validation is almost entirely simulated or surrogate-based rather than live HPO. Vanilla GP is the essential domain baseline and prior systems are represented, but there is no expert/production incumbent or oracle affine-transfer comparator. Leakage/model-class bias is material: LCBench sources are derived from the target surrogate, and ifeval's optimized objective is sampled from an MTGP fit jointly to all fidelities. In real use, the consequential failure is wasting scarce target evaluations—or selecting a worse configuration—because a source is assigned the wrong sign or excessive weight."
+}

@@ -1,0 +1,51 @@
+{
+  "citations": [
+    "Abstract and Results, Table 2: condition had no effect on opens (p=0.62), replies (p=0.31), time to open (p=0.43), or time to reply (p=0.24).",
+    "Results, 'Positivity predicts behavioral engagement': pooled reply OR=3.32, versus OR=1.59 internally and 1.60 externally after stratification.",
+    "Results, Table 3: playful-to-reply indirect effect=0.081 log-odds despite a null total reply effect; adjusted direct OR shifts from 1.000 to 0.925.",
+    "Methods, 'Statistical analysis': one condition per week, sender-intercept GLMMs, sender-stratified Cox models, no preregistration, and exploratory Sobel mediation.",
+    "Methods, 'Measures': positivity is spaCyTextBlob polarity on the final email body; opens are tracking-pixel retrieval events.",
+    "Discussion, limitations: positivity was measured rather than independently manipulated, so the tone-to-behavior path is correlational and can reflect unobserved message features.",
+    "Appendix, treatment compliance: detector-based filtering excludes 34.6% of unaided emails while retaining 100% of both LLM conditions."
+  ],
+  "missing_ablations": [
+    "Randomize tone directly at the email level and independently validate the manipulation with blinded human ratings",
+    "Separate subject-line, preview-text, and body tone; body positivity is temporally incapable of explaining many opens",
+    "Include week, sequence, carryover, sender-by-condition slopes, company, recipient, and thread dependence rather than only sender intercepts",
+    "Test sensitivity to sentiment instrument, tracking-pixel failure, repeated recipients, newsletters/automated mail, and alternative censoring windows",
+    "Quantify the researcher-reviewed subset, inter-rater agreement, factual-preservation failures, and results excluding contextually inappropriate playful styles"
+  ],
+  "missing_baselines": [
+    "A human editor or sender-authored playful/professional rewrite that separates tone from GPT-5 use",
+    "A content-preserving neutral/no-op GPT-5 rewrite that controls for generic model editing",
+    "A production email assistant or alternative model/prompt, plus expert-rated workplace appropriateness and meaning preservation",
+    "Message-, thread-, and recipient-matched analyses controlling for urgency, request type, relationship, subject line, and prior interaction"
+  ],
+  "one_line_claim": "GPT-5 tone rewriting does not change workplace-email engagement directly, but allegedly changes opens and replies indirectly by shifting message positivity.",
+  "overclaim_score": 9,
+  "paper_id": "arxiv-2607.11749",
+  "podcast_score": 8,
+  "positive_signals": [
+    "Large email count and actual recipient behavior rather than laboratory intentions or self-report",
+    "Within-sender counterbalanced crossover across six companies and four countries",
+    "Clear primary null results, condition counts, effect estimates, confidence intervals, and prompt templates",
+    "Privacy-conscious in-company processing and an intent-to-treat primary analysis",
+    "The authors acknowledge that mediator-outcome evidence is correlational and that automated polarity misses humor, authenticity, and contextual fit"
+  ],
+  "red_flags": [
+    "The randomized intervention had no detectable effect on opens, replies, or response speed, yet the paper repeatedly says AI influenced or suppressed engagement 'entirely through tone.'",
+    "The pooled positivity-reply OR of 3.32 falls to about 1.6 after merely stratifying internal versus external email, exposing substantial context confounding.",
+    "Treatment changes weekly at sender level, but inference treats 16,880 email rows with sender random intercepts; period, serial, recipient, thread, and company dependence are inadequately modeled.",
+    "The indirect playful-reply estimate is only 0.081 log-odds (OR about 1.08) and is offset by other pathways to a null total effect; significance is presented more strongly than practical impact.",
+    "Open pixels are vulnerable to image blocking, proxy caching, and automatic loading, while no measurement audit is reported.",
+    "A detector labels 34.6% of unaided emails as AI-written but 100% of both AI conditions as compliant; filtering on this unvalidated post-treatment score does not establish fidelity.",
+    "No preregistration or power analysis is reported, and the mediation analysis was explicitly exploratory.",
+    "Real-use failure would be a contextually playful or falsely polished rewrite that changes meaning, undermines credibility, or harms a sensitive workplace relationship; engagement metrics and automated polarity do not measure this."
+  ],
+  "replication_interest": 8.5,
+  "research_score": 3.5,
+  "strongest_point": "The study evaluates an unusually concrete workflow in a real field setting, reports the preregistration-free exploratory status of mediation, reproduces the prompts, and does not hide the randomized treatment's null effects on every behavioral endpoint.",
+  "verdict": "Not persuasive evidence that AI tone causally mediates recipient engagement. The defensible result is narrower: week-level GPT-5 prompts shifted an automated polarity score but produced no measured behavioral benefit. Strong Paper Radio material because the field design is appealing while the mediation claim, temporal logic of opens, dependence structure, and gap between statistical significance and operational value make an instructive critique. A replication should randomize validated tone per message, model recipients and threads, and measure trust, accuracy, appropriateness, and downstream work quality—not just engagement.",
+  "weakest_point": "The headline causal mechanism is not identified: positivity was measured, not randomized; topic, urgency, recipient relationship, thread, and message type can drive both tone and response; and body tone generally cannot cause an email to be opened before the recipient has read it. A significant product of a randomized a-path and confounded b-path does not establish mediation, especially when the total treatment effect is null.",
+  "what_they_tested": "In a three-week randomized crossover field study, 121 employees at six small companies sent 16,880 ordinary emails during one week each of unaided writing, GPT-5 playful rewriting, and GPT-5 professional rewriting. The workplace user is an employee choosing how to phrase an email in hopes of eliciting an open or reply; the unaided draft is the domain baseline. Validation used tracking-pixel opens, mail-log replies, response times, and spaCyTextBlob polarity in live internal and external correspondence, but no human/editor or deployed writing-assistant comparison."
+}

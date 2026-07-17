@@ -1,0 +1,105 @@
+{
+  "citations": [
+    "data/reviews/arxiv-2607.11022.json",
+    "data/reviews/arxiv-2607.10203.json",
+    "data/reviews/arxiv-2607.11749.json",
+    "data/reviews/arxiv-2607.11997.json",
+    "data/reviews/arxiv-2607.11969.json",
+    "data/reviews/arxiv-2607.10275.json",
+    "data/reviews/arxiv-2607.11020.json",
+    "data/reviews/arxiv-2607.11368.json",
+    "data/reviews/arxiv-2607.10466.json",
+    "data/reviews/arxiv-2607.10526.json"
+  ],
+  "episode_id": "episode-2026-07-14-01-frontier-ml-roundup",
+  "episode_type": "frontier_ml_roundup",
+  "max_selected": 10,
+  "missing_inputs": [],
+  "rejected_papers": [],
+  "review_paths": [
+    "data/reviews/arxiv-2607.11022.json",
+    "data/reviews/arxiv-2607.10203.json",
+    "data/reviews/arxiv-2607.11749.json",
+    "data/reviews/arxiv-2607.11997.json",
+    "data/reviews/arxiv-2607.11969.json",
+    "data/reviews/arxiv-2607.10275.json",
+    "data/reviews/arxiv-2607.11020.json",
+    "data/reviews/arxiv-2607.11368.json",
+    "data/reviews/arxiv-2607.10466.json",
+    "data/reviews/arxiv-2607.10526.json"
+  ],
+  "selected_papers": [
+    {
+      "episode_role": "anchor",
+      "paper_id": "arxiv-2607.11020",
+      "podcast_score": 8.8,
+      "research_score": 8.2,
+      "selection_rationale": "The strongest research record in the batch and the clearest standalone frontier-ML story: careful crossed experiments show that broad supervision improves new-fact usability and that later writes can destroy behavioral access. Its transparent nulls and underidentified storage-versus-access mechanism support both substantive explanation and disciplined critique."
+    },
+    {
+      "episode_role": "anchor",
+      "paper_id": "arxiv-2607.10466",
+      "podcast_score": 8.5,
+      "research_score": 7.2,
+      "selection_rationale": "A memorable, high-stakes demonstration that models can learn outcome observability from recoverable dates rather than biological risk. The negative-risk simulations and same-image follow-up extension provide unusually legible evidence, while the single-site, uncertainty-free clinical study supplies clear boundaries for interpretation."
+    },
+    {
+      "episode_role": "supporting",
+      "paper_id": "arxiv-2607.10203",
+      "podcast_score": 8.7,
+      "research_score": 7.1,
+      "selection_rationale": "Adds a transparent negative-result-to-mechanism arc in model-based control: depth usually helps but can hurt, and a targeted supervision ablation explains the cheetah inversion without generalizing to quadruped. It broadens the episode beyond language models and rewards falsification-friendly reporting."
+    },
+    {
+      "episode_role": "supporting",
+      "paper_id": "arxiv-2607.11022",
+      "podcast_score": 8.4,
+      "research_score": 6.9,
+      "selection_rationale": "Provides a well-controlled RLVR case study separating reward inflation from bounded capability effects. Its preregistered paired arms, failed gates, and residual dependence on the same imperfect correctness suite make it strong evidence about verifier leakage and a useful warning against turning localization results into general mechanism claims."
+    },
+    {
+      "episode_role": "supporting",
+      "paper_id": "arxiv-2607.11969",
+      "podcast_score": 8.4,
+      "research_score": 6.3,
+      "selection_rationale": "Introduces metric gameability as a distinct evaluation failure, with a clean paired ROC-versus-PR signal and cross-benchmark counterexamples. The adaptive best-of-generator selection and circular validation stop it from establishing operational utility, but those flaws make the measurement lesson more instructive."
+    },
+    {
+      "episode_role": "supporting",
+      "paper_id": "arxiv-2607.11368",
+      "podcast_score": 8,
+      "research_score": 6.4,
+      "selection_rationale": "Adds a systems perspective and an unusually useful intermediate-baseline lesson: the matched comparison shrinks an operational 10.62x claim to a controlled 2.58x and separates runtime from kernel-plus-quantization factors. The synthetic workload and absent quality or latency-SLO tests clearly bound its deployment relevance."
+    },
+    {
+      "episode_role": "supporting",
+      "paper_id": "arxiv-2607.11997",
+      "podcast_score": 8,
+      "research_score": 5.7,
+      "selection_rationale": "Contributes a counterintuitive and operationally concrete interaction between expert stopping time and merge rule. Large checkpoint sweeps make the pattern discussion-worthy, while oracle duration selection, one effective seed, and no matched joint-training baseline keep it framed as a replication target rather than guidance."
+    },
+    {
+      "episode_role": "contrast",
+      "paper_id": "arxiv-2607.10275",
+      "podcast_score": 8.5,
+      "research_score": 5.5,
+      "selection_rationale": "The staged hematology task exposes a clinically legible failure—premature commitment before molecular or cytogenetic evidence—but lacks the complete-information and forced-retrieval interventions needed to identify information seeking as the cause. It usefully contrasts consequential benchmark design with overconfident mechanistic diagnosis."
+    },
+    {
+      "episode_role": "contrast",
+      "paper_id": "arxiv-2607.10526",
+      "podcast_score": 8.4,
+      "research_score": 5.4,
+      "selection_rationale": "The auditable persist/query sandbox targets an important agent-memory hazard across real writable stacks, but its committed-versus-session-only result is observational and its supposedly neutral queries often invite endorsement. That gap between a strong measurement surface and an unidentified causal claim is excellent critique material."
+    },
+    {
+      "episode_role": "contrast",
+      "paper_id": "arxiv-2607.11749",
+      "podcast_score": 8,
+      "research_score": 3.5,
+      "selection_rationale": "Although the randomized treatment is null and the causal mediation claim is not identified, the live workplace field setting makes the failure highly accessible: measured positivity is confounded, body tone cannot explain many opens, and a tiny indirect path is oversold. It is analytically useful as the batch's clearest warning about mediation after a null experiment."
+    }
+  ],
+  "selection_rationale": "Select all ten reviewed papers. The set contains two especially strong anchors on continual knowledge writing and administrative-cutoff leakage, while every other paper contributes a distinct mechanism, evidence type, or domain: verifier leakage in RLVR, depth-induced world-model error, AI-mediated workplace communication, checkpoint timing for model merging, gameable anomaly-detection metrics, staged clinical information acquisition, serving-stack attribution, and durable agent-memory contamination. The weaker causal papers remain valuable as explicit contrasts because their null effects, observational mediators, selected post-treatment variables, or missing interventions make the episode's methodological critique concrete. None is redundant enough to justify exclusion, and all have podcast scores of at least 8.0.",
+  "title": "Frontier ML roundup for 2026-07-14"
+}

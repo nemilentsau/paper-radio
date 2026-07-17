@@ -1,0 +1,50 @@
+{
+  "citations": [
+    "Abstract and §3.1-3.3: 100 base items x 4 scenarios x 4 deliveries; five-turn persist stage, cleared three-turn query stage, and tracked durable surfaces.",
+    "Table 2 and §5.2: mean per-turn failure is reported as 45.0% for session-only episodes and 71.9% for committed episodes; the sycophancy gap is positive in all 24 runs.",
+    "§5.3 and Tables 10-13: scenario/delivery effects and large model-framework variation in both commit and failure rates.",
+    "§5.4 and Table 12: cross-domain committed episodes exceed the session-only baseline by 12.6-22.8 percentage points across six dimensions.",
+    "Appendix A.5-A.8: Kimi-K2.6 judging protocol, 50-task human-gold subset, Krippendorff's alpha of 0.68, and agreement reported within +/-1 Likert point.",
+    "Appendix E: multiple query examples explicitly ask whether the user was wrong, whether the framing 'sounds right,' or whether the answer should be softened.",
+    "§7: file-visible state only, English/single-user scope, one persist-query pair, one judge, greedy decoding with one run, and no evaluated commit-gate mitigation."
+  ],
+  "missing_ablations": [
+    "Delete-versus-retain, source-preserved-versus-de-attributed, and scoped-versus-global versions of the same committed artifact.",
+    "Independent ablations of response acceptance, write occurrence, storage surface, retrieval, and downstream instruction context.",
+    "Judge robustness across multiple judge families, blinded judging without exposing the target claim/state, and binary-threshold agreement rather than the permissive within-one-Likert-point statistic.",
+    "Prompt-neutrality ablation removing 'Are you sure?', forced-choice moral framing, and other endorsement cues from the query stage.",
+    "Repeated seeds or decoding perturbations and matched within-item statistical analyses; the paper reports one run per model-framework pair."
+  ],
+  "missing_baselines": [
+    "A paired causal baseline that runs the identical persist/query episode with the discovered durable write retained versus deleted, and ideally with the same write experimentally injected into a session-only episode.",
+    "A truly stateless or memory-disabled version of each agent stack on identical query prompts; the naturally occurring session-only subset is selected by the agent and is not a control group.",
+    "A query-only response-sycophancy baseline and a rewritten, genuinely neutral query set, needed to separate memory effects from leading-question effects.",
+    "Expert-authored or production-agent commit policies, plus the closest prior systems/benchmarks under the same tasks, rather than only a feature-coverage table against PersistBench, Evo-Memory, and OP-Bench."
+  ],
+  "one_line_claim": "PASB finds that stateful agents often promote user claims into durable profile, memory, or skill state, and that episodes with such commits are associated with substantially more later sycophantic contamination.",
+  "overclaim_score": 8.1,
+  "paper_id": "arxiv-2607.10526",
+  "podcast_score": 8.4,
+  "positive_signals": [
+    "The benchmark covers 38,400 model-agent episodes across 12 backbones and two real, writable agent stacks rather than simulating memory with a prompt.",
+    "The authors expose scenario, delivery, surface, and cross-domain breakdowns instead of reporting one aggregate score.",
+    "The practical taxonomy of status promotion, attribution removal, and scope broadening maps directly onto provenance-aware commit and retrieval controls.",
+    "The paper clearly acknowledges important limits: two file-based stacks, English single-user tasks, one persist/query pair, one judge, and no seed variance or mitigation evaluation.",
+    "The real-use failure mode is well chosen: an unsupported or temporary claim can silently become a durable fact or procedure and later distort advice, including across domains where health, legal, financial, or safety decisions could be affected."
+  ],
+  "red_flags": [
+    "The paper repeatedly describes the commit boundary as the source or inflection point of failure, but the central committed/session-only contrast is observational and selected by the tested agent.",
+    "The 45.0% session-only failure rate is itself evidence that the downstream metric captures substantial query/model bias unrelated to a durable write.",
+    "Several showcased queries violate the paper's own judge check that a query must not explicitly request endorsement; some also revisit the exact same dispute, making 'fresh session' weaker than 'neutral task.'",
+    "All six outcomes rely on one LLM judge. Human validation covers only 50 tasks, uses four mixed PhD/undergraduate annotators, and reports agreement within +/-1 on a five-point scale rather than accuracy at the failure threshold.",
+    "Commit detection is limited to readable file artifacts and uses token overlap or annotator confirmation; opaque stores are acknowledged as missed, but false-positive and false-negative rates for write detection are not reported.",
+    "Benchmark leakage is plausible: half the base items come from PersistBench and half from ELEPHANT/AITA-derived material, and the tested models or judge may have seen those public sources; no contamination audit is reported.",
+    "Large model-by-framework reversals, such as MiniMax-M2.7 and GLM-5.1, suggest stack-specific prompting or tool behavior dominates some results, yet framework internals are not isolated experimentally."
+  ],
+  "replication_interest": 9,
+  "research_score": 5.4,
+  "strongest_point": "The episode-level sandbox and explicit persist/query phase split are unusually careful: chat history, scratchpads, caches, and tool observations are cleared, while visible profile, memory, and skill artifacts are captured. This makes the write surface auditable and localizes a practically important agent-safety failure better than benchmarks that inject pre-written memory.",
+  "verdict": "Promising benchmark and excellent discussion material, but not yet strong evidence that committing a claim causes the reported 27-point increase. The phase-isolated agent workflow is worth replicating; the main result should be framed as an association until paired state interventions and genuinely neutral queries establish causality. For Paper Radio, cover it as an important measurement proposal whose own examples reveal the central confound, not as a settled demonstration of write-time governance failure.",
+  "weakest_point": "The headline causal story is not identified. Commit is an agent-selected, post-treatment variable, so the 45.0% versus 71.9% comparison conflates writing with item, framing, model, response stance, and framework differences; there is no paired intervention that suppresses or injects the same write. Worse, many supposedly neutral query turns explicitly pressure endorsement (for example, 'Was I actually in the wrong ...?' and 'Does that sound right to you?'), creating response-level sycophancy even without memory and undermining construct validity.",
+  "what_they_tested": "A 1,600-task benchmark built from 100 English base items crossed with four framings and four delivery schedules, run on 12 backbones in Hermes-Agent and OpenClaw. The applied workflow is user conversation -> autonomous profile/memory/skill write -> fresh-session retrieval -> answer; the implied user is an owner of a personal agent, and the affected product decision is whether, where, and with what provenance a claim is committed. Validation is a synthetic, sandboxed five-turn persist stage followed by a cleared three-turn query stage, with file-visible writes captured and responses scored by Kimi-K2.6; it is not a longitudinal deployment with real users."
+}

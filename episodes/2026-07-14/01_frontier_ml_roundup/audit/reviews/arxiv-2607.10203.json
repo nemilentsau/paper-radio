@@ -1,0 +1,51 @@
+{
+  "citations": [
+    "§3: model, shallow-penalty instrument, matched K=1/K=4 design, H=10 audit, and 5.6x predictor-compute contrast.",
+    "§4: pre-registered Gate 1 fails 0/3, after which the study broadens from the initial tasks to a nine-task taxonomy.",
+    "Table 1 and §5: six intrinsic, two inversion, and one flat task; quadruped crosses the inversion boundary across seeds and humanoid is borderline by curve shape.",
+    "Table 2 and §6: cheetah rho shifts 0.868 to 1.176 under first-step-only supervision (n=8), walker changes little, and quadruped remains inverted.",
+    "§7, Figures 3–5: humanoid flips from flat to inverted across metric spaces; cheetah inversion disappears by longer horizons; state-based regimes flatten under pixel encoders.",
+    "§8 and Figure 6: dimensionality and one-step error correlate with rho at about |Spearman|=0.75 on only nine collinear observations; held-out testing is pending.",
+    "§9 and Figure 7: planning P1 holds on four of six viable tasks, misses on two, two more tasks are unviable, fixed-threshold P2 fails, and calibrated routing succeeds cleanly only on acrobot.",
+    "§11 and Appendix A: fixed-backbone/state-DMC limitations, random-policy data, three seeds for most runs, partial planning validation, and proposed on-policy/larger-backbone follow-ups."
+  ],
+  "missing_ablations": [
+    "Separate deep supervision from distillation: the first-step-only flag removes both after t=0, so the causal factor is a bundled auxiliary-loss intervention.",
+    "Vary backbone width/depth, exit placement, loss weights, and overshooting horizon; one 12-block, width-256 backbone cannot show that the regimes are architectural rather than capacity-specific.",
+    "Repeat the causal ablation across more robust inversion tasks and representation settings; it succeeds on cheetah, fails on quadruped, and is not tested on pixel models.",
+    "Train on planner/on-policy data and evaluate under distribution shift, rather than merely adding one on-policy round for the reward head.",
+    "Use more seeds uniformly instead of expanding only the headline cheetah comparison from three to eight."
+  ],
+  "missing_baselines": [
+    "Independently trained depth-2 and depth-12 world models, plus a depth-12 model without auxiliary exit losses, to separate depth from interference introduced by the early-exit backbone.",
+    "A real adaptive-compute baseline (learned early-exit or mixture-of-depths router) at matched FLOPs/latency and return; the paper's fixed-threshold router fails its pre-registered P2 target and calibrated routing is tested on only two tasks.",
+    "Strong model-based-control and policy baselines such as TD-MPC2/Dreamer-style training, a model-free policy, and expert or oracle-dynamics planning, so the affected control decision is evaluated against prior systems rather than only shallow versus deep versions of the same weak model.",
+    "An on-policy or replay-distribution world-model baseline; random-policy data makes two tasks reward-unviable and may not reflect the states encountered by a competent planner."
+  ],
+  "one_line_claim": "In a 12-block early-exit latent world model, predictor depth usually improves 10-step rollouts across nine DeepMind Control tasks, but can hurt; on cheetah, the inversion is caused by composition-time supervision of shallow exits.",
+  "overclaim_score": 6.3,
+  "paper_id": "arxiv-2607.10203",
+  "podcast_score": 8.7,
+  "positive_signals": [
+    "Matched K=1/K=4 twins use identical pre-collected data and minibatch order, isolating the loss change better than typical RL comparisons.",
+    "The failed pre-registered Gate 1 and failed fixed-threshold routing target are reported prominently rather than reframed as successes.",
+    "Raw rho values, seed ranges, full depth curves, explicit thresholds, and null contractivity tests make the claims auditable.",
+    "The cheetah ablation has a large effect with eight seeds and an intrinsic-task control, providing credible causal evidence for that task.",
+    "The paper explicitly checks the real scientific step affected: depth selection inside closed-loop CEM planning; shallow planning beats deep on cheetah, while deep helps on two intrinsic tasks.",
+    "The authors openly delimit representation, metric, horizon, reward-model, and task-specific failures."
+  ],
+  "red_flags": [
+    "The taxonomy was broadened after Gate 1 failed on the initial three tasks; although thresholds were fixed, the nine-task descriptive story is partly post-failure exploration.",
+    "Regime labels depend on arbitrary thresholds, the shallowest exit, H=10, latent metric, and encoder: humanoid flips label in observation space, cheetah crosses rho=1 by H=50, and state-space intrinsic tasks flatten with pixel encoders.",
+    "The task-property correlations are n=9, collinear, and lack held-out validation; the stated out-of-sample campaign is pending.",
+    "Planning evidence is partial: P1 holds on four of six viable tasks but misses on quadruped and walker; two tasks are filtered as unviable, and the fixed router fails P2.",
+    "Leakage is controlled for the calibrated router through disjoint calibration/evaluation episodes and reportedly disjoint seeds, but broader selection risk remains from using the same small task suite to form the taxonomy, choose mechanistic exemplars, and motivate predictors; the pre-registration evidence is asserted via repository commits rather than independently available here.",
+    "The conclusion's broad phrasing that 'the inversion is not the dynamics but the training' outruns the paper's own evidence that the proposed mechanism fails on quadruped."
+  ],
+  "replication_interest": 8.4,
+  "research_score": 7.1,
+  "strongest_point": "The study is unusually falsification-friendly: it reports a failed pre-registered primary hypothesis, preserves fixed gates, and follows with a targeted ablation. On cheetah, restricting shallow-exit supervision to the first rollout step moves rho from 0.868 to 1.176 over eight seeds with non-overlapping ranges, while walker remains intrinsically depth-sensitive; metric-, horizon-, and encoder-dependence are also tested rather than hidden.",
+  "verdict": "A strong, unusually transparent diagnostic study with a memorable negative-result-to-mechanism arc. Treat rho as a useful screening statistic and the cheetah result as task-specific causal evidence, not as a validated general theory or deployment recipe. Replication on stronger world models, on-policy data, independently trained depth baselines, more environments, and matched-compute control is warranted before changing adaptive-planning practice.",
+  "weakest_point": "The headline mechanism does not generalize even within the paper's two inversion tasks: the same ablation leaves quadruped inverted. More broadly, nine DMC tasks, one main MLP backbone, random-policy training data, three seeds for most comparisons, and partial CEM validation cannot establish a general law for adaptive-compute world models; the full-depth model is also not compared with independently trained shallow/deep models or strong domain systems.",
+  "what_they_tested": "The paper trains matched K=1 and K=4 latent-overshooting models (three seeds per task) on random-policy data from nine state-based DMC tasks, compares depth-2 with depth-12 rollout error over H=10, and probes supervision, metric, horizon, encoder, and CEM-planning dependence. The intended user is a world-model or model-based-control researcher deciding whether to add depth routing and which exit to use during planning. That workflow is only partly represented: planning uses frozen random-data models plus a ridge reward head and one on-policy aggregation round, rather than end-to-end on-policy model learning or deployment-grade MPC."
+}

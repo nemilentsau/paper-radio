@@ -1,0 +1,35 @@
+{
+  "episode_id": "episode-2026-07-13-01-frontier-ml-roundup",
+  "title": "Frontier ML roundup for 2026-07-13",
+  "episode_type": "frontier_ml_roundup",
+  "episode_path": "episodes/2026-07-13/01_frontier_ml_roundup",
+  "dossier_path": "episodes/2026-07-13/01_frontier_ml_roundup/notebooklm_bundle/research_dossier.md",
+  "lead_angle": "This batch’s headline adjectives—undetectable, unrecoverable, preserved, new, blind, essential, and robust—are stronger than the counterfactuals used to identify them.",
+  "brief_summary": "All seven papers contain a real result, but the strongest word in each headline depends on a comparison the experiment does not fully supply. The backdoor theorem establishes asymptotic distributional closeness without a concrete finite-size stealth estimate; coding-agent lock-in is observed non-recovery rather than counterfactual irrecoverability; frozen robot-policy weights do not preserve unrelated behavior; a reward-hacking metric does not require that RL created the failure; clinical evaluator blindness is asserted without running the named evaluators; the video-generation objective is confounded with model scale and pretraining; and the misalignment study discovers that response length changes its apparent reversal. The episode treats these not as reasons to discard the results, but as instructions to separate an observed effect from the stronger property used to name it.",
+  "secondary_angles": [
+    "Operational definitions can turn hindsight observations into apparently predictive or causal quantities.",
+    "Frozen parameters do not guarantee preserved behavior, just as improved proxy reward does not guarantee a newly created failure.",
+    "A comparison cannot identify a mechanism when objective, scale, architecture, data, compute, or domain change together.",
+    "Self-discovered confounds and reported negative results can be more informative than a fragile positive headline.",
+    "Engineered susceptibility remains distinct from realistic prevalence, especially for planted backdoors and synthetic clinical evidence substitution.",
+    "The final workflow boundary still matters, but several claims in this batch fail an earlier test: whether the experiment identifies the property it names."
+  ],
+  "angle_reuse_decision": "rotate",
+  "prior_episode_ids": [],
+  "selection_rationale": "The previous frontier episode centered the gap between a clean diagnostic and deployment, while the applied episode followed evidence from workflow influence toward decision quality. Those lenses still apply, especially to the backdoor and clinical RAG papers, but they are not the most specific common structure here. Across this batch, the first unresolved issue is internal to the experiment: definitions and controls do not consistently distinguish the named phenomenon from a weaker alternative explanation. A counterfactual-identification frame preserves the papers’ strongest observations while pinpointing why their broader labels outrun the evidence.",
+  "supporting_papers": [
+    "arxiv-2607.09532",
+    "arxiv-2607.09510",
+    "arxiv-2607.08877",
+    "arxiv-2607.09492",
+    "arxiv-2607.09349",
+    "arxiv-2607.09024",
+    "arxiv-2607.09053"
+  ],
+  "what_to_vary_next_time": [
+    "Prioritize studies with matched controls that alter one causal factor while holding architecture, data, compute, domain, and evaluation fixed.",
+    "Look for prospective interventions that test recoverability, monitoring, behavioral retention, or workflow benefit rather than assigning those properties retrospectively.",
+    "Revisit this angle when a paper converts one of these labels into a calibrated operational quantity with uncertainty and independent validation.",
+    "If a future batch supplies strong counterfactuals, shift from identification failures to the trade-offs or mechanisms those controls reveal."
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "citations": [
+    "§3.1–3.3 and Table 1: fixed identity-initialized SE scaffold, parameter accounting, and five sampling-seed protocol.",
+    "§4, Tables 2–6: DDPM/LDM results, parameter-matched MLPs, and the limited five-training-seed robustness study.",
+    "§5, Figures 3–4 and Table 7: approximately 1000-radian NCSN inputs, flat quantum gate response, and pi-tanh normalization results.",
+    "§6 and Appendix A: stated limitations, 8-qubit noiseless statevector simulation, architecture details, and computational caveats."
+  ],
+  "missing_ablations": [
+    "Repeat every main DDPM/LDM/NCSN comparison across independent training seeds, including both VQC ansatzes and the parameter-matched MLPs.",
+    "Separate aliasing from generic scale control using input standardization, clipping, learned scaling, modulo wrapping, and tanh ranges other than pi; pi-tanh also improves the classical NCSN core by 2.45 FID.",
+    "Test qubit count, circuit depth, insertion point, and encoder type to determine whether the result survives beyond one 8-qubit bottleneck design.",
+    "Measure gradients and gate responses before and after normalization across seeds; one flat EfficientSU2 gate trace is suggestive but not a causal demonstration of collapse.",
+    "Evaluate FID with substantially more than 1000 samples (500 for NCSN) and report estimator uncertainty; these small sample counts weaken close numerical comparisons."
+  ],
+  "missing_baselines": [
+    "An equivalence-testing analysis with predefined practically relevant FID margins and confidence intervals, rather than treating non-significance as parity.",
+    "Stronger non-quantum periodic feature maps and bounded nonlinear cores to test whether the NCSN behavior is quantum-specific or just a generic periodic-encoding effect.",
+    "Realistic quantum execution baselines with finite shots, device noise, latency, and wall-clock or compute cost; noiseless 8-qubit statevectors cannot support practical efficiency conclusions.",
+    "Competitive dataset/model-specific generative baselines; especially, the compact LDM reaches about 99 FID on CIFAR-10 and is framed only as an architecture-diversity check."
+  ],
+  "one_line_claim": "In small, classically simulated diffusion models, 8-qubit VQC channel modulators are not better than matched classical cores, while periodic angle embeddings can fail on unbounded NCSN features and improve after input bounding.",
+  "overclaim_score": 3.5,
+  "paper_id": "arxiv-2607.09108",
+  "podcast_score": 7.5,
+  "positive_signals": [
+    "Only the SE core changes, and zero initialization gives variants the same unmodulated starting function.",
+    "The authors add both role-matched and parameter-matched classical controls and plainly state that the 144-parameter MLP is over-provisioned.",
+    "Exact simulation assumptions, parameter counts, schedules, sample counts, and seed structure are reported.",
+    "A five-training-seed check on DDPM/MNIST finds no consistent winner between classical-SE and EfficientSU2.",
+    "The paper is unusually candid about limited scope, lack of quantum advantage, and lack of demonstrated parameter efficiency."
+  ],
+  "red_flags": [
+    "The evidence supports 'no detected difference,' not 'strict functional parity'; no equivalence test is performed.",
+    "The normalized RealAmplitudes NCSN result (16.25 versus classical 16.62) is highlighted despite being a single-training-run, non-significance-tested comparison.",
+    "The proposed fix helps the classical core too, so the claimed quantum aliasing mechanism is only partially isolated from generic normalization benefits.",
+    "Core savings are roughly 102 parameters inside a roughly 23M-parameter network (about 0.001%), while simulated circuit computation is more expensive than the MLP.",
+    "Arbitrarily paired SSIM is acknowledged as weak for unconditional generation and contributes little evidence."
+  ],
+  "replication_interest": 7,
+  "research_score": 6,
+  "strongest_point": "The controlled scaffold, exact parameter accounting, tiny classical controls, and explicit retreat from quantum-advantage and parameter-efficiency claims directly address a common confound in empirical QML.",
+  "verdict": "Useful controlled negative result with a plausible failure analysis, but the parity and aliasing conclusions need equivalence tests, full training-seed replication, and sharper causal controls before they are strong research claims.",
+  "weakest_point": "The paper repeatedly describes functional parity from underpowered no-difference tests: five sampling seeds from a fixed checkpoint are not independent training replications, no equivalence margin/test is defined, and training-seed robustness is shown for only one model/dataset/core comparison.",
+  "what_they_tested": "RealAmplitudes (16 parameters) and EfficientSU2 (32) replace only the core of an identity-initialized SE block and are compared with no-SE, a role-matched 144-parameter MLP, and 16/32-parameter low-rank MLPs. Tests cover DDPM and LDM on MNIST/CIFAR-10 and NCSN on MNIST, using 8-qubit noiseless statevector simulation, mostly one training run evaluated with five sampling seeds; only DDPM/MNIST classical-SE versus EfficientSU2 receives five-training-seed follow-up."
+}

@@ -1,0 +1,46 @@
+{
+  "citations": [
+    "episodes/2026-07-13/01_frontier_ml_roundup/audit/reviews/arxiv-2607.09532.json",
+    "episodes/2026-07-13/01_frontier_ml_roundup/audit/reviews/arxiv-2607.09510.json",
+    "episodes/2026-07-13/01_frontier_ml_roundup/audit/reviews/arxiv-2607.08877.json",
+    "episodes/2026-07-13/01_frontier_ml_roundup/audit/reviews/arxiv-2607.09492.json",
+    "episodes/2026-07-13/01_frontier_ml_roundup/audit/reviews/arxiv-2607.09349.json",
+    "episodes/2026-07-13/01_frontier_ml_roundup/audit/reviews/arxiv-2607.09024.json",
+    "episodes/2026-07-13/01_frontier_ml_roundup/audit/reviews/arxiv-2607.09053.json",
+    "data/memory/cards/red-flag/mechanism-prevalence-gap.md",
+    "data/memory/cards/red-flag/proxy-workflow-validation.md"
+  ],
+  "episode_id": "episode-2026-07-13-01-frontier-ml-roundup",
+  "episode_type": "frontier_ml_roundup",
+  "missing_inputs": [],
+  "missing_lens_candidates": [
+    {
+      "proposed_label": "Evaluator independence and circularity",
+      "reason": "A reusable missing lens should ask whether the same model family generates targets or synthetic evidence, supplies training signals, and judges outcomes. This recurs in the reward-hacking, clinical RAG, and cyclic-misalignment reviews, where correlated model-generated evidence and judgments weaken construct validity."
+    },
+    {
+      "proposed_label": "Retrospective labels versus operational intervention",
+      "reason": "The terminal-agent study defines lock-in from the observed non-recovery of a completed trajectory and then draws real-time intervention implications without prospective tests. A durable lens should distinguish hindsight segmentation from an online, counterfactually validated stopping or recovery rule."
+    },
+    {
+      "proposed_label": "Confounded comparison attribution",
+      "reason": "Several causal stories rely on comparisons that change multiple factors at once: video objective comparisons also change scale, architecture, data, and compute; a verifier comparison changes domain; and some adaptation baselines are not supervision- or compute-matched. A reusable lens should require attribution claims to isolate the named factor."
+    }
+  ],
+  "rejected_cards": [],
+  "selected_cards": [
+    {
+      "card_id": "mechanism-prevalence-gap",
+      "card_path": "data/memory/cards/red-flag/mechanism-prevalence-gap.md",
+      "confidence": "high",
+      "reason": "This lens directly applies to the planted near-kernel backdoor and the clinical RAG entity-substitution study: both establish a mechanism under engineered conditions, while the reviews warn that finite-size or realistic exposure rates are not established. It should keep the episode's practical-risk framing separate from existential, adversarial-susceptibility, and post-trigger evidence."
+    },
+    {
+      "card_id": "proxy-workflow-validation",
+      "card_path": "data/memory/cards/red-flag/proxy-workflow-validation.md",
+      "confidence": "high",
+      "reason": "Several papers move from proxy endpoints to consequential workflow claims: toy embedding collisions do not test real retrieval or authentication decisions; terminal-trace labels do not validate live interventions; robot task success omits operator burden and field safety; synthetic clinical RAG judgments do not establish better treatment-evidence decisions; and perception benchmarks do not establish a universal world model. The card provides a coherent way to identify the next decision boundary without replacing the paper-specific reviews."
+    }
+  ],
+  "title": "Frontier ML roundup for 2026-07-13"
+}

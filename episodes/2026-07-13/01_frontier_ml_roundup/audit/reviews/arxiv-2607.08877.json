@@ -1,0 +1,50 @@
+{
+  "citations": [
+    "§4.1, Eq. 3 and Appendix B.1–B.2: per-step fixed-point inversion and reconstruction ablations.",
+    "§4.3, Eq. 5: intervention targets plus a 50/50 replay mixture containing successful autonomous transitions.",
+    "Table 1 and Figure 3: 12-task MetaWorld comparison with three seeds and 25 evaluation rollouts per point.",
+    "Table 2: transfer from π0.5 action-head inversion to Cosmos-Policy joint world-action inversion.",
+    "Table 3: held-out-task retention after Hammer adaptation.",
+    "Table 4: eight real-robot tasks evaluated over 30 rollouts after 5–20 intervention episodes.",
+    "Appendix A.3: approximately 100,000-dimensional world-action noise compressed to 64 PCA coefficients.",
+    "Appendix B.3–B.4: GR00T and diffusion-policy extensions, both reported with one seed and 15 rollout evaluations."
+  ],
+  "missing_ablations": [
+    "Remove the successful-autonomous replay buffer and vary its 50/50 sampling ratio; explain how success is labeled without a reward or oracle.",
+    "Compare deterministic latent prediction with stochastic or prior-regularized variants, and report latent norms or likelihoods to test the claimed manifold preservation.",
+    "Sweep actual intervention count, duration, timing, and operator identity—not merely adaptation episodes—to measure human burden and sensitivity to correction quality.",
+    "Quantify full-joint versus PCA-basis noise policies for Cosmos-Policy, including reconstruction, success, compute, and basis-warmup dependence.",
+    "Stress-test corrections outside the base policy's support to establish when latent steering fails and weight adaptation becomes necessary."
+  ],
+  "missing_baselines": [
+    "On real hardware, the same Residual-DAgger, LoRA-DAgger, and latent-RL comparisons used in simulation; Table 4 includes only SFT.",
+    "A parameter- and compute-matched action-head or adapter fine-tuning baseline; full-weight SFT makes the forgetting comparison unusually easy.",
+    "A human-cost-matched comparison reporting expert minutes, takeover duration, and corrective action count.",
+    "A simple latent retrieval or per-state latent optimization baseline to separate learned generalization from successful inversion alone."
+  ],
+  "one_line_claim": "Human corrective actions can be inverted into a frozen generative robot policy's noise space and used to train a small controller that adapts faster than action-, weight-, or reward-based alternatives.",
+  "overclaim_score": 6.5,
+  "paper_id": "arxiv-2607.08877",
+  "podcast_score": 8.4,
+  "positive_signals": [
+    "The central inversion idea is technically clear and directly tested against Euler, optimization, and trajectory-level alternatives; the default obtains 0.00168 action MSE versus 0.0228–0.0329 for key alternatives.",
+    "The study spans simulation, two real-robot platforms, action-head VLAs, a world-action model, and an additional diffusion policy.",
+    "Main MetaWorld results use matched rollout budgets, three seeds, multiple adaptation baselines, and learning curves rather than final scores alone.",
+    "The paper exposes important limitations concerning base-policy support, correction coverage, multimodality, and inversion conditioning.",
+    "Holding the large base model fixed plausibly reduces training memory and operational update cost."
+  ],
+  "red_flags": [
+    "The method claims not to require reward, yet its replay buffer selects transitions from successful autonomous rollouts; the required success oracle and its cost are unspecified.",
+    "Frozen weights do not guarantee behavioral preservation: after Hammer adaptation, held-out Plate Push drops from 0.96 to 0.56 and held-out mean drops by 0.08.",
+    "The assertion that noise steering stays on the base manifold is unverified; inverted or regressed latents may be far from the Gaussian prior, and no latent-distribution diagnostics or constraints are reported.",
+    "Real-robot evidence consists of point estimates on eight fixed laboratory tasks with no seeds, confidence intervals, operator variation, unseen-object split, or non-SFT interactive baseline.",
+    "The GR00T and diffusion-policy extensions are single-seed experiments, limiting the claimed architecture-wide generality.",
+    "Rollout budgets do not equate supervision cost: FlowDAgger receives expert corrective actions while DSRL receives sparse reward, but human time and intervention counts are not reported."
+  ],
+  "replication_interest": 8.6,
+  "research_score": 7.2,
+  "strongest_point": "The inversion mechanism has unusually concrete evidence: matched corrections show per-step fixed-point inversion is roughly an order of magnitude more accurate than plausible inversion alternatives, and that accuracy translates into higher downstream task success.",
+  "verdict": "Promising and replication-worthy, with a real algorithmic contribution and stronger-than-average robotic breadth, but not yet evidence of deployment-ready adaptation. The practical workflow is robotics engineer or teleoperator supervision: deploy a frozen policy, take over on bad behavior, invert corrective action chunks, update a small latent controller, then redeploy. This changes the robot's next action-selection step. Against the domain baseline of collecting demonstrations and fine-tuning, results are encouraging; against expert-operated or prior interactive systems, real-hardware evidence is incomplete. Validation remains fixed-task laboratory evaluation, with unclear separation of correction scenes from evaluation objects/configurations and therefore nontrivial task-tailoring or leakage risk. In real use, the consequential failure is a confident unsafe action before intervention—or latent steering that degrades an unrelated skill despite frozen base weights.",
+  "weakest_point": "The paper converts a method advantage into a broad practical claim without measuring the quantities that dominate the applied workflow: expert labor, intervention latency, success-labeling requirements, safety, operator variability, and generalization to new objects or configurations. Table 4's 30-rollout point estimates are too thin to establish reliable real-world improvement.",
+  "what_they_tested": "FlowDAgger was compared with a frozen base, full-weight SFT, LoRA-DAgger, Residual-DAgger, and DSRL on 12 MetaWorld tasks using π0.5; it was also applied to Cosmos-Policy on seven tasks, tested for retention on five held-out tasks after Hammer adaptation, and evaluated on eight single- and bimanual real-robot tasks after 5–20 intervention episodes. Appendices test inversion alternatives and iteration counts plus single-seed GR00T and diffusion-policy transfers. The implied user is a robotics engineer or teleoperator correcting a deployed manipulation policy; the affected decision is each generated action chunk. The validation compares task success in simulation and controlled laboratory setups, not unattended field deployment."
+}

@@ -21,6 +21,14 @@
       ],
       "rationale": "Captures recurring failures where models fail to update, stop too early, or remain overconfident under new evidence."
     },
+    "claim-identification-gap": {
+      "aliases": [
+        "missing identifying comparison",
+        "headline adjective gap",
+        "counterfactual identification gap"
+      ],
+      "rationale": "Captures recurring reviews where a strong property such as undetectability, irrecoverability, preservation, new failure induction, evaluator blindness, objective causation, or robustness requires a decisive counterfactual or matched comparison that the study does not run."
+    },
     "evaluation-intervention-confounding": {
       "aliases": [
         "the test is part of the system",

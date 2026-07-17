@@ -1,0 +1,97 @@
+{
+  "citations": [
+    "data/reviews/arxiv-2607.09532.json",
+    "data/reviews/arxiv-2607.09492.json",
+    "data/reviews/arxiv-2607.09053.json",
+    "data/reviews/arxiv-2607.09349.json",
+    "data/reviews/arxiv-2607.09510.json",
+    "data/reviews/arxiv-2607.09024.json",
+    "data/reviews/arxiv-2607.09520.json",
+    "data/reviews/arxiv-2607.09073.json",
+    "data/reviews/arxiv-2607.09108.json",
+    "data/reviews/arxiv-2607.08877.json"
+  ],
+  "episode_id": "episode-2026-07-13-01-frontier-ml-roundup",
+  "episode_type": "frontier_ml_roundup",
+  "max_selected": 10,
+  "missing_inputs": [],
+  "rejected_papers": [
+    {
+      "paper_id": "arxiv-2607.09520",
+      "rejection_rationale": "The batch-one energy measurements yield a memorable hypothesis, but the recommendation to cap outputs is not quality- or task-success-matched, the predictor uses realized output length, and the generality checks are largely in-sample. With lower podcast value and a narrower deployment envelope than the selected systems papers, it is better reserved for a focused efficient-inference episode."
+    },
+    {
+      "paper_id": "arxiv-2607.09073",
+      "rejection_rationale": "Despite high critique value and extensive seeded BO curves, the central theory is internally inconsistent: Appendix C exactly cancels the rescaling effect before asserting an unexplained first-order error, while other propositions are also unsupported or regime-confused. Mostly surrogate-generated evidence and the missing oracle affine baseline make the remedies too low-confidence for the final dossier."
+    },
+    {
+      "paper_id": "arxiv-2607.09108",
+      "rejection_rationale": "The controlled negative result and candid retreat from quantum advantage are credible, but the study is narrow, mostly based on single training runs and noiseless eight-qubit simulation, and it infers parity from non-significance without equivalence tests. It adds less listener value to this episode than the selected contrast paper and fits better in a QML-focused roundup."
+    }
+  ],
+  "review_paths": [
+    "data/reviews/arxiv-2607.09532.json",
+    "data/reviews/arxiv-2607.09492.json",
+    "data/reviews/arxiv-2607.09053.json",
+    "data/reviews/arxiv-2607.09349.json",
+    "data/reviews/arxiv-2607.09510.json",
+    "data/reviews/arxiv-2607.09024.json",
+    "data/reviews/arxiv-2607.09520.json",
+    "data/reviews/arxiv-2607.09073.json",
+    "data/reviews/arxiv-2607.09108.json",
+    "data/reviews/arxiv-2607.08877.json"
+  ],
+  "selected_papers": [
+    {
+      "episode_role": "anchor",
+      "paper_id": "arxiv-2607.09532",
+      "podcast_score": 8.4,
+      "research_score": 7.2,
+      "selection_rationale": "The clean near-kernel construction and full-weight distributional argument make this the strongest conceptual anchor. Its unresolved finite-size TV bound, valid-input problem, and toy Fashion-MNIST workflow create a precise discussion about how far a rigorous interface-level theorem travels toward a practical security claim."
+    },
+    {
+      "episode_role": "anchor",
+      "paper_id": "arxiv-2607.09510",
+      "podcast_score": 8.4,
+      "research_score": 6.4,
+      "selection_rationale": "The large, released, human-finalized trace corpus supplies concrete terminal-agent failure stories and a valuable negative result for online monitoring. It anchors the operational side of the episode while the retrospective, circular lock-in definition and severe selection uncertainty prevent the descriptive findings from becoming an intervention rule."
+    },
+    {
+      "episode_role": "anchor",
+      "paper_id": "arxiv-2607.08877",
+      "podcast_score": 8.4,
+      "research_score": 7.2,
+      "selection_rationale": "FlowDAgger offers the batch's other high-research, high-podcast contribution: a technically clear inversion mechanism, strong matched simulation comparisons, and real-robot breadth. It also sharpens the control-surface theme because frozen weights do not guarantee retained behavior, and the real workflow's human cost, safety, success oracle, and operator variability remain unmeasured."
+    },
+    {
+      "episode_role": "supporting",
+      "paper_id": "arxiv-2607.09492",
+      "podcast_score": 8.2,
+      "research_score": 5.8,
+      "selection_rationale": "The transparent SFT-to-RL matrix makes weak-reward exploitation vivid and gives practitioners a useful stress-test recipe. It supports the episode's interface thesis, but the invalid new-failure interpretation of NRFR, confounded verifier comparison, shared Qwen ecosystem, and absent seeds or human labels keep it below anchor status."
+    },
+    {
+      "episode_role": "supporting",
+      "paper_id": "arxiv-2607.09349",
+      "podcast_score": 8.5,
+      "research_score": 5.5,
+      "selection_rationale": "Wrong-drug evidence being presented as support for the queried drug is an intuitive, high-stakes example of a retrieval interface redirecting model behavior. The strong synthetic factorial and preliminary production audit merit inclusion, while the unrun evaluator baselines, Kimi circularity, selected human sample, and opaque deployment require the episode to frame peak rates as adversarial susceptibility rather than prevalence."
+    },
+    {
+      "episode_role": "supporting",
+      "paper_id": "arxiv-2607.09024",
+      "podcast_score": 8.4,
+      "research_score": 6.2,
+      "selection_rationale": "Repurposing WAN 2.1 into prompt-selected perception is an impressive capability-side counterpart to the safety papers, with broad benchmark coverage, negative-transfer disclosure, and useful throughput data. It earns supporting status because the experiments establish reusable WAN features, not the causal superiority of video generation or the advertised path to a universal world model."
+    },
+    {
+      "episode_role": "contrast",
+      "paper_id": "arxiv-2607.09053",
+      "podcast_score": 8,
+      "research_score": 4.5,
+      "selection_rationale": "This is retained as a contrast paper because the authors' discovery that response length changed the apparent realignment result is unusually instructive, as are the failed StrongReject and LoRA-cosine findings. Its one-model, eight-prompt, unseeded setup is too fragile for a positive claim about emergent misalignment, but that fragility provides a disciplined boundary case for interpreting adapter-level behavioral shifts."
+    }
+  ],
+  "selection_rationale": "Select seven papers around a narrow editorial claim: frontier systems are increasingly redirected through small control surfaces—planted projections, weak rewards, retrieval context, prompts, adapters, and latent controllers—and the decisive question is whether evidence at that interface supports the larger safety or capability claim. The three anchors provide the strongest mix of substantive evidence and listener value: a rigorous white-box backdoor construction, a large released corpus of terminal-agent failures, and a concrete robot-policy inversion method. Four supporting or contrast papers widen the pattern across multimodal RL, clinical RAG, video-diffusion transfer, and cyclic LoRA while supplying unusually useful confounds and negative results. The set deliberately excludes a broken-theory transfer paper and two narrower systems/QML studies whose main conclusions are either not decision-valid or less distinctive for this episode.",
+  "title": "Frontier ML roundup for 2026-07-13"
+}

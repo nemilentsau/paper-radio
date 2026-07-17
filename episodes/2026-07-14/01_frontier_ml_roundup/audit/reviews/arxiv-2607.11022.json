@@ -1,0 +1,45 @@
+{
+  "citations": [
+    "Sections 3.1-3.2 (arms, suites, splits, and evaluation)",
+    "Sections 3.3-3.6 and Appendices A-B (preregistration failures, adjudication, and inference)",
+    "Section 4.1 and Table 4 (held-out non-inferiority result)",
+    "Sections 4.2-4.7 and Tables 1-2 and 10 (tracking, verified-wrong audit, mechanism, replication, and continuation)",
+    "Section 5 and Appendix F (exploratory frontier-judge meta-audit)",
+    "Section 7 (scope, oracle, scoring, and audit limitations)"
+  ],
+  "missing_ablations": [
+    "A suite-size and runtime-matched contrast that changes only the known false-positive cases.",
+    "Audit-depth sensitivity beyond k=16, especially for hard tasks with one to four base-suite passes.",
+    "Independent, blinded re-adjudication of the verified-wrong taxonomy and equal-depth auditing across all three families."
+  ],
+  "missing_baselines": [
+    "Official EvalPlus base-and-extra union as a training-reward arm, not only a post-hoc evaluation sensitivity.",
+    "An independent semantic or adversarial correctness oracle for held-out evaluation.",
+    "A no-RL or best-of-N selection baseline using the same verifier to sharpen the selection-versus-learning claim.",
+    "An empirical symmetric or resampled-noise arm matched for aggregate error rate."
+  ],
+  "one_line_claim": "The paper's controlled evidence is strongest for reward inflation and task-level leak localization, while its capability and mechanism conclusions remain tightly limited by the oracle, scale, and adjudication design.",
+  "overclaim_score": 4.5,
+  "paper_id": "arxiv-2607.11022",
+  "podcast_score": 8.4,
+  "positive_signals": [
+    "Preregistered paired arms hold tasks, seeds, compute, and hyperparameters fixed.",
+    "The paper discloses failed gates, exploratory analyses, exact-test floors, and estimator sensitivity unusually clearly.",
+    "Seed-level inference, task-cluster bootstrapping, two model-family replications, and a preregistered 800-step continuation improve credibility.",
+    "The static audit is cheap and practically actionable, with strong rank tracking across three families."
+  ],
+  "red_flags": [
+    "The hardened extra-only suite is simultaneously the intervention, held-out scorer, and false-positive reference despite documented suite defects and disjointness from base tests.",
+    "Only five main seeds and a preregistered 1.5-point margin support a bounded non-inferiority claim, not near-equivalence.",
+    "Verified-wrong labels are exploratory, changed materially across four signed specifications, and rely on one human adjudicator; family C is explicitly less audited.",
+    "The high static-audit correlation partly reuses the same tasks, suite pair, and FP definition, so it is localization within this benchmark rather than external prediction.",
+    "Flat aggregate FP rates and pre-existing base-model errors do not fully identify selection over learning; early, rare, or sub-resolution parameter changes remain possible.",
+    "The frontier-judge meta-audit is scope-heavy but evidentially weak: two subjects, different item pools, unresolved deconfounding, and a contaminated single-session witness."
+  ],
+  "replication_interest": 8.2,
+  "research_score": 6.9,
+  "strongest_point": "The preregistered leaky-versus-hardened GRPO contrast is unusually well controlled and transparently bounded: at 400 steps the held-out hardened-minus-leaky gap is 0.20 point, with all six one-sided 95% upper bounds below the registered 1.5-point margin, while reward inflation and train-side FP concentration are large.",
+  "verdict": "Promising, unusually transparent measurement work, but not a general result that weak verifiers are capability-benign or that RLVR merely selects existing errors. Treat the static audit and reward-accounting findings as the main contribution; treat the selection mechanism, eval-stratum harm, and frontier-judge story as hypotheses needing cleaner oracles, matched suites, independent adjudication, larger models, and new benchmarks. Strong podcast candidate because the design, failed gates, and residual confounds make an excellent case study in how to study reward hacking skeptically.",
+  "weakest_point": "The study never obtains an independent correctness ground truth: the extra-only suite used to define hardening also scores held-out ability and defines mechanical FPs, yet the authors document that it rejects correct code and differs substantially from official union scoring. Human predicates repair this only for an exploratory audit, not for the primary capability endpoint.",
+  "what_they_tested": "GRPO was trained on 250 MBPP tasks with leaky original tests versus extra-only MBPP+ tests, using Qwen2.5-Coder-1.5B-Instruct for 5 seeds x 400 steps; DeepSeek-Coder-1.3B and Llama-3.2-1B repeated the design, and fresh 3-seed 800-step runs tested growth. They evaluated 128 held-out MBPP and 164 HumanEval+ tasks, ran k=16 pretraining leak audits, exhaustively adjudicated 2,821 family-A rewarded FPs, compared base-model and trained error modes, and added an exploratory two-judge meta-audit."
+}

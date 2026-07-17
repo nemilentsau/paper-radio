@@ -1,0 +1,51 @@
+{
+  "citations": [
+    "Abstract and §§3–5: mechanism, diagnostics, and proposed design principle.",
+    "§6.1: 10,000-record simulation, three seeds, model classes, scenarios, and evaluation setup.",
+    "Table 2: model performance under symmetric censoring, asymmetric follow-up, and true event drift.",
+    "Table 3: IPCW, follow-up extension, and cohort-restriction mitigation results.",
+    "§7.1: internal mammography cohort, outcome ascertainment, and woman-level split.",
+    "Table 4: real-cohort date recoverability, administrative truncation, date-only discrimination, model discrimination, and OCDC before versus after extended follow-up.",
+    "§8: stated interpretation and recommendation."
+  ],
+  "missing_ablations": [
+    "The asymmetric S2 censoring generator is not specified quantitatively enough to show which degree or form of follow-up asymmetry drives the results.",
+    "No real-cohort ablation by scanner, protocol, acquisition year, site/workflow change, or patient mix identifies what makes date recoverable from mammograms.",
+    "No matched evaluation of the same trained model under V1 and V2 labels separates shortcut learning from changed training labels and case/control composition.",
+    "No sensitivity analysis for OCDC's matching tolerance w, repeated exams per woman in pair construction, event drift, or sampling uncertainty.",
+    "No ablation of event prevalence, study-window length, natural loss-to-follow-up distribution, nonlinear date signal, or partial date recoverability beyond the main synthetic sweep."
+  ],
+  "missing_baselines": [
+    "A standard mammography risk comparator or prior system, such as a clinical risk score or established image-risk model, evaluated on the identical V1/V2 cohorts.",
+    "A temporally held-out or external-site evaluation testing whether acquisition-era shortcuts transfer beyond the random woman-level split.",
+    "Alternative censoring-aware survival evaluation with clearly estimated censoring models and calibration or decision metrics, rather than primarily complete-case horizon AUC and Harrell's C-index.",
+    "A model given explicit acquisition date and image models after date/device/protocol harmonization, bounding shortcut use and testing the proposed representation-level remedy.",
+    "Radiologist, screening-policy, or prior production-system comparison; without one, decision impact remains hypothetical."
+  ],
+  "one_line_claim": "When acquisition date is recoverable from clinical inputs and a fixed study cutoff gives newer records less follow-up, survival models can learn outcome observability rather than biological risk, inflating apparent discrimination.",
+  "overclaim_score": 5.4,
+  "paper_id": "arxiv-2607.10466",
+  "podcast_score": 8.5,
+  "positive_signals": [
+    "The paper clearly distinguishes observation-induced leakage from classical informative censoring and genuine calendar-time event drift.",
+    "It includes model-free date-only benchmarks and a positive-control drift scenario, preventing every date association from being mislabeled as leakage.",
+    "The simulations cover three common model classes and show that fixed-horizon AUC and Harrell's C-index fail under different censoring structures.",
+    "The mammography split is performed at the woman level, avoiding direct exam-level patient leakage.",
+    "Using the same images and dates before and after five additional years of outcome ascertainment is a compelling quasi-experimental ingredient.",
+    "The authors appropriately show IPCW is not a magic fix and that cohort restriction can remain inadequate under asymmetric documented follow-up."
+  ],
+  "red_flags": [
+    "Only three simulation seeds are used, and the real experiment reports point estimates from one internal split without confidence intervals or hypothesis tests.",
+    "The internal mammography data and follow-up pipeline are unavailable, limiting replication; event counts and horizon-specific sample sizes are also omitted.",
+    "Cancer-free follow-up is confirmed through subsequent screening encounters, so outside-system care and differential return to screening may create ascertainment bias not removed by wall-clock extension.",
+    "OCDC is a warning signal, not an identified leakage measure: genuine event drift can also elevate it, and outcome-matched pairs are correlated.",
+    "The headline design principle is necessary at best, not sufficient: the paper's own S2 restriction leaves AUC@5 at 0.630 despite zero administrative truncation because documented follow-up remains unequal.",
+    "A random woman-level split prevents patient overlap but preserves the calendar-time and acquisition-process structure across train and test—the precise leakage channel under study."
+  ],
+  "replication_interest": 8.6,
+  "research_score": 7.2,
+  "strongest_point": "The controlled negative-risk simulations make the causal concern unusually legible: with event time independent of features and date, five-year AUC reaches about 0.73–0.74 under symmetric administrative censoring, while follow-up extension or date restriction returns it to chance. The same-image mammography re-ascertainment then moves date-only AUC@5 from 0.96 to 0.55 and model AUC@5 from 0.86 to 0.68.",
+  "verdict": "Feature with skeptical framing. The paper identifies a real, easy-to-miss failure mode and supplies a memorable diagnostic story, but its strongest evidence is synthetic and its single internal mammography example does not establish clinical prevalence, external validity, or decision harm. Applied survival work should audit date recoverability and label observability, obtain adequate documented—not merely possible—follow-up, compare against date-only performance, and validate across time and sites before trusting long-horizon discrimination.",
+  "weakest_point": "The real-data comparison is not a clean causal or clinical validation: V1 and V2 change outcome ascertainment and observed case/control membership and train separate models, while the paper reports one internal split, no event counts or uncertainty, no external site/time test, and no comparison with an established breast-cancer risk workflow. It strongly demonstrates a dataset pathology but does not quantify its prevalence or decision impact in deployment.",
+  "what_they_tested": "The paper formalizes administrative-cutoff leakage; proposes date-recoverability, administrative-truncation, date-only, and outcome-conditional date-concordance diagnostics; and tests them in 10,000-record synthetic cohorts under symmetric censoring, asymmetric documented follow-up, and genuine event drift. It compares multitask classification, discrete-time survival, and Cox models plus IPCW, follow-up extension, and cohort restriction. In an internal mammography workflow of 25,511 exams from 8,702 women, it trains MammoCLIP-initialized survival CNNs using outcomes ending in 2020 versus extended ascertainment through 2025. The implied user is a clinical-ML cohort builder; the affected step is cohort construction and validation before scores influence risk-stratified screening. The domain baseline is only acquisition date and the re-ascertained cohort—not an established breast-risk model, expert, or deployed system—and validation is a single-site woman-level random split rather than external or prospective use."
+}

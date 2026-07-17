@@ -1,0 +1,50 @@
+{
+  "citations": [
+    "§3.2–3.4: 12 metrics, five pure no-skill generators, 10 replicates, six-detector reference, oracle best-F1 thresholding, and the 90% gameability rule.",
+    "§4.1: synthetic checks report PA-F1 0.891, affiliation-F1 0.681, point-AUC about chance, and VUS implementation invariants.",
+    "§4.2: UCR has one anomaly per series and series longer than 40,000 are cropped to a label-centered window.",
+    "Table 2 and §5.1: UCR gameability is 99.2% for affiliation-F1, 62–64% for ROC variants, and 14–18% for the resistant metrics; VUS discordance is 119 versus 0.",
+    "§5.4 and Table 3: the genuine-gaming argument relies on audited-metric reference scores of 0.97–1.00; range-AUC-PR is diagnosed as a low-reference artifact; fixed-threshold affiliation remains gamed on 66%.",
+    "§5.5 and Table 4: ROC-over-PR direction persists, but absolute rates vary; VUS-PR is GAMEABLE on NAB and near-ROBUST only on SMD.",
+    "§7: authors acknowledge the in-house six-detector pool, max-over-replicates effect, benchmark limits, coarse rank analysis, and label-informed near-miss defense.",
+    "§9: code and preregistration are described as released, while DOI and OSF links are deferred to the next revision."
+  ],
+  "missing_ablations": [
+    "Gameability versus the number of no-skill generators and Monte Carlo replicates; the reported maximum is an uncalibrated extreme-order statistic.",
+    "Choose the adversary and threshold on validation data, then freeze both for a disjoint test series or dataset.",
+    "Remove the label-centered 40k UCR crop and test crop position/context sensitivity, especially for random walks, periodic spikes, and window-based real detectors.",
+    "Replace the 90%, 5%, and 25% cutoffs with sensitivity curves and decision-cost analyses; these frozen thresholds are reproducible but not shown to be operationally meaningful.",
+    "Separate multivariate datasets by their native entity/channel structure and test whether channel decomposition or aggregation changes the conclusions."
+  ],
+  "missing_baselines": [
+    "Published modern-detector outputs or official benchmark leaderboards; the reference is only six mostly classical in-house models and is explicitly not published SOTA.",
+    "A trusted external localization/utility target, such as event overlap with delay and false-alarm costs or blinded expert judgment, to show that high reference scores represent useful detections rather than the same metric's leniency.",
+    "A selection-matched null that gives real detectors the same hyperparameter/restart budget as the maximum over generators and 10 replicates, plus an untouched holdout on which the chosen no-skill strategy is evaluated.",
+    "Operational domain baselines: incumbent alert rules, prior deployed systems, and expert-reviewed alert streams for spacecraft, industrial, or web-monitoring workflows."
+  ],
+  "one_line_claim": "An adversarial audit argues that affiliation-F1 and ROC-based TSAD metrics are much easier for anomaly-blind score generators to match than PR-based metrics or PA%K, although no metric is safe on every benchmark.",
+  "overclaim_score": 7.2,
+  "paper_id": "arxiv-2607.11969",
+  "podcast_score": 8.4,
+  "positive_signals": [
+    "A pre-registered criterion, frozen configuration, frozen upstream metric commits, and stated seed reduce researcher degrees of freedom.",
+    "Synthetic positive controls reproduce known PA and affiliation pathologies and check several implementation invariants.",
+    "Paired McNemar comparisons, uncertainty intervals, fixed-threshold sensitivity, and explicit diagnosis of the range-AUC-PR floor artifact are thoughtful.",
+    "The cross-benchmark results openly weaken the universal story: SMD shows little gaming, NAB defeats even PR metrics, and the authors acknowledge their in-house reference and modest sample sizes.",
+    "The paper distinguishes detector-ranking agreement from metric gameability and correctly reports the rank hypothesis as not established."
+  ],
+  "red_flags": [
+    "Calling the best of generator-by-replicate trials 'pure no-skill' hides test-label adaptation: each component is anomaly-blind, but selecting the winner is not a deployable fixed detector.",
+    "The 'genuine gaming' rebuttal uses high scores under the audited metric itself; permissive ROC or affiliation scores cannot validate localization independently.",
+    "The forgiveness detector is constructed by shifting ground truth, so it is label-informed and should be interpreted only as a tolerance probe, not a zero-information detector.",
+    "UCR cropping is centered on the labeled anomaly, creating label-dependent preprocessing and an avoidable leakage risk; validation remains retrospective on public benchmarks rather than prospective or production-like.",
+    "The artifact and preregistration are claimed, but §9 says the DOI archive and OSF links will appear only in a future revision, preventing verification from this version.",
+    "The recommendation of 'VUS-PR foremost' exceeds the evidence: it tied other PR metrics on UCR, was GAMEABLE on NAB, and the study tests gameability rather than complete alerting utility."
+  ],
+  "replication_interest": 8.6,
+  "research_score": 6.3,
+  "strongest_point": "The paired ROC-versus-PR comparison is unusually clean: on UCR, VUS-ROC was called gamed on 119 series where VUS-PR was not and never vice versa, and the direction persisted across the secondary benchmarks; positive controls, frozen implementations, and fixed-threshold sensitivity make this more informative than another detector leaderboard.",
+  "verdict": "A sharp and podcast-worthy metric audit with a credible paired ROC/PR signal, but not yet a decisive verdict on real-world metric utility. Treat it as strong evidence that these metrics deserve independent stress tests, not proof that affiliation/ROC metrics are operationally broken or that VUS-PR is the preferred replacement. Replication should freeze adversary selection on held-out data, use published detector outputs and an external utility target, preserve native dataset workflows, and expose the promised code and preregistration.",
+  "weakest_point": "The headline criterion is circular and adaptively advantaged: the paper declares a metric genuinely gamed because no-skill matches a six-model 'SOTA' measured by that same potentially permissive metric, after selecting the best generator and replicate with test labels. A 0.97 ROC score therefore does not independently establish good localization, and the experiment does not show that one fixed anomaly-blind detector would win without evaluation-set selection.",
+  "what_they_tested": "Twelve metrics were scored on 250 UCR series and five secondary benchmarks using six conventional detectors as the reference and a label-selected maximum over five anomaly-blind generators, 10 stochastic replicates, and oracle threshold sweeps; they also ran fixed-threshold, shifted-label forgiveness, detector-rank, and cross-benchmark analyses. In the intended monitoring workflow, a TSAD researcher or operator chooses the metric that decides detector selection and therefore downstream alerting; the relevant operational baselines would be the incumbent detector/metric and expert-reviewed alerts under realistic false-alarm and delay costs, neither of which was tested in a prospective or production setting."
+}

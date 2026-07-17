@@ -42,6 +42,17 @@ def memory_cards_dir(root: Path) -> Path:
     return root / "data" / "memory" / "cards"
 
 
+def memory_card_paths(root: Path) -> list[Path]:
+    cards_dir = memory_cards_dir(root)
+    if not cards_dir.exists():
+        return []
+    return [
+        path.relative_to(root)
+        for path in sorted(cards_dir.glob("*/*.md"))
+        if path.is_file() or path.is_symlink()
+    ]
+
+
 def ensure_memory_scaffold(root: Path) -> None:
     memory_cards_dir(root).mkdir(parents=True, exist_ok=True)
     vocab_path = memory_vocab_path(root)

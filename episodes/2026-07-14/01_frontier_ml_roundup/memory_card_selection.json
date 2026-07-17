@@ -1,0 +1,49 @@
+{
+  "citations": [
+    "episodes/2026-07-14/01_frontier_ml_roundup/audit/reviews/arxiv-2607.11020.json",
+    "episodes/2026-07-14/01_frontier_ml_roundup/audit/reviews/arxiv-2607.10466.json",
+    "episodes/2026-07-14/01_frontier_ml_roundup/audit/reviews/arxiv-2607.10203.json",
+    "episodes/2026-07-14/01_frontier_ml_roundup/audit/reviews/arxiv-2607.11022.json",
+    "episodes/2026-07-14/01_frontier_ml_roundup/audit/reviews/arxiv-2607.11969.json",
+    "episodes/2026-07-14/01_frontier_ml_roundup/audit/reviews/arxiv-2607.11368.json",
+    "episodes/2026-07-14/01_frontier_ml_roundup/audit/reviews/arxiv-2607.11997.json",
+    "episodes/2026-07-14/01_frontier_ml_roundup/audit/reviews/arxiv-2607.10275.json",
+    "episodes/2026-07-14/01_frontier_ml_roundup/audit/reviews/arxiv-2607.10526.json",
+    "episodes/2026-07-14/01_frontier_ml_roundup/audit/reviews/arxiv-2607.11749.json",
+    "data/memory/cards/red-flag/mechanism-prevalence-gap.md",
+    "data/memory/cards/red-flag/proxy-workflow-validation.md"
+  ],
+  "episode_id": "episode-2026-07-14-01-frontier-ml-roundup",
+  "episode_type": "frontier_ml_roundup",
+  "missing_inputs": [],
+  "missing_lens_candidates": [
+    {
+      "proposed_label": "Causal claims from selected intermediates",
+      "reason": "Several papers infer a mechanism from an observational or post-treatment intermediate: agent-selected memory commits, measured email positivity, information utilization, and retained sentence likelihood. A reusable lens is missing for asking whether the intermediate was independently manipulated, whether treatment-induced confounding or common causes remain, and whether a paired intervention identifies the claimed pathway."
+    },
+    {
+      "proposed_label": "Oracle and metric independence",
+      "reason": "Several reviews identify circular or non-independent evaluation: the hardened code suite is intervention, scorer, and false-positive oracle; anomaly gameability is validated with the audited metric itself; and model-family judges parse or score model outputs. A reusable lens is missing for requiring independent ground truth, blinded adjudication, and evaluator robustness before treating a score as semantic correctness."
+    },
+    {
+      "proposed_label": "Selection-aware validation",
+      "reason": "Multiple studies select generators, checkpoint durations, thresholds, task taxonomies, or configurations on the same benchmarks used for headline evaluation. A reusable lens is missing for identifying best-of-many optimism and requiring nested selection, frozen choices, untouched holdouts, and uncertainty that includes the search process."
+    }
+  ],
+  "rejected_cards": [],
+  "selected_cards": [
+    {
+      "card_id": "mechanism-prevalence-gap",
+      "card_path": "data/memory/cards/red-flag/mechanism-prevalence-gap.md",
+      "confidence": "high",
+      "reason": "This lens applies across several reviews where a controlled, synthetic, adversarial, or unusually difficult setup establishes that a failure can occur but does not measure how often realistic systems enter that regime. The distinction is central to the synthetic-fact forgetting study, the single-cohort administrative-cutoff example, label-adapted anomaly-metric attacks, synthetic complex oncology cases, and sandboxed persistent-agent tasks. It should keep the episode from converting strong mechanism demonstrations into unsupported deployment-frequency claims."
+    },
+    {
+      "card_id": "proxy-workflow-validation",
+      "card_path": "data/memory/cards/red-flag/proxy-workflow-validation.md",
+      "confidence": "high",
+      "reason": "This lens directly fits the episode's repeated gap between measured surrogates and consequential decisions: mammography discrimination without clinical decision impact, rollout error without deployment-grade control, anomaly metrics without expert-reviewed alert utility, serving throughput without quality or SLO goodput, oncology benchmark scores without clinician or patient outcomes, persistent-agent contamination without longitudinal user harm, and email engagement without work quality or trust. It provides a common framing while leaving each review's specific evidence controlling."
+    }
+  ],
+  "title": "Frontier ML roundup for 2026-07-14"
+}

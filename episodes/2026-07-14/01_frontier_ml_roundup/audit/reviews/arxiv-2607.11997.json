@@ -1,0 +1,50 @@
+{
+  "citations": [
+    "Section 3 and Table 1: Qwen 3.5 sizes, rank-16 QLoRA recipe, 10K/1K domain splits, eight duration ratios, five merge methods, and task benchmarks.",
+    "Section 4.1 and Figure 1: method-dependent duration trends and reported 14-23 point Simple-Averaging degradation by 5x T*.",
+    "Table 2 and Section 4.2: HarmBench refusal results and the admission that accuracy-optimized Greedy Soup may exclude the safety expert.",
+    "Sections 5.1-5.2: bias-variance-covariance interpretation and linear mode-connectivity barrier analysis.",
+    "Section 6: single-family, fixed-recipe, constant-LR, single-seed limitations and the statement that the mechanism is explanatory rather than proven.",
+    "Appendix Tables 3-9: base, expert-at-T*, merged-at-T*, best-over-duration, and per-domain optimal-duration results."
+  ],
+  "missing_ablations": [
+    "Multiple seeds for expert training, DARE pruning, and Greedy Soup, with confidence intervals over benchmark and duration selection.",
+    "Separate TIES trimming, sign-election, and disjoint-merge ablations, plus DARE density and TIES density sweeps, to identify the alleged interference-resolution mechanism.",
+    "LoRA rank, full fine-tuning, learning-rate decay, and non-quantized training; the fixed rank-16, 4-bit, constant-LR recipe may create the reported regime.",
+    "Individual-expert train/validation/test curves at every duration, needed to verify that checkpoints beyond T* are meaningfully overfit rather than merely past a noisy loss minimum.",
+    "Fixed absolute training budgets and uncertainty in T*, since normalizing every trajectory by a single validation-loss argmin can misalign optimization stages.",
+    "Varying the number and mixture of domains, especially removing or separately weighting safety, to test whether the result survives different interference structures."
+  ],
+  "missing_baselines": [
+    "A jointly trained multi-domain QLoRA adapter under matched data and compute, the main operational alternative to merging five experts.",
+    "A validation-selected duration/merge configuration evaluated once on untouched test sets; current best-over-duration results are oracle benchmark selections.",
+    "A compute-aware deployment baseline such as routing among experts or prediction ensembling, to quantify the quality sacrificed for one-adapter inference.",
+    "A controlled reproduction of the contrary Horoi et al. setting or a matched full-finetuning/rank-8 baseline, rather than attributing disagreement to several confounded differences.",
+    "Checkpoint or stochastic weight averaging along each expert trajectory, which could test whether the effect is specific to cross-task sparsification."
+  ],
+  "one_line_claim": "For five-domain QLoRA merging on small Qwen 3.5 models, the best expert checkpoint depends on the merge rule: averaging favors early checkpoints, while TIES-style sparsification often favors checkpoints after the individual validation-loss minimum.",
+  "overclaim_score": 7.4,
+  "paper_id": "arxiv-2607.11997",
+  "podcast_score": 8.0,
+  "positive_signals": [
+    "The paper clearly states that the mechanism is an explanatory hypothesis and lists several load-bearing limitations.",
+    "Per-domain tables expose substantial heterogeneity rather than relying only on a headline aggregate.",
+    "Base-model and single-domain-expert rows provide useful anchors for how much merging loses or recovers.",
+    "The safety domain is reported separately instead of being folded into an incompatible average metric.",
+    "The study directly tests a consequential pipeline choice that most merge benchmarks hold fixed."
+  ],
+  "red_flags": [
+    "Training-duration selection appears to use downstream benchmark outcomes; no nested validation protocol or untouched final test is specified, creating selection leakage and multiple-comparison optimism.",
+    "Only one model family, one QLoRA recipe, one dataset sample, and effectively one seed are studied, yet the conclusion gives broad practitioner guidance to deliberately overtrain.",
+    "The bias-variance-covariance computation is insufficiently specified for heterogeneous generative tasks and is presented as explanation without a causal intervention or method-specific before/after test.",
+    "Mode-connectivity loss is not tied to a clearly named domain distribution, and calling a barrier below 0.35 'moderate' lacks a calibrated baseline; it does not establish a LoRA 'safe zone.'",
+    "HarmBench refusal rate alone conflates safe refusal with blanket over-refusal, so the safety workflow lacks benign-prompt utility, attack success, or calibrated harmlessness evaluation.",
+    "Greedy Soup optimizes accuracy and may exclude the safety expert, making its poor refusal rate partly an objective mismatch rather than a clean merge-method comparison."
+  ],
+  "replication_interest": 8.3,
+  "research_score": 5.7,
+  "strongest_point": "The duration-by-method sweep is unusually direct and broad: eight aligned checkpoint ratios across five merge rules, five domains, and three scales reveal a useful interaction that a conventional T* comparison would hide. The opposing Simple-Averaging and TIES trends are large on some settings, especially 4B math (64.8% at 0.25x versus 20.3% at 5x for averaging, while TIES peaks at 66.7% at 3x).",
+  "verdict": "A provocative, useful workshop-scale empirical result, but not yet reliable deployment guidance. For the domain workflow, it identifies the real user decision—jointly choosing expert stopping time and merge rule—and compares against the standard T* checkpoint plus base and expert anchors. However, it lacks the decisive domain baseline of matched joint multi-task training, offers no expert/prior-system comparison under matched conditions, validates in one synthetic five-domain QLoRA setting, and risks leakage by selecting duration on reported benchmarks. Real use would fail if the oracle overtraining choice does not transfer to new tasks, seeds, schedules, or model families; for safety, the worse failure is preserving refusal scores while degrading benign utility or robustness. Strong podcast material because the counterintuitive result, random-forest analogy, and leakage/mechanism critiques support a concrete discussion, but replication should precede adoption.",
+  "weakest_point": "The practical recommendation is selected and judged on the same benchmark sweep, with no independent outer validation, repeated training seeds, uncertainty, or significance tests. Thus the reported best duration is partly an eight-way oracle choice, and the claimed mechanism is post hoc: the paper does not show that TIES directly reduces the measured variance/covariance components or that sparsification, rather than another correlated training effect, causes the gain.",
+  "what_they_tested": "Five separately fine-tuned domain adapters (math, code, instruction following, multilingual QA, and safety), each trained on 10K examples with 1K validation examples, were checkpointed at 0.25-5x their own validation-loss-optimal step and merged with Simple Averaging, Task Arithmetic, TIES, DARE+TIES, or Greedy Soup. Tests cover Qwen 3.5 at 0.8B, 2B, and 4B, four accuracy benchmarks, HarmBench refusal rate, a bias-variance-covariance analysis, and pairwise linear mode connectivity. The implied user is an ML practitioner choosing when to stop five QLoRA expert runs before producing one deployable multi-domain adapter; the affected decision is checkpoint and merge-method selection, not model training generally."
+}

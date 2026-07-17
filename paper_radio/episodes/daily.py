@@ -65,7 +65,7 @@ from paper_radio.episodes.planning import (
 )
 from paper_radio.episodes.runner import run_episode, validate_reviews_ready
 from paper_radio.episodes.selection import read_episode_selection_paper_ids, write_episode_selection_job_manifest
-from paper_radio.memory.cards import apply_memory_update_file
+from paper_radio.memory.cards import apply_memory_update_file, memory_card_paths
 from paper_radio.records.papers import (
     PaperRecord,
     load_paper_record,
@@ -995,6 +995,7 @@ def run_daily(
     assembler = episode_assembler or _assemble_staged_episode
     try:
         transaction = EpisodePublicationTransaction(root, publication_run_id)
+        transaction.copy_inputs(memory_card_paths(root))
         candidate_universe_path = _candidate_universe_receipt_path(resolved_candidate_path)
         declared_inputs = _declared_episode_input_paths(root, review_candidate_paper_ids)
         declared_inputs.append(candidate_universe_path.relative_to(root))

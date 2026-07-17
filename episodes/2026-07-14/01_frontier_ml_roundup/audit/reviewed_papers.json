@@ -1,0 +1,282 @@
+[
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.11022",
+    "authors": [
+      "Chuyifei Zhang"
+    ],
+    "categories": [
+      "cs.LG",
+      "cs.CL"
+    ],
+    "full_text_sha256": "172fbf92ad11fb67f99a8d88848b3e73e4ccd1924621ce2b1715789aef228e84",
+    "paper_id": "arxiv-2607.11022",
+    "pdf_sha256": "834de7a3b5bf63f44ae29f253586bc3d0db0a288cd2924c74d9b7b4c36d08753",
+    "pdf_url": "https://arxiv.org/pdf/2607.11022",
+    "review_path": "reviews/arxiv-2607.11022.json",
+    "review_status": "executed",
+    "source": "arxiv",
+    "source_id": "2607.11022",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.11022@sha256:834de7a3b5bf63f44ae29f253586bc3d0db0a288cd2924c74d9b7b4c36d08753",
+    "submitted_at": "2026-07-13T02:41:16Z",
+    "title": "When the Reward Suite Is Leaky: A Preregistered Causal Contrast of Natural Verifier False Positives in RLVR",
+    "updated_at": "2026-07-13T02:41:16Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.10203",
+    "authors": [
+      "Achyuthan Sivasankar"
+    ],
+    "categories": [
+      "cs.LG",
+      "cs.AI"
+    ],
+    "full_text_sha256": "059a0018952b0515584bf99448d399faf7a9205f73436b81565bf6c42e840b5c",
+    "paper_id": "arxiv-2607.10203",
+    "pdf_sha256": "8d63152bb29e06f64152331f349fc3dfe0d2903e0b87e06ca56f3252f94965f7",
+    "pdf_url": "https://arxiv.org/pdf/2607.10203",
+    "review_path": "reviews/arxiv-2607.10203.json",
+    "review_status": "executed",
+    "source": "arxiv",
+    "source_id": "2607.10203",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.10203@sha256:8d63152bb29e06f64152331f349fc3dfe0d2903e0b87e06ca56f3252f94965f7",
+    "submitted_at": "2026-07-11T08:27:33Z",
+    "title": "Adaptive Compute in Latent World Models: When Depth Helps, Hurts, or Doesn't Matter",
+    "updated_at": "2026-07-14T14:26:03Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.11749",
+    "authors": [
+      "Ziv Ben-Zion",
+      "Teddy Lazebnik"
+    ],
+    "categories": [
+      "cs.AI",
+      "cs.HC"
+    ],
+    "full_text_sha256": "24adea56a03f5e6f06fb4b0a12b7aee58b8fbf0137d189a84027eb8fe4271158",
+    "paper_id": "arxiv-2607.11749",
+    "pdf_sha256": "6a2a592200c99c96155b2a2bce6082f51a6949e626aecc72bc2a097180a0dc06",
+    "pdf_url": "https://arxiv.org/pdf/2607.11749",
+    "review_path": "reviews/arxiv-2607.11749.json",
+    "review_status": "executed",
+    "source": "arxiv",
+    "source_id": "2607.11749",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.11749@sha256:6a2a592200c99c96155b2a2bce6082f51a6949e626aecc72bc2a097180a0dc06",
+    "submitted_at": "2026-07-13T16:06:23Z",
+    "title": "Playful AI in Professional Email: A Field Experiment on Tone and Recipient Engagement",
+    "updated_at": "2026-07-13T16:06:23Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.11997",
+    "authors": [
+      "Nikita Kozodoi",
+      "Zainab Afolabi",
+      "Jack Butler"
+    ],
+    "categories": [
+      "cs.LG",
+      "cs.AI",
+      "stat.ML"
+    ],
+    "full_text_sha256": "0424f11b1d3b91ec5a283ef06ac62471725a0d9ab26bdf9988d6e950d9908b1b",
+    "paper_id": "arxiv-2607.11997",
+    "pdf_sha256": "ac18e8c5e4dcfc9c945298e860f2a697716120c6de1c584d805a46da555bf021",
+    "pdf_url": "https://arxiv.org/pdf/2607.11997",
+    "review_path": "reviews/arxiv-2607.11997.json",
+    "review_status": "executed",
+    "source": "arxiv",
+    "source_id": "2607.11997",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.11997@sha256:ac18e8c5e4dcfc9c945298e860f2a697716120c6de1c584d805a46da555bf021",
+    "submitted_at": "2026-07-13T16:08:30Z",
+    "title": "Are we Merging the Right Models? Impact of Expert Training Duration on Model Merging for LLMs",
+    "updated_at": "2026-07-13T16:08:30Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.11969",
+    "authors": [
+      "Zongye Lyu"
+    ],
+    "categories": [
+      "stat.ML",
+      "cs.LG"
+    ],
+    "full_text_sha256": "601eb78bd588c204fc0dc0b8eb8cddcbd95264eed3c1e125d499b92a1b727aa2",
+    "paper_id": "arxiv-2607.11969",
+    "pdf_sha256": "0df00ae5700ae5ac111b849dccfae3d691580ec98ddf3ad3d3189d6506f4f679",
+    "pdf_url": "https://arxiv.org/pdf/2607.11969",
+    "review_path": "reviews/arxiv-2607.11969.json",
+    "review_status": "executed",
+    "source": "arxiv",
+    "source_id": "2607.11969",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.11969@sha256:0df00ae5700ae5ac111b849dccfae3d691580ec98ddf3ad3d3189d6506f4f679",
+    "submitted_at": "2026-07-12T22:33:07Z",
+    "title": "Did We Actually Fix It? An Independent Adversarial Stress-Test of Post-Point-Adjustment Evaluation Metrics for Time-Series Anomaly Detection",
+    "updated_at": "2026-07-12T22:33:07Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.10275",
+    "authors": [
+      "Krischan Braitsch",
+      "Laura K. Schmalbrock",
+      "Theresa Weltermann",
+      "Andrew F. Berdel",
+      "Isabella Miller",
+      "Kai Tran",
+      "Michael Heider",
+      "Sabrina Kraus",
+      "Florian Bassermann",
+      "Jacqueline Lammert",
+      "Sebastian Ziegelmayer",
+      "Marcus Makowski",
+      "Lisa C. Adams",
+      "Keno K. Bressem"
+    ],
+    "categories": [
+      "cs.AI",
+      "cs.CL"
+    ],
+    "full_text_sha256": "ae0a823aaa10b717af97ae228eaf1d65e9052193d923ddae16d3386290888df7",
+    "paper_id": "arxiv-2607.10275",
+    "pdf_sha256": "704c7cccdf0c9731e27ddbf570335f289f11c4716bb45c42e8a3aa030fb355d6",
+    "pdf_url": "https://arxiv.org/pdf/2607.10275",
+    "review_path": "reviews/arxiv-2607.10275.json",
+    "review_status": "executed",
+    "source": "arxiv",
+    "source_id": "2607.10275",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.10275@sha256:704c7cccdf0c9731e27ddbf570335f289f11c4716bb45c42e8a3aa030fb355d6",
+    "submitted_at": "2026-07-11T12:10:33Z",
+    "title": "Information-seeking failures of large language models in agentic clinical reasoning",
+    "updated_at": "2026-07-11T12:10:33Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.11020",
+    "authors": [
+      "Charles O'Neill"
+    ],
+    "categories": [
+      "cs.CL",
+      "cs.LG"
+    ],
+    "full_text_sha256": "44db8c9f7edf6473aeec50e54b967a2a408218d09276372679ee0aee7cddd704",
+    "paper_id": "arxiv-2607.11020",
+    "pdf_sha256": "3d7fde31817d293afd64066174293fe6a925ce2650331550d66c38af3d6b3702",
+    "pdf_url": "https://arxiv.org/pdf/2607.11020",
+    "review_path": "reviews/arxiv-2607.11020.json",
+    "review_status": "executed",
+    "source": "arxiv",
+    "source_id": "2607.11020",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.11020@sha256:3d7fde31817d293afd64066174293fe6a925ce2650331550d66c38af3d6b3702",
+    "submitted_at": "2026-07-13T02:39:38Z",
+    "title": "Can a Language Model Learn Facts Continually in Its Weights?",
+    "updated_at": "2026-07-14T05:59:33Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.11368",
+    "authors": [
+      "Weijia Han",
+      "Lisha Qu"
+    ],
+    "categories": [
+      "cs.DC",
+      "cs.LG",
+      "cs.PF"
+    ],
+    "full_text_sha256": "195ff1deabfa70d0a9f1586773e1f511bee6d775db87f04cc5293b01a12b2a00",
+    "paper_id": "arxiv-2607.11368",
+    "pdf_sha256": "fde44183ba96c8981581836fa1bf5ba21fc18f612fb5b54ad516560d65f42d4c",
+    "pdf_url": "https://arxiv.org/pdf/2607.11368",
+    "review_path": "reviews/arxiv-2607.11368.json",
+    "review_status": "executed",
+    "source": "arxiv",
+    "source_id": "2607.11368",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.11368@sha256:fde44183ba96c8981581836fa1bf5ba21fc18f612fb5b54ad516560d65f42d4c",
+    "submitted_at": "2026-07-13T10:31:54Z",
+    "title": "Decomposing Runtime, Kernel, and Quantization Speedups via a Matched FP16 Intermediate: A Hardware-Conditioned Case Study on Four NVIDIA RTX A5000 GPUs",
+    "updated_at": "2026-07-13T10:31:54Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.10466",
+    "authors": [
+      "Yanqi Xu",
+      "Hui Dai",
+      "Carlos Fernandez-Granda",
+      "Krzysztof J. Geras",
+      "Yiqiu Shen"
+    ],
+    "categories": [
+      "cs.LG",
+      "stat.AP"
+    ],
+    "full_text_sha256": "937b220b2180654e08bfc7949df0739b0789a49cc1e1c4c850ace784b121d6b2",
+    "paper_id": "arxiv-2607.10466",
+    "pdf_sha256": "3f37777d8cafabbf70f571d2874a175f594a25d3a0963dcee3e03fb722f619ec",
+    "pdf_url": "https://arxiv.org/pdf/2607.10466",
+    "review_path": "reviews/arxiv-2607.10466.json",
+    "review_status": "executed",
+    "source": "arxiv",
+    "source_id": "2607.10466",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.10466@sha256:3f37777d8cafabbf70f571d2874a175f594a25d3a0963dcee3e03fb722f619ec",
+    "submitted_at": "2026-07-11T20:10:16Z",
+    "title": "Pitfalls of Administrative Censoring in Survival Models with Time-Indexed Inputs",
+    "updated_at": "2026-07-11T20:10:16Z"
+  },
+  {
+    "abstract_url": "https://arxiv.org/abs/2607.10526",
+    "authors": [
+      "Xutao Mao",
+      "Liangjie Zhao",
+      "Leyao Wang",
+      "Rui Qian",
+      "Qiang Huang",
+      "Wentao Wang",
+      "Bo Han",
+      "Xiang Zheng",
+      "Cong Wang"
+    ],
+    "categories": [
+      "cs.AI"
+    ],
+    "full_text_sha256": "64a2793e1ef1ff932c5107ad8ccf1ebd20919a432e987baea9a39241459b01e9",
+    "paper_id": "arxiv-2607.10526",
+    "pdf_sha256": "534160dd06dc5c1e979ee860f8119a5226d4820f4e29af556e1bb64143de6dad",
+    "pdf_url": "https://arxiv.org/pdf/2607.10526",
+    "review_path": "reviews/arxiv-2607.10526.json",
+    "review_status": "executed",
+    "source": "arxiv",
+    "source_id": "2607.10526",
+    "source_query_memberships": [
+      "frontier_ml"
+    ],
+    "source_version_id": "2607.10526@sha256:534160dd06dc5c1e979ee860f8119a5226d4820f4e29af556e1bb64143de6dad",
+    "submitted_at": "2026-07-12T01:08:59Z",
+    "title": "Agents Don't Just Agree, They Remember: Benchmarking Persistent Sycophancy in Stateful Personal Agents",
+    "updated_at": "2026-07-14T02:45:31Z"
+  }
+]
